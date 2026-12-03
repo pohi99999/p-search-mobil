@@ -179,6 +179,20 @@ Deno.test("rearmedNextScanAt: a free account with 'daily' stored is re-armed wee
   assertEquals(rearmedNextScanAt({ search_frequency: "daily", subscription_tier: "pro", next_scan_at: due }, NOW), new Date(NOW.getTime() + DAY).toISOString());
 });
 
+Deno.test("rearmedNextScanAt: a running 14-day trial is re-armed daily like Pro, an ended one weekly", () => {
+  const due = "2026-11-25T11:00:00.000Z";
+  const running = new Date(NOW.getTime() + 3 * DAY).toISOString();
+  const ended = new Date(NOW.getTime() - 60_000).toISOString();
+  assertEquals(
+    rearmedNextScanAt({ search_frequency: "daily", subscription_tier: "free", trial_ends_at: running, next_scan_at: due }, NOW),
+    new Date(NOW.getTime() + DAY).toISOString(),
+  );
+  assertEquals(
+    rearmedNextScanAt({ search_frequency: "daily", subscription_tier: "free", trial_ends_at: ended, next_scan_at: due }, NOW),
+    new Date(NOW.getTime() + 7 * DAY).toISOString(),
+  );
+});
+
 Deno.test("rearmedNextScanAt: a slot still ahead, a manual account (null), no row or a bad date is left alone", () => {
   assertEquals(rearmedNextScanAt({ search_frequency: "weekly", next_scan_at: "2026-11-30T00:00:00.000Z" }, NOW), null);
   assertEquals(rearmedNextScanAt({ search_frequency: "manual", next_scan_at: null }, NOW), null);

@@ -1,6 +1,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors } from './AuthScreen';
+import {
+  AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors,
+  isEmailNotConfirmed, isRateLimited, UNCONFIRMED_TITLE, RESEND_BUTTON, RESEND_TOO_MANY, RESEND_FAILED, resendSentMessage,
+} from './AuthScreen';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
 import { supabase } from '../lib/supabase';
 import { Alert, Linking, Platform, TextInput as RNTextInput } from 'react-native';
@@ -13,6 +16,7 @@ jest.mock('../lib/supabase', () => ({
       signInWithPassword: jest.fn(),
       signUp: jest.fn(),
       resetPasswordForEmail: jest.fn(),
+      resend: jest.fn(),
     },
   },
 }));
@@ -620,6 +624,136 @@ describe('AuthScreen', () => {
         expect(c.root.findAllByProps({ testID: 'auth-reset-notice' })).toHaveLength(0);
       });
     });
+  });
+
+  // P-Search kör 12-03 (Marveen 10136): an unconfirmed account gets the real reason and a way to a new mail.
+  describe('sign-in to an account whose e-mail is not confirmed yet', () => {
+    const textOf = (node: any): string => {
+      const parts: string[] = [];
+      const walk = (n: any) => { if (typeof n === 'string') parts.push(n); else if (n && n.children) n.children.forEach(walk); };
+      walk(node);
+      return parts.join('');
+    };
+    async function signIn(component: any, mail = 'uj@example.org') {
+      const inputs = component.root.findAllByType(TextInput);
+      act(() => {
+        inputs[0].props.onChangeText(mail);
+        inputs[1].props.onChangeText('jelszo1234');
+      });
+      const btn = component.root.findAllByType(Button).find((b: any) => b.props.children === 'Bejelentkezés');
+      await act(async () => { await btn.props.onPress(); });
+    }
+    const resendButton = (component: any) => component.root.findAllByType(Button).find((b: any) => b.props.children === RESEND_BUTTON);
+    const shown = (component: any, testID: string) => component.root.findAll((n: any) => n.props && n.props.testID === testID).length > 0;
+
+    it('isEmailNotConfirmed: the code or the message, nothing else', () => {
+      expect(isEmailNotConfirmed({ code: 'email_not_confirmed', message: 'x' })).toBe(true);
+      expect(isEmailNotConfirmed({ message: 'Email not confirmed' })).toBe(true);
+      expect(isEmailNotConfirmed({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(false);
+      expect(isEmailNotConfirmed(null)).toBe(false);
+    });
+
+    it('isRateLimited: 429, an over_*_rate_limit code, or the message; not other errors (Ellenőr 10154)', () => {
+      expect(isRateLimited({ status: 429, code: 'over_email_send_rate_limit', message: 'Please wait a bit' })).toBe(true);
+      expect(isRateLimited({ code: 'over_email_send_rate_limit', message: 'Please wait a bit' })).toBe(true);
+      expect(isRateLimited({ code: 'over_request_rate_limit', message: 'x' })).toBe(true);
+      expect(isRateLimited({ status: 429, message: 'x' })).toBe(true);
+      expect(isRateLimited({ message: 'For security purposes, you can only request this after 52 seconds.' })).toBe(true);
+      expect(isRateLimited({ message: 'email rate limit exceeded' })).toBe(true);
+      expect(isRateLimited({ status: 500, code: 'unexpected_failure', message: 'boom' })).toBe(false);
+      expect(isRateLimited({ status: 400, code: 'validation_failed', message: 'Invalid email' })).toBe(false);
+      expect(isRateLimited(null)).toBe(false);
+    });
+
+    it('says the real reason under the sign-in button, with the resend button; no "wrong password" dialog', async () => {
+      (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
+      let component: any;
+      act(() => { component = renderer.create(<AuthScreen />); });
+      await signIn(component);
+      expect(Alert.alert).not.toHaveBeenCalled();
+      expect(textOf(component.root.findByProps({ testID: 'auth-unconfirmed-text' }))).toContain(UNCONFIRMED_TITLE);
+      expect(resendButton(component)).toBeTruthy();
+    });
+
+    it('a wrong password still says "Érvénytelen e-mail cím vagy jelszó", and no resend button', async () => {
+      (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'invalid_credentials', message: 'Invalid login credentials' } });
+      let component: any;
+      act(() => { component = renderer.create(<AuthScreen />); });
+      await signIn(component);
+      expect(Alert.alert).toHaveBeenCalledWith('Hiba bejelentkezéskor', 'Érvénytelen e-mail cím vagy jelszó.');
+      expect(shown(component, 'auth-unconfirmed')).toBe(false);
+      expect(resendButton(component)).toBeUndefined();
+    });
+
+    it('the button sends the sign-up confirmation again to the typed address and says so', async () => {
+      (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
+      (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: null });
+      let component: any;
+      act(() => { component = renderer.create(<AuthScreen />); });
+      await signIn(component, 'uj@example.org');
+      await act(async () => { await resendButton(component).props.onPress(); });
+      expect(supabase.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'uj@example.org' });
+      expect(textOf(component.root.findByProps({ testID: 'auth-resend-status' }))).toBe(resendSentMessage('uj@example.org'));
+    });
+
+    it('a rate limit and any other failure have their own message', async () => {
+      (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
+      let component: any;
+      act(() => { component = renderer.create(<AuthScreen />); });
+      await signIn(component);
+      (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { message: 'For security purposes, you can only request this after 52 seconds. rate limit' } });
+      await act(async () => { await resendButton(component).props.onPress(); });
+      expect(textOf(component.root.findByProps({ testID: 'auth-resend-status' }))).toBe(RESEND_TOO_MANY);
+      // A 429 by code only, the message without the words (Ellenőr 10154): still "too many", not "failed".
+      (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { status: 429, code: 'over_email_send_rate_limit', message: 'Please wait a bit' } });
+      await act(async () => { await resendButton(component).props.onPress(); });
+      expect(textOf(component.root.findByProps({ testID: 'auth-resend-status' }))).toBe(RESEND_TOO_MANY);
+      (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { message: 'boom' } });
+      await act(async () => { await resendButton(component).props.onPress(); });
+      expect(textOf(component.root.findByProps({ testID: 'auth-resend-status' }))).toBe(RESEND_FAILED);
+    });
+
+    it('typing another address or switching to sign-up hides the note (it was about the previous address)', async () => {
+      (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
+      let component: any;
+      act(() => { component = renderer.create(<AuthScreen />); });
+      await signIn(component);
+      expect(shown(component, 'auth-unconfirmed')).toBe(true);
+      act(() => { component.root.findAllByType(TextInput)[0].props.onChangeText('masik@example.org'); });
+      expect(shown(component, 'auth-unconfirmed')).toBe(false);
+
+      await signIn(component);
+      expect(shown(component, 'auth-unconfirmed')).toBe(true);
+      const toggle = component.root.findAllByType(Button).find((b: any) => typeof b.props.children === 'string' && /regisztr/i.test(b.props.children) && b.props.mode === 'text');
+      act(() => { toggle.props.onPress(); });
+      expect(shown(component, 'auth-unconfirmed')).toBe(false);
+    });
+
+    it('the note text is readable on its background (AA)', () => {
+      expect(contrastRatio('#5D4037', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio('#1B5E20', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio('#B71C1C', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+});
+
+// UX round 2026-12-03 (Lumen #1): the sample and the free line before the e-mail field, the trust footer after the card.
+describe('AuthScreen, UX round 2026-12-03', () => {
+  it('order: title, intro, e-mail field, footer; in sign-in and in sign-up', () => {
+    let c!: renderer.ReactTestRenderer;
+    act(() => { c = renderer.create(<AuthScreen />); });
+    const order = () => {
+      const ids = c.root.findAll((n) => typeof n.type === 'string' && typeof n.props.testID === 'string').map((n) => n.props.testID);
+      return ['auth-intro', 'auth-email', 'auth-trust-footer'].map((id) => ids.indexOf(id));
+    };
+    const o = order();
+    expect(o.every((i) => i >= 0)).toBe(true);
+    expect([...o].sort((a, b) => a - b)).toEqual(o);
+    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
+    act(() => toSignUp.props.onPress());
+    const o2 = order();
+    expect(o2.every((i) => i >= 0)).toBe(true);
+    expect([...o2].sort((a, b) => a - b)).toEqual(o2);
   });
 });
 
