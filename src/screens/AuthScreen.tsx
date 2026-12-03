@@ -54,11 +54,11 @@ export const RESET_SENT_TITLE = 'Ellenőrizd az e-mailed';
 export const RESET_SENT_MESSAGE = 'Ha van ilyen fiók, elküldtük a jelszó-visszaállító linket. A link egy óráig érvényes.';
 
 /**
- * UX round 2026-12-03 (Marveen 10147, Stratéga pozicionalas.md v3, Péter: mobile and web, for anyone with a business):
+ * UX round 2026-12-03 (Marveen 10159, the final v3 of Stratéga's pozicionalas.md, Péter 19601: mobile and web):
  * the one-sentence promise under the name and three reasons. Each says only what the app does today:
- * - matched to the business profile, with deadline and the official notice link (MatchCard, GrantDetail);
- * - followed grants and their deadlines in one place, the ones within 14 days highlighted (deadline.ts
- *   DEADLINE_SOON_DAYS, followedGrants on the server); no push, no instant alert, no eligibility check, not "every grant";
+ * - the first search starts by itself once the profile is saved (useHomeData), with deadline and the official link;
+ * - followed grants and their deadlines in one place, the ones within 14 days marked (deadline.ts DEADLINE_SOON_DAYS,
+ *   followedGrants on the server); no push, no instant alert, no eligibility check, not "every grant";
  * - Pro: plan and document; bought in the mobile app (the web has no store packages, so the web says so).
  */
 export const AUTH_TAGLINE = 'Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.';
@@ -66,17 +66,31 @@ export const AUTH_TAGLINE = 'Pályázatok és hitelek a vállalkozásodhoz illes
 /** The weekly e-mail (#302) is not live yet: its sentence shows only once this is switched on. */
 export const WEEKLY_EMAIL_LIVE = false;
 export const WEEKLY_EMAIL_SENTENCE = 'Hetente e-mailben szólunk az új találatokról.';
+const WEEKLY_EMAIL_SENTENCE_INLINE = 'hetente e-mailben szólunk az új találatokról.';
 
 type PromiseLine = { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; title: string; text: string };
 
 export function authPromiseLines(platform: string = Platform.OS, weeklyEmailLive: boolean = WEEKLY_EMAIL_LIVE): PromiseLine[] {
-  const follow = 'A követett pályázataid határidejét egy helyen látod, és kiemeljük, ami 14 napon belül lejár.';
   return [
-    { icon: 'target', title: 'A vállalkozásodhoz illesztve.', text: 'Pályázatok és hitelek a céged adatai szerint, határidővel és a hivatalos kiírás linkjével.' },
-    { icon: 'calendar-clock', title: 'Nem maradsz le.', text: weeklyEmailLive ? `${follow} ${WEEKLY_EMAIL_SENTENCE}` : follow },
+    {
+      icon: 'rocket-launch-outline',
+      title: 'Percek alatt indulsz.',
+      text: 'Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
+    },
+    {
+      icon: 'calendar-clock',
+      title: 'Mindig nálad.',
+      text: weeklyEmailLive
+        ? `Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és ${WEEKLY_EMAIL_SENTENCE_INLINE}`
+        : 'A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+    },
     platform === 'web'
-      ? { icon: 'file-document-edit-outline', title: 'Felkészülsz a beadásra.', text: 'Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.' }
-      : { icon: 'file-document-edit-outline', title: 'Felkészülsz a beadásra.', text: 'Pro-ban akcióterv és dokumentumvázlat; egy koppintással előfizethetsz, és bármikor lemondhatod.' },
+      ? { icon: 'file-document-edit-outline', title: 'Pro, ha komolyra fordul.', text: 'Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.' }
+      : {
+          icon: 'file-document-edit-outline',
+          title: 'Pro, ha komolyra fordul.',
+          text: 'Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
+        },
   ];
 }
 
@@ -414,8 +428,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
   },
   promise: {
-    marginBottom: 16,
-    gap: 8,
+    marginBottom: 12,
+    gap: 6,
   },
   promiseRow: {
     flexDirection: 'row',
@@ -435,13 +449,13 @@ const styles = StyleSheet.create({
   // #37474F on white is 9.9:1 (the old subtitle used the theme's secondary).
   tagline: {
     color: '#37474F',
-    marginTop: 8,
+    marginTop: 4,
     textAlign: 'center',
   },
   header: {
     alignItems: 'center',
-    // 20, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
-    marginBottom: 20,
+    // 14, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
+    marginBottom: 14,
   },
   form: {
     gap: 16,

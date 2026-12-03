@@ -53,8 +53,8 @@ export const AUTH_INTRO_COLORS = {
 
 const styles = StyleSheet.create({
   wrap: {
-    marginBottom: 16,
-    gap: 8,
+    marginBottom: 12,
+    gap: 6,
   },
   sampleLabel: {
     color: AUTH_INTRO_COLORS.sampleLabel[0],

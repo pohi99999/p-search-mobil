@@ -474,16 +474,17 @@ describe('AuthScreen', () => {
     const { contrastRatio, textColor } = require('../test-utils/contrast');
     const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
     expect(lines('android')).toEqual([
-      'A vállalkozásodhoz illesztve. Pályázatok és hitelek a céged adatai szerint, határidővel és a hivatalos kiírás linkjével.',
-      'Nem maradsz le. A követett pályázataid határidejét egy helyen látod, és kiemeljük, ami 14 napon belül lejár.',
-      'Felkészülsz a beadásra. Pro-ban akcióterv és dokumentumvázlat; egy koppintással előfizethetsz, és bármikor lemondhatod.',
+      'Percek alatt indulsz. Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
+      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+      'Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
     ]);
     // the web has no store packages: Pro is named as the mobile app's
-    expect(lines('web')[2]).toBe('Felkészülsz a beadásra. Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.');
+    expect(lines('web')[2]).toBe('Pro, ha komolyra fordul. Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.');
     // the weekly e-mail sentence only once #302 is live
     expect(WEEKLY_EMAIL_LIVE).toBe(false);
-    expect(lines('android').join(' ')).not.toContain(WEEKLY_EMAIL_SENTENCE);
-    expect(lines('android', true)[1]).toContain(WEEKLY_EMAIL_SENTENCE);
+    expect(lines('android').join(' ')).not.toMatch(/hetente e-mailben/i);
+    expect(WEEKLY_EMAIL_SENTENCE).toBe('Hetente e-mailben szólunk az új találatokról.');
+    expect(lines('android', true)[1]).toBe('Mindig nálad. Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és hetente e-mailben szólunk az új találatokról.');
     expect(AUTH_TAGLINE).toBe('Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.');
     const joined = [AUTH_TAGLINE, ...lines('android'), ...lines('web')].join(' ');
     expect(joined).not.toMatch(/beadjuk|helyetted|emlékeztet|garant|azonnal|push|értesítünk|minden pályázat|jogosult/i);
