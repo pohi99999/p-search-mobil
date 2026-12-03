@@ -40,6 +40,12 @@ export interface TrialState {
 
 interface BillingContextType {
   isPro: boolean;
+  /**
+   * A purchase gives Pro (RevenueCat on the phone, the server tier on the web), the trial not counted. The paywall
+   * splits on it (Lumen 10248): a running trial without a purchase still offers the packages; a purchase shows
+   * "manage on Google Play". isPro stays "purchase OR running trial".
+   */
+  subscribed: boolean;
   packages: PurchasesPackage[];
   purchasePackage: (pack: PurchasesPackage) => Promise<PurchaseResult>;
   restorePurchases: () => Promise<RestoreResult>;
@@ -52,6 +58,7 @@ const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, in
 
 const BillingContext = createContext<BillingContextType>({
   isPro: false,
+  subscribed: false,
   packages: [],
   purchasePackage: async () => 'unavailable',
   restorePurchases: async () => { throw new Error('RevenueCat is not configured.'); },
@@ -388,6 +395,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     <BillingContext.Provider
       value={{
         isPro,
+        subscribed: __DEV__ ? true : purchasePro,
         packages,
         purchasePackage,
         restorePurchases,

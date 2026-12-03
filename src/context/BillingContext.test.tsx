@@ -573,6 +573,26 @@ describe('BillingContext', () => {
       expect(Purchases.purchaseSubscriptionOption).not.toHaveBeenCalled();
     });
 
+    it('subscribed is the purchase alone: a trial is not a subscription, a purchase during the trial is (Lumen 10248)', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'trial-user' } };
+      mockTiers = { 'trial-user': 'free', 'paid-trial': 'pro', 'paid-user': 'pro' };
+      mockTrials = { 'trial-user': running(), 'paid-trial': running() };
+      let ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, false, true]);
+      mockSession = { user: { id: 'paid-trial' } };
+      ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, true]);
+      mockSession = { user: { id: 'paid-user' } };
+      ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, false]);
+      Platform.OS = 'android';
+      mockSession = { user: { id: 'trial-user' } };
+      (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+      ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, true]);
+    });
+
     it('pure helpers: isTrialActive and chooseSubscriptionOption', () => {
       const now = Date.parse('2026-12-03T12:00:00Z');
       expect(isTrialActive({ tier: 'free', trialStartedAt: 'x', trialEndsAt: '2026-12-03T12:00:01Z' }, now)).toBe(true);
