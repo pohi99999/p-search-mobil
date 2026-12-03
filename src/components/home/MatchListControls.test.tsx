@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { MatchListControls, matchCountText } from './MatchListControls';
+import { MatchListControls, huArticleForNumber, matchCountText } from './MatchListControls';
 
 const kinds = [
   { kind: 'grant' as const, label: 'Támogatás', count: 2 },
@@ -26,6 +26,12 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
   it('the count says how many, and with a filter, of how many', () => {
     expect(matchCountText(3, 3)).toBe('3 találat');
     expect(matchCountText(2, 3)).toBe('2 találat a 3 közül');
+    expect(matchCountText(2, 5)).toBe('2 találat az 5 közül');
+  });
+
+  it('the article before a number: az 1, 5, 50, 500, 1000, 5000, 1 000 000; a 2, 3, 4, 10, 12, 100, 2000, 10 000', () => {
+    for (const n of [1, 5, 50, 51, 500, 1000, 1999, 5000, 1000000]) expect([n, huArticleForNumber(n)]).toEqual([n, 'az']);
+    for (const n of [2, 3, 4, 6, 10, 12, 19, 100, 150, 2000, 10000, 100000]) expect([n, huArticleForNumber(n)]).toEqual([n, 'a']);
   });
 
   it('three orders as chips, each a 44 px target with a spoken name; the chosen one is selected', () => {
@@ -63,7 +69,8 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     act(() => chip('match-kind-grant').props.onPress());
     expect(onKind).toHaveBeenCalledWith('grant');
     const flat = (s: any) => Object.assign({}, ...[s].flat(Infinity).filter(Boolean));
-    expect(flat(chip('match-kind-grant').props.style).minHeight).toBeGreaterThanOrEqual(44);
+    // the pressable inside is the box minus the 1 px border on each side: 46 - 2 = 44
+    expect(flat(chip('match-kind-grant').props.style).minHeight).toBeGreaterThanOrEqual(46);
   });
 
   it('no kind chips when the list has fewer than two kinds', () => {
