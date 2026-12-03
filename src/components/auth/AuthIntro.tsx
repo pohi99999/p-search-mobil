@@ -52,9 +52,11 @@ export const AUTH_INTRO_COLORS = {
 } as const;
 
 const styles = StyleSheet.create({
+  // Ellenőr 10202 (a): at 360x780 the sign-in button's last 2 px were under the fold (the button element is 56 px).
+  // 10 px less here: card padding 12 -> 10, card gap 8 -> 6, the intro's gaps 6 -> 4.
   wrap: {
     marginBottom: 12,
-    gap: 6,
+    gap: 4,
   },
   sampleLabel: {
     color: AUTH_INTRO_COLORS.sampleLabel[0],
@@ -64,8 +66,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CFD8DC',
     backgroundColor: AUTH_INTRO_COLORS.title[1],
-    padding: 12,
-    gap: 8,
+    padding: 10,
+    gap: 6,
   },
   cardTitle: {
     color: AUTH_INTRO_COLORS.title[0],

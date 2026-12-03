@@ -114,7 +114,7 @@ export function authPromiseLines(platform: string = Platform.OS, weeklyEmailLive
       title: 'Mindig nálad.',
       text: weeklyEmailLive
         ? `Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és ${WEEKLY_EMAIL_SENTENCE_INLINE}`
-        : 'A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+        : 'A követett pályázataid határidejét egy helyen látod, és kiemeljük a hamarosan lejárókat.',
     },
     platform === 'web'
       ? { icon: 'file-document-edit-outline', title: 'Pro, ha komolyra fordul.', text: 'Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.' }
