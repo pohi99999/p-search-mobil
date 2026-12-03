@@ -1,0 +1,138 @@
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button, Icon, Text } from 'react-native-paper';
+import type { StartTrialResult } from '../../context/BillingContext';
+
+/** The trial's length is fixed in the copy (Péter's decision); the end date itself always comes from the server. */
+export const TRIAL_BUTTON_LABEL = '14 napos ingyenes próba';
+
+/**
+ * "2026. 12. 17-ig": the date the trial ends, on the device's calendar (the server gives the moment). Hungarian
+ * spelling: the ordinal's period gives way to the hyphenated suffix.
+ */
+export function trialEndText(endsAt: Date): string {
+  const y = endsAt.getFullYear();
+  const m = String(endsAt.getMonth() + 1).padStart(2, '0');
+  const d = String(endsAt.getDate()).padStart(2, '0');
+  return `${y}. ${m}. ${d}-ig`;
+}
+
+/** What the user reads after pressing the button; 'started' needs none (the screen turns into the running trial). */
+export const TRIAL_RESULT_TEXT: Record<Exclude<StartTrialResult, 'started'>, string> = {
+  used: 'Ezen a fiókon a próbát már igénybe vetted.',
+  already_pro: 'Már Pro vagy, a próbára nincs szükség.',
+  signed_out: 'A próbához jelentkezz be.',
+  failed: 'Most nem sikerült elindítani a próbát. Kérjük, próbáld újra később.',
+};
+
+interface OfferProps {
+  onStart: () => void;
+  busy: boolean;
+  result: Exclude<StartTrialResult, 'started'> | null;
+}
+
+/**
+ * P-Search kör 12-03 (route B, Péter 19601; Kenshin #312 server, #314 client): the 14-day trial on our own server.
+ * No card and no store purchase: nothing to cancel, at the end the account stays on the free plan (the server's
+ * has_pro() counts the trial only until trial_ends_at). Shown only while useBilling().trial.available.
+ */
+export const PaywallTrialOffer = ({ onStart, busy, result }: OfferProps) => (
+  <View style={styles.offer} testID="paywall-trial-offer">
+    <Text variant="titleMedium" style={styles.offerTitle} accessibilityRole="header">
+      Próbáld ki a Pro-t 14 napig ingyen
+    </Text>
+    <Text variant="bodyMedium" style={styles.offerText}>
+      Kártya nélkül. A 14 nap végén magától az ingyenes csomag marad, nem kell lemondanod.
+    </Text>
+    <Button
+      mode="contained"
+      icon="gift-outline"
+      onPress={onStart}
+      loading={busy}
+      disabled={busy}
+      contentStyle={styles.target48}
+      accessibilityLabel={busy ? 'A próba indítása folyamatban' : TRIAL_BUTTON_LABEL}
+      accessibilityState={{ busy, disabled: busy }}
+      testID="paywall-trial-start"
+    >
+      {TRIAL_BUTTON_LABEL}
+    </Button>
+    {result ? (
+      <Text variant="bodyMedium" style={styles.result} role="status" accessibilityLiveRegion="polite" testID="paywall-trial-result">
+        {TRIAL_RESULT_TEXT[result]}
+      </Text>
+    ) : null}
+  </View>
+);
+
+/** The running trial: until when, and that subscribing keeps Pro. Shown instead of the trial offer. */
+export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | null; justStarted: boolean }) => (
+  <View style={styles.running} testID="paywall-trial-running" role="status" accessibilityLiveRegion="polite">
+    <Icon source="check-circle" size={22} color="#1B5E20" />
+    <View style={styles.runningText}>
+      <Text variant="titleSmall" style={styles.runningTitle}>
+        {justStarted ? 'Elindult a 14 napos próba.' : 'Fut a Pro-próbád.'}
+      </Text>
+      <Text variant="bodyMedium" style={styles.runningBody} testID="paywall-trial-ends">
+        {endsAt ? `Próba: ${trialEndText(endsAt)}. ` : ''}Ha addig előfizetsz, a Pro megmarad.
+      </Text>
+    </View>
+  </View>
+);
+
+// On white: #1A237E 13.2:1, #424242 10.4:1; result #8A4F00 6.0:1. On #E8F5E9: #1B5E20 7.0:1, #263238 13.3:1.
+export const TRIAL_COLORS = {
+  offerTitle: ['#1A237E', '#FFFFFF'],
+  offerText: ['#424242', '#FFFFFF'],
+  result: ['#8A4F00', '#FFFFFF'],
+  runningTitle: ['#1B5E20', '#E8F5E9'],
+  runningBody: ['#263238', '#E8F5E9'],
+} as const;
+
+const styles = StyleSheet.create({
+  offer: {
+    width: '100%',
+    backgroundColor: TRIAL_COLORS.offerTitle[1],
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#C5CAE9',
+    padding: 16,
+    gap: 10,
+    marginBottom: 20,
+  },
+  offerTitle: {
+    color: TRIAL_COLORS.offerTitle[0],
+    fontWeight: 'bold',
+  },
+  offerText: {
+    color: TRIAL_COLORS.offerText[0],
+  },
+  target48: {
+    minHeight: 48,
+  },
+  result: {
+    color: TRIAL_COLORS.result[0],
+    fontWeight: '600',
+  },
+  running: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    backgroundColor: TRIAL_COLORS.runningTitle[1],
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 20,
+  },
+  runningText: {
+    flex: 1,
+    gap: 2,
+  },
+  runningTitle: {
+    color: TRIAL_COLORS.runningTitle[0],
+    fontWeight: 'bold',
+  },
+  runningBody: {
+    color: TRIAL_COLORS.runningBody[0],
+  },
+});

@@ -9,9 +9,11 @@ interface PaywallPackagesProps {
   packages: PurchasesPackage[];
   purchasing: boolean;
   handlePurchase: (pkg: PurchasesPackage) => void;
+  /** False once the user had the trial: the store's intro price is not offered then (Kenshin #314 buys the base plan). */
+  showIntroOffer?: boolean;
 }
 
-export const PaywallPackages = ({ packages, purchasing, handlePurchase }: PaywallPackagesProps) => {
+export const PaywallPackages = ({ packages, purchasing, handlePurchase, showIntroOffer = true }: PaywallPackagesProps) => {
   return (
     <View style={styles.packagesContainer}>
       {packages.length === 0 ? (
@@ -47,7 +49,7 @@ export const PaywallPackages = ({ packages, purchasing, handlePurchase }: Paywal
               <Text variant="headlineMedium" style={styles.packagePrice}>
                 {pkg.product.priceString}
               </Text>
-              {formatIntroOffer(pkg.product) ? (
+              {showIntroOffer && formatIntroOffer(pkg.product) ? (
                 <Text variant="bodyMedium" style={styles.introOffer}>
                   {formatIntroOffer(pkg.product)}
                 </Text>
