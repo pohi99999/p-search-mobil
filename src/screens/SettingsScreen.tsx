@@ -57,6 +57,17 @@ const frequencyOptions: {
 /** The word the user must type before the account is deleted for good. */
 export const DELETE_CONFIRM_WORD = 'TÖRLÉS';
 
+/**
+ * P-Search kör 12-03 (Marveen 10136): deleting the account does NOT cancel a Google Play subscription, Play keeps
+ * charging. A user with Pro is told so in the delete card, with a way to Play's own subscription page. The product
+ * id is the one in Play (measured 2026-12-03 through the Play API: psearch_pro_monthly).
+ */
+export const PLAY_SUBSCRIPTIONS_URL =
+  'https://play.google.com/store/account/subscriptions?sku=psearch_pro_monthly&package=com.pohankaestarsa.psearch';
+export const DELETE_PRO_WARNING =
+  'Van Pro-előfizetésed. A fiók törlése NEM mondja le a Google Play-előfizetést: előbb mondd le a Play-en, különben a Play tovább terheli a kártyádat.';
+export const MANAGE_SUBSCRIPTION_LABEL = 'Előfizetés kezelése a Google Playen';
+
 /** Round 11-21 (Péter GO 17591): the daily scan is Pro. The row's texts for a free account. */
 export const DAILY_PRO_LABEL = 'Naponta (Pro)';
 export const DAILY_PRO_DESCRIPTION = 'A napi figyelés a Pro-előfizetés része. Ingyenes fióknál hetente keresünk.';
@@ -207,6 +218,12 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       });
       if (error) throw error;
       if (!data?.deleted) throw new Error('A fiók törlése nem erősítődött meg.');
+      // The Copilot history lives on the device only (AsyncStorage): it goes with the account, like at sign-out.
+      try {
+        await clearStoredChatHistory();
+      } catch (e: unknown) {
+        logger.error('SettingsScreen: a chat-előzmény törlése fióktörléskor nem sikerült:', getErrorMessage(e));
+      }
       await supabase.auth.signOut();
     } catch (err: unknown) {
       logger.error('SettingsScreen fióktörlési hiba:', getErrorMessage(err));
@@ -426,6 +443,23 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             subtitleNumberOfLines={3}
           />
           <Card.Content>
+            {billing.isPro && (
+              <View style={styles.proWarning} testID="delete-account-pro-warning">
+                <Text variant="bodyMedium" role="alert" style={styles.proWarningText}>
+                  {DELETE_PRO_WARNING}
+                </Text>
+                <Button
+                  mode="outlined"
+                  icon="open-in-new"
+                  onPress={() => { void Linking.openURL(PLAY_SUBSCRIPTIONS_URL); }}
+                  accessibilityLabel={MANAGE_SUBSCRIPTION_LABEL}
+                  style={styles.proWarningButton}
+                  testID="delete-account-manage-subscription"
+                >
+                  {MANAGE_SUBSCRIPTION_LABEL}
+                </Button>
+              </View>
+            )}
             {!deleteOpen ? (
               <Button
                 mode="outlined"
@@ -565,6 +599,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#1976D2',
     // The save button sat flush against the privacy card below it (review P1-8).
     marginBottom: 24,
+  },
+  // the "Pro is still billed" note in the delete card: amber of a warning, AA (#5D4037 on #FFF8E1)
+  proWarning: {
+    backgroundColor: '#FFF8E1',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+  },
+  proWarningText: {
+    color: '#5D4037',
+  },
+  proWarningButton: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
   },
   dangerCard: {
     marginTop: 24,
