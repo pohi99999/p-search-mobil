@@ -860,3 +860,87 @@ describe('round 11-21: new since the previous visit', () => {
     expect(header(root).props.newCount).toBe(0);
   });
 });
+
+// UX round 2026-12-03 (Lumen #3, #5): sort and kind filter on the device, the search button stepping aside while
+// reading, and a just-finished search counting as "searched" on the empty screen.
+describe('UX round 2026-12-03', () => {
+  const nav: any = { navigate: jest.fn(), setOptions: jest.fn(), addListener: jest.fn(() => jest.fn()) };
+  const render = () => {
+    let root: any;
+    act(() => {
+      root = renderer.create(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <HomeScreen navigation={nav} />
+        </SafeAreaProvider>
+      );
+    });
+    return root;
+  };
+  const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
+  const rows = [
+    { id: 'a', status: 'new', match_score: 95, grants: { title: 'A', deadline: day(40), amount_max: 5_000_000, grant_type: 'Vissza nem térítendő támogatás (VNT)' } },
+    { id: 'b', status: 'new', match_score: 90, grants: { title: 'B', deadline: day(5), amount_max: 50_000_000, grant_type: 'Pénzügyi eszköz– hitel' } },
+    { id: 'c', status: 'new', match_score: 85, grants: { title: 'C', deadline: day(20), amount_max: 1_000_000, grant_type: 'Vissza nem térítendő támogatás (VNT)' } },
+  ];
+  const base = { loading: false, profile: { company_name: 'Teszt' }, matches: rows, isPro: false, fetchData: jest.fn(), signOut: jest.fn(), handleNewSearch: jest.fn(), lastSearch: null, hasSearched: true, searching: false };
+  // The header is an element tree handed to the FlatList (a host mock here): find the controls element in it.
+  const findEl = (el: any): any => {
+    if (!el || typeof el !== 'object') return null;
+    if (Array.isArray(el)) { for (const x of el) { const f = findEl(x); if (f) return f; } return null; }
+    if (el.props && typeof el.props.onSort === 'function') return el;
+    return findEl(el.props?.children);
+  };
+  const controls = (root: any) => findEl(root.root.findByType('FlatList').props.ListHeaderComponent);
+  const ids = (root: any) => root.root.findByType('FlatList').props.data.map((m: any) => m.id);
+
+  it('a just-finished search makes the empty screen "none", even before the profile says so', () => {
+    (useHomeData as jest.Mock).mockReturnValue({ ...base, matches: [], hasSearched: false, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } });
+    const root = render();
+    expect(root.root.findByType('HomeEmptyState').props.kind).toBe('none');
+  });
+
+  it('the list header carries the count, the order and the kind filter; the order changes the list', () => {
+    (useHomeData as jest.Mock).mockReturnValue(base);
+    const root = render();
+    expect(ids(root)).toEqual(['a', 'b', 'c']);
+    const c = controls(root);
+    expect(c.props.total).toBe(3);
+    expect(c.props.kinds.map((k: any) => k.kind)).toEqual(['grant', 'loan']);
+    act(() => c.props.onSort('deadline'));
+    expect(ids(root)).toEqual(['b', 'c', 'a']);
+    act(() => controls(root).props.onSort('amount'));
+    expect(ids(root)).toEqual(['b', 'a', 'c']);
+    act(() => controls(root).props.onKind('grant'));
+    expect(ids(root)).toEqual(['a', 'c']);
+    expect(controls(root).props.shown).toBe(2);
+  });
+
+  it('with a list the round button is not on the cards at rest; it shows on scrolling back up, and while searching', () => {
+    (useHomeData as jest.Mock).mockReturnValue(base);
+    const root = render();
+    const fab = () => root.root.findByType('AnimatedFAB');
+    const scroll = (y: number) => act(() => root.root.findByType('FlatList').props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+    expect(fab().props.visible).toBe(false);
+    scroll(400);
+    expect(fab().props.visible).toBe(false);
+    scroll(300);
+    expect(fab().props.visible).toBe(true);
+    scroll(500);
+    expect(fab().props.visible).toBe(false);
+    scroll(300);
+    scroll(60);
+    expect(fab().props.visible).toBe(false);
+    // the header carries the search action instead
+    expect(controls(root).props.onSearch).toEqual(expect.any(Function));
+    (useHomeData as jest.Mock).mockReturnValue({ ...base, searching: true });
+    const busy = render();
+    expect(busy.root.findByType('AnimatedFAB').props.visible).toBe(true);
+    expect(controls(busy).props.searching).toBe(true);
+  });
+
+  it('on the empty screen the search button is always there', () => {
+    (useHomeData as jest.Mock).mockReturnValue({ ...base, matches: [] });
+    const root = render();
+    expect(root.root.findByType('AnimatedFAB').props.visible).toBe(true);
+  });
+});

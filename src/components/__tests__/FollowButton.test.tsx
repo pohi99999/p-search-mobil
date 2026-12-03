@@ -82,3 +82,9 @@ describe('FollowButton (round 11-21 #5)', () => {
     expect(FOLLOW_LIMIT_MESSAGE).toContain('3 pályázatot');
   });
 });
+
+// UX round 2026-12-03 (Lumen #5): a 44 px tall target (Paper's default is 40).
+it('the follow button is a 44 px tall target', async () => {
+  const { button } = await render();
+  expect(button().props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
+});

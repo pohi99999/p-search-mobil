@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeNextScanAt, runMatchingForProfile, type MatchRunSummary } from '../_shared/matching.ts';
-import { FREE_DAILY_SEARCH_CAP, effectiveScanFrequency } from '../_shared/entitlement.ts';
+import { FREE_DAILY_SEARCH_CAP, effectiveScanFrequency, effectiveTier } from '../_shared/entitlement.ts';
 import { refundDailySearch } from '../_shared/daily-search-refund.ts';
 import { GeminiUnavailableError, geminiUnavailableResponse } from '../_shared/gemini.ts';
 
@@ -36,13 +36,18 @@ export interface Deps {
  * (or 'manual', stored as null) is left alone, so a manual run never moves an upcoming scan.
  */
 export function rearmedNextScanAt(
-  schedule: { search_frequency?: string | null; subscription_tier?: string | null; next_scan_at?: string | null } | null,
+  schedule: {
+    search_frequency?: string | null;
+    subscription_tier?: string | null;
+    trial_ends_at?: string | null;
+    next_scan_at?: string | null;
+  } | null,
   now: Date,
 ): string | null {
   if (!schedule?.next_scan_at) return null;
   const due = new Date(schedule.next_scan_at);
   if (Number.isNaN(due.getTime()) || due.getTime() > now.getTime()) return null;
-  return computeNextScanAt(effectiveScanFrequency(schedule.subscription_tier, schedule.search_frequency), now);
+  return computeNextScanAt(effectiveScanFrequency(effectiveTier(schedule, now), schedule.search_frequency), now);
 }
 
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') || '*';
@@ -162,7 +167,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     const now = new Date();
     const { data: schedule, error: scheduleError } = await adminClient
       .from('profiles')
-      .select('search_frequency, subscription_tier, next_scan_at')
+      .select('search_frequency, subscription_tier, trial_ends_at, next_scan_at')
       .eq('id', user.id)
       .maybeSingle();
     if (scheduleError) {

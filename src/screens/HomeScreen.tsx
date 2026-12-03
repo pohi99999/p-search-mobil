@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Text, AnimatedFAB, Button } from 'react-native-paper';
 import { BRAND_BLUE } from '../config/brand';
 
@@ -22,6 +22,9 @@ import { HomeStatusHeader } from '../components/HomeStatusHeader';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import { useHomeStatus } from '../hooks/useHomeStatus';
 import { isNewMatch } from '../lib/seenMatches';
+import { MatchListControls } from '../components/home/MatchListControls';
+import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/matchSort';
+import type { GrantKind } from '../lib/grantKind';
 
 /** FAB labels; the searching one must not be wider than the idle one (see the FAB below). */
 export const FAB_IDLE_LABEL = 'Új AI-keresés';
@@ -61,12 +64,32 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // Card 4762e3d7: collapsed by default; open when there is nothing fresh, so the list is never just a header.
   const [staleOpen, setStaleOpen] = useState<boolean | null>(null);
 
+  // UX round 2026-12-03 (Lumen #3): the order and the kind filter of the fresh matches, on the device.
+  const [sort, setSort] = useState<MatchSort>('recommended');
+  const [kind, setKind] = useState<GrantKind | null>(null);
+
+  // UX round 2026-12-03 (Lumen #5): the round search button stood on the card text (measured: 2-6 text lines under it at
+  // 360-412 px). With a list, the search is a button in the list header now; the round button shows only while the
+  // user scrolls back up in a long list (the header is out of reach then), and never at rest at the top.
+  const [fabShown, setFabShown] = useState(false);
+  const lastOffset = useRef(0);
+  const onListScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const dy = y - lastOffset.current;
+    if (y < 120 || dy > 8) setFabShown(false);
+    else if (dy < -8) setFabShown(true);
+    lastOffset.current = y;
+  };
+
   // Round 11-21 (#2, #4): the matches since the previous visit, and how fresh the grant list is. The freshness is read
   // again whenever the match list changes (a reload or a finished search).
   const { previousVisit, freshness } = useHomeStatus(profile?.user_id, matches);
 
   // Card [D]: which empty state; a search running wins over the other two.
-  const emptyKind: HomeEmptyStateKind = searching ? 'searching' : hasSearched ? 'none' : 'never';
+  // UX round 2026-12-03 (Lumen #5): a search that just finished counts too. The profile's last_scan_at (hasSearched) can
+  // come later than the search's own result; the screen reader heard "Lefuttattuk a keresést" while the card said
+  // "Még nem kerestünk a cégednek" (measured in the mock mode).
+  const emptyKind: HomeEmptyStateKind = searching ? 'searching' : hasSearched || Boolean(lastSearch) ? 'none' : 'never';
   // A failed reload keeps a list already on the screen. With nothing to show, the failure is named, and the search
   // button goes: it would start an AI search, or send a user whose profile was not read to the Onboarding.
   const failedKind = matches.length === 0 ? loadError : null;
@@ -102,7 +125,11 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderCard(item, index)}</AppearIn> : renderCard(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
-  const { fresh, stale } = splitFreshAndStale(matches);
+  const { fresh: freshAll, stale } = splitFreshAndStale(matches);
+  const kinds = kindOptions(freshAll);
+  // A filter for a kind no longer on the list (after a new search) is dropped, so the list is never empty by a filter.
+  const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
+  const fresh = sortMatches(filterByKind(freshAll, activeKind), sort);
   const staleExpanded = staleOpen ?? fresh.length === 0;
   // Péter's test 2026-11-07: pinned above the list, the card took the phone's height from the matches. It scrolls away now.
   const testerProgress = showTesterProgress() ? <TesterProgress /> : null;
@@ -111,6 +138,19 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const listHeader = (
     <HomeListHeader showTester={showTesterProgress()} lastSearch={lastSearch}>
       <HomeStatusHeader newCount={newCount} freshness={freshness} />
+      {freshAll.length > 0 ? (
+        <MatchListControls
+          shown={fresh.length}
+          total={freshAll.length}
+          sort={sort}
+          onSort={setSort}
+          kinds={kinds}
+          kind={activeKind}
+          onKind={setKind}
+          onSearch={() => void handleNewSearch()}
+          searching={Boolean(searching)}
+        />
+      ) : null}
     </HomeListHeader>
   );
   const staleSection = stale.length === 0 ? null : (
@@ -184,6 +224,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           contentContainerStyle={[styles.listContent, { paddingBottom: 80 + fabBottom }]}
           refreshing={loading}
           onRefresh={fetchData}
+          onScroll={onListScroll}
+          scrollEventThrottle={32}
         />
       )}
 
@@ -203,6 +245,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           testID="new-search-fab"
           label={searching ? FAB_SEARCHING_LABEL : FAB_IDLE_LABEL}
           extended={matches.length === 0 || Boolean(searching)}
+          visible={matches.length === 0 || Boolean(searching) || fabShown}
           animateFrom="right"
           iconMode="static"
           onPress={() => { if (!searching) void handleNewSearch(); }}

@@ -52,7 +52,8 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
   };
 
   const idle = quiet ? 'text' : 'outlined';
-  const contentStyle = quiet ? styles.quietContent : undefined;
+  // UX round 2026-12-03 (Lumen #5): the detail view's outlined pair is a 44 px target too (it was Paper's 40).
+  const contentStyle = styles.quietContent;
   return (
     <View style={[styles.wrap, style]}>
       <View style={styles.row}>
