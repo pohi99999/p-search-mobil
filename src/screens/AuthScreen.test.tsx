@@ -757,3 +757,28 @@ describe('AuthScreen, UX round 2026-12-03', () => {
     expect([...o2].sort((a, b) => a - b)).toEqual(o2);
   });
 });
+
+// Lumen review 12-03 #10 / Kenshin 10196: the password toggle is a 44 px target; the consent links stay inline.
+describe('AuthScreen, 44 px targets', () => {
+  const { StyleSheet } = require('react-native');
+  it('the password toggle is 44 x 44, with its name and testID unchanged', () => {
+    let c!: renderer.ReactTestRenderer;
+    act(() => { c = renderer.create(<AuthScreen />); });
+    const tog = c.root.findAll((n) => n.props.testID === 'auth-password-toggle' && n.props.accessibilityLabel)[0];
+    expect(tog.props.accessibilityLabel).toBe('Jelszó megjelenítése');
+    const st = StyleSheet.flatten(tog.props.style);
+    expect(st.width).toBeGreaterThanOrEqual(44);
+    expect(st.height).toBeGreaterThanOrEqual(44);
+  });
+
+  it('the consent links stay inside the sentence, on a 24 px line', () => {
+    let c!: renderer.ReactTestRenderer;
+    act(() => { c = renderer.create(<AuthScreen />); });
+    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
+    act(() => toSignUp.props.onPress());
+    const consent = c.root.findAll((n) => n.props.testID === 'auth-consent' && n.props.style)[0];
+    expect(StyleSheet.flatten(consent.props.style).lineHeight).toBeGreaterThanOrEqual(24);
+    const inside = consent.findAll((n) => n.props.testID === 'auth-terms-link' || n.props.testID === 'auth-privacy-link');
+    expect(inside.length).toBeGreaterThanOrEqual(2);
+  });
+});

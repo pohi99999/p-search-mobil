@@ -333,6 +333,8 @@ export function AuthScreen() {
                 icon={showPassword ? 'eye-off' : 'eye'}
                 onPress={() => setShowPassword(!showPassword)}
                 accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó megjelenítése'}
+                // 44 px target (Paper's default box is 40; Lumen review 12-03 #10, Kenshin 10196).
+                style={styles.toggle44}
                 testID="auth-password-toggle"
               />
             }
@@ -478,9 +480,17 @@ const styles = StyleSheet.create({
     marginTop: -12,
     paddingHorizontal: 4,
   },
+  // Inline links stay in the sentence (WCAG 2.5.8 inline exception, Kenshin 10196); a 24 px line makes them easier
+  // to hit, and the 44 px ÁSZF / privacy links stand under the card as well (AuthTrustFooter).
   consent: {
     color: '#424242',
     textAlign: 'center',
+    lineHeight: 24,
+  },
+  toggle44: {
+    width: 44,
+    height: 44,
+    margin: 0,
   },
   notice: {
     color: '#1B5E20',
