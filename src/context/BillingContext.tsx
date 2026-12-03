@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import Purchases, { CustomerInfo, PurchasesPackage, PURCHASES_ERROR_CODE } from 'react-native-purchases';
 import { API_KEY_ANDROID, API_KEY_IOS } from '../config/env';
@@ -76,10 +76,16 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return pro;
   };
 
+  // Web: every read gets a number, and only the latest one may set isPro. A slow read for the previous user (or
+  // from before a sign-out) that answers after a newer one is dropped (Ellenőr 10162: without this a free user, or
+  // nobody, was shown Pro after a quick sign-out / sign-in).
+  const webReadSeq = useRef(0);
+
   /** Web only: isPro from the server tier of the signed-in user (always true in __DEV__, like on the phone). */
   const loadWebPro = async (userId: string | null | undefined): Promise<boolean> => {
+    const seq = ++webReadSeq.current;
     const pro = __DEV__ ? true : await readServerPro(userId);
-    setIsPro(pro);
+    if (seq === webReadSeq.current) setIsPro(pro);
     return pro;
   };
 
@@ -163,11 +169,14 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Web: follow sign-in and sign-out, so the Pro state is never the previous user's.
   useEffect(() => {
     if (!isWebBilling()) return;
-    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
+      // A token refresh is the same user: nothing to re-read, and a transient read error must not drop a paying
+      // user to free for a moment.
+      if (event === 'TOKEN_REFRESHED') return;
       void loadWebPro(session?.user?.id);
     });
     return () => { authSub.subscription.unsubscribe(); };
-    // loadWebPro only uses setters and module functions
+    // loadWebPro only uses setters, a ref and module functions
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

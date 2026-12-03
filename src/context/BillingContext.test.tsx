@@ -53,6 +53,9 @@ let mockSession: { user: { id: string } } | null = null;
 let mockTiers: Record<string, string> = {};
 let mockTierError: { message: string } | null = null;
 const mockTierQueries: string[] = [];
+// Reads held back on purpose: maybeSingle() for these ids waits until the test releases it.
+let mockHeld: Record<string, (v: unknown) => void> = {};
+let mockHoldIds: Set<string> = new Set();
 let mockAuthCallback: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -68,6 +71,12 @@ jest.mock('../lib/supabase', () => ({
         eq: (col: string, id: string) => ({
           maybeSingle: () => {
             mockTierQueries.push(`${table}.${cols} ${col}=${id}`);
+            if (mockHoldIds.has(id)) {
+              const tier = mockTiers[id];
+              return new Promise((resolve) => {
+                mockHeld[id] = () => resolve({ data: tier === undefined ? null : { subscription_tier: tier }, error: null });
+              });
+            }
             if (mockTierError) return Promise.resolve({ data: null, error: mockTierError });
             const tier = mockTiers[id];
             return Promise.resolve({ data: tier === undefined ? null : { subscription_tier: tier }, error: null });
@@ -95,6 +104,8 @@ describe('BillingContext', () => {
     mockTierError = null;
     mockTierQueries.length = 0;
     mockAuthCallback = null;
+    mockHeld = {};
+    mockHoldIds = new Set();
     (isPurchasesError as jest.Mock).mockReturnValue(false);
   });
 
@@ -196,6 +207,55 @@ describe('BillingContext', () => {
       await act(async () => { result = await getContext().purchasePackage({} as any); });
       expect(result).toBe('unavailable');
       expect(Purchases.purchasePackage).not.toHaveBeenCalled();
+    });
+
+    // Ellenőr 10162: the reads answer in any order; only the latest one may set isPro.
+    it('RACE A: a pro user signs in and out before the read answers; the late pro answer does not make the signed-out state Pro', async () => {
+      mockTiers = { 'paid-user': 'pro' };
+      mockHoldIds = new Set(['paid-user']);
+      const { getContext } = await renderProvider();
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'paid-user' } }); });
+      await act(async () => { mockAuthCallback?.('SIGNED_OUT', null); });
+      expect(getContext().isPro).toBe(false);
+      await act(async () => { mockHeld['paid-user'](undefined); });
+      expect(getContext().isPro).toBe(false);
+    });
+
+    it('RACE B: pro out, free in; the free answer first, the old pro answer last: the free user stays free', async () => {
+      mockTiers = { 'paid-user': 'pro', 'free-user': 'free' };
+      mockHoldIds = new Set(['paid-user', 'free-user']);
+      const { getContext } = await renderProvider();
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'paid-user' } }); });
+      await act(async () => { mockAuthCallback?.('SIGNED_OUT', null); });
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'free-user' } }); });
+      await act(async () => { mockHeld['free-user'](undefined); });
+      expect(getContext().isPro).toBe(false);
+      await act(async () => { mockHeld['paid-user'](undefined); });
+      expect(getContext().isPro).toBe(false);
+    });
+
+    it('control: the same answers in order end on the last user (the guard drops only stale answers)', async () => {
+      mockTiers = { 'free-user': 'free', 'paid-user': 'pro' };
+      mockHoldIds = new Set(['free-user', 'paid-user']);
+      const { getContext } = await renderProvider();
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'free-user' } }); });
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'paid-user' } }); });
+      await act(async () => { mockHeld['free-user'](undefined); });
+      expect(getContext().isPro).toBe(false);
+      await act(async () => { mockHeld['paid-user'](undefined); });
+      expect(getContext().isPro).toBe(true);
+    });
+
+    it('a token refresh (same user) does not re-read, so a transient error cannot drop a paying user to free', async () => {
+      mockSession = { user: { id: 'paid-user' } };
+      mockTiers = { 'paid-user': 'pro' };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(true);
+      mockTierQueries.length = 0;
+      mockTierError = { message: 'network blip' };
+      await act(async () => { mockAuthCallback?.('TOKEN_REFRESHED', { user: { id: 'paid-user' } }); });
+      expect(mockTierQueries).toEqual([]);
+      expect(getContext().isPro).toBe(true);
     });
 
     it('the phone does not read the server tier: Android stays on RevenueCat even when the row says pro', async () => {
