@@ -14,10 +14,10 @@ describe('PaywallComparison', () => {
     expect(proPriceText([pkg('m', 'MONTHLY', '2 990 Ft')], true)).toBe('Betöltés…');
   });
 
-  it('the rows and their numbers: the server caps and the approved line, nothing else', () => {
-    const rows = comparisonRows([]);
+  it('the rows and their numbers: the server caps and the approved line, nothing else (Android, with a package)', () => {
+    const rows = comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'android');
     expect(rows.map((r) => [r.label, r.free.text, r.pro.text])).toEqual([
-      ['Ár', '0 Ft', 'Jelenleg nem vásárolható'],
+      ['Ár', '0 Ft', 'Havi: 2 990 Ft'],
       ['AI-keresés', 'Naponta 3', 'Korlátlan'],
       ['Copilot-üzenet', 'Naponta 5', 'Korlátlan'],
       ['Automatikus figyelés', 'Hetente', 'Akár naponta'],
@@ -25,10 +25,20 @@ describe('PaywallComparison', () => {
       ['Akcióterv és dokumentum', 'Nincs', 'Van'],
       ['Hirdetések', 'Vannak', 'Nincsenek'],
     ]);
-    const all = JSON.stringify(rows);
+    const all = JSON.stringify(comparisonRows([], false, 'android'));
     // no trial, no discount, no reminder, no invented price
     expect(all).not.toMatch(/próba|ingyenes időszak|kedvezmény|emlékeztet|LEGNÉPSZERŰBB/i);
     expect(all).not.toMatch(/[1-9][0-9 ]* Ft/);
+  });
+
+  // Ellenőr 10173 (a) and (b).
+  it('the ads row only on Android; with no store package no price row (the card says it), while loading it says so', () => {
+    const keys = (p: any[], loading: boolean, os: string) => comparisonRows(p, loading, os).map((r) => r.key);
+    expect(keys([], false, 'web')).toEqual(['search', 'copilot', 'scan', 'follow', 'plan']);
+    expect(keys([], false, 'ios')).not.toContain('ads');
+    expect(keys([], false, 'android')).toEqual(['search', 'copilot', 'scan', 'follow', 'plan', 'ads']);
+    expect(keys([], true, 'web')[0]).toBe('price');
+    expect(keys([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'web')[0]).toBe('price');
   });
 
   it('one sentence a row for the screen reader; the header row is hidden from it', () => {
@@ -45,10 +55,11 @@ describe('PaywallComparison', () => {
 
   it('every row is at least 44 px and the text colours are AA on their cells', () => {
     let t!: renderer.ReactTestRenderer;
-    act(() => { t = renderer.create(<PaywallComparison packages={[]} />); });
+    act(() => { t = renderer.create(<PaywallComparison packages={[pkg('m', 'MONTHLY', '2 990 Ft')]} />); });
     const { StyleSheet } = require('react-native');
     const rows = t.root.findAll((n) => typeof n.props.testID === 'string' && n.props.testID.startsWith('paywall-row-') && n.props.accessible && typeof n.type === 'string');
-    expect(rows).toHaveLength(7);
+    // jest's react-native preset is iOS: no ads row there
+    expect(rows).toHaveLength(6);
     for (const r of rows) expect(StyleSheet.flatten(r.props.style).minHeight).toBeGreaterThanOrEqual(44);
     expect(contrastRatio(COMPARISON_COLORS.text, COMPARISON_COLORS.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(COMPARISON_COLORS.proText, COMPARISON_COLORS.proBg)).toBeGreaterThanOrEqual(4.5);
