@@ -57,6 +57,19 @@ export function isEmailNotConfirmed(error: { code?: string; message?: string } |
   if (!error) return false;
   return error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message ?? '');
 }
+/**
+ * A Supabase Auth rate limit: HTTP 429, one of the over_*_rate_limit codes, or a message that says so (Ellenőr 10154:
+ * matching only the message missed a 429 'over_email_send_rate_limit' whose text has neither "rate limit" nor
+ * "too many", e.g. the per-address wait "For security purposes, you can only request this after N seconds").
+ */
+export function isRateLimited(
+  error: { status?: number; code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  if (error.status === 429) return true;
+  if (typeof error.code === 'string' && /^over_.*_rate_limit$/.test(error.code)) return true;
+  return /rate limit|too many|for security purposes/i.test(error.message ?? '');
+}
 export const UNCONFIRMED_TITLE = 'Még nem erősítetted meg az e-mail-címed';
 export const UNCONFIRMED_MESSAGE =
   'A regisztrációkor küldött levélben lévő linkkel erősítsd meg, utána be tudsz lépni. Ha nem találod, nézd meg a spam mappát is, vagy kérj új levelet.';
@@ -131,7 +144,7 @@ export function AuthScreen() {
     const { error } = await supabase.auth.resend({ type: 'signup', email });
     setLoading(false);
     if (error) {
-      setResendStatus({ ok: false, text: /rate limit|too many/i.test(error.message) ? RESEND_TOO_MANY : RESEND_FAILED });
+      setResendStatus({ ok: false, text: isRateLimited(error) ? RESEND_TOO_MANY : RESEND_FAILED });
       return;
     }
     setResendStatus({ ok: true, text: resendSentMessage(email) });
@@ -178,7 +191,7 @@ export function AuthScreen() {
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: RESET_PASSWORD_URL });
     setLoading(false);
     if (error) {
-      const tooMany = /rate limit|too many/i.test(error.message);
+      const tooMany = isRateLimited(error);
       notify(
         'Nem sikerült a kérés',
         tooMany ? 'Túl sok kérés érkezett rövid idő alatt. Próbáld újra kicsit később.' : 'Kérlek, próbáld újra később.',

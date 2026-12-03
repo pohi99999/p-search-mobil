@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import {
   AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors,
-  isEmailNotConfirmed, UNCONFIRMED_TITLE, RESEND_BUTTON, RESEND_TOO_MANY, RESEND_FAILED, resendSentMessage,
+  isEmailNotConfirmed, isRateLimited, UNCONFIRMED_TITLE, RESEND_BUTTON, RESEND_TOO_MANY, RESEND_FAILED, resendSentMessage,
 } from './AuthScreen';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
 import { supabase } from '../lib/supabase';
@@ -642,6 +642,18 @@ describe('AuthScreen', () => {
       expect(isEmailNotConfirmed(null)).toBe(false);
     });
 
+    it('isRateLimited: 429, an over_*_rate_limit code, or the message; not other errors (Ellenőr 10154)', () => {
+      expect(isRateLimited({ status: 429, code: 'over_email_send_rate_limit', message: 'Please wait a bit' })).toBe(true);
+      expect(isRateLimited({ code: 'over_email_send_rate_limit', message: 'Please wait a bit' })).toBe(true);
+      expect(isRateLimited({ code: 'over_request_rate_limit', message: 'x' })).toBe(true);
+      expect(isRateLimited({ status: 429, message: 'x' })).toBe(true);
+      expect(isRateLimited({ message: 'For security purposes, you can only request this after 52 seconds.' })).toBe(true);
+      expect(isRateLimited({ message: 'email rate limit exceeded' })).toBe(true);
+      expect(isRateLimited({ status: 500, code: 'unexpected_failure', message: 'boom' })).toBe(false);
+      expect(isRateLimited({ status: 400, code: 'validation_failed', message: 'Invalid email' })).toBe(false);
+      expect(isRateLimited(null)).toBe(false);
+    });
+
     it('says the real reason under the sign-in button, with the resend button; no "wrong password" dialog', async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
       let component: any;
@@ -679,6 +691,10 @@ describe('AuthScreen', () => {
       act(() => { component = renderer.create(<AuthScreen />); });
       await signIn(component);
       (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { message: 'For security purposes, you can only request this after 52 seconds. rate limit' } });
+      await act(async () => { await resendButton(component).props.onPress(); });
+      expect(textOf(component.root.findByProps({ testID: 'auth-resend-status' }))).toBe(RESEND_TOO_MANY);
+      // A 429 by code only, the message without the words (Ellenőr 10154): still "too many", not "failed".
+      (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { status: 429, code: 'over_email_send_rate_limit', message: 'Please wait a bit' } });
       await act(async () => { await resendButton(component).props.onPress(); });
       expect(textOf(component.root.findByProps({ testID: 'auth-resend-status' }))).toBe(RESEND_TOO_MANY);
       (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { message: 'boom' } });
