@@ -23,9 +23,18 @@ describe('AuthTrustFooter', () => {
     open.mockRestore();
   });
 
-  it('names no operator until the owner decides (the live terms and privacy notice differ)', () => {
-    expect(APP_OPERATOR).toBeNull();
-    expect(render().root.findAll((n) => n.props.testID === 'auth-operator')).toHaveLength(0);
+  // Owner decision 2026-12-03 (Péter 19611, Marveen 10186): the private person of the privacy notice, the name only.
+  it('names the operator of the privacy notice, without e-mail, phone or the Kft.', () => {
+    expect(APP_OPERATOR).toEqual({ name: 'Pohánka József Péter' });
+    const t = render();
+    const line = t.root.findAll((n) => n.props.testID === 'auth-operator' && typeof n.props.children === 'string')[0];
+    expect(line.props.children).toBe('Pohánka József Péter');
+    const all = JSON.stringify(t.toJSON());
+    expect(all).not.toMatch(/@|\+36|\d{2} ?\d{3} ?\d{4}|Kft|Társa/);
+  });
+
+  it('shows no operator line when it is null', () => {
+    expect(render({ operator: null }).root.findAll((n) => n.props.testID === 'auth-operator')).toHaveLength(0);
   });
 
   it('shows the operator line once it is set', () => {
