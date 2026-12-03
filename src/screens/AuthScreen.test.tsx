@@ -458,8 +458,9 @@ describe('AuthScreen', () => {
     });
     const text = () => JSON.stringify(component.toJSON());
     expect(AUTH_PROMISE_LINES).toHaveLength(3);
+    for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.title);
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
-    expect(text().indexOf(AUTH_PROMISE_LINES[0].text)).toBeLessThan(text().indexOf('ceged@pelda.hu'));
+    expect(text().indexOf(AUTH_PROMISE_LINES[0].title)).toBeLessThan(text().indexOf('ceged@pelda.hu'));
     const switchBtn = component.root.findAllByType(Button).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
     await act(async () => { switchBtn.props.onPress(); });
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
@@ -467,16 +468,25 @@ describe('AuthScreen', () => {
 
   // Ellenőr #273 (K1): the lines may only promise what the app does now, so the exact words are pinned here. A changed
   // promise has to change this test too, on purpose (the app does not submit anything, it has no deadline reminder).
+  // UX round 2026-12-03 (Marveen 10147, Stratéga v3): new copy, changed here on purpose.
   it('the promise lines are exactly these, and the text and icons are readable', () => {
-    const { AUTH_PROMISE_LINES } = require('./AuthScreen');
+    const { AUTH_PROMISE_LINES, authPromiseLines, AUTH_TAGLINE, WEEKLY_EMAIL_LIVE, WEEKLY_EMAIL_SENTENCE } = require('./AuthScreen');
     const { contrastRatio, textColor } = require('../test-utils/contrast');
-    expect(AUTH_PROMISE_LINES.map((l: { text: string }) => l.text)).toEqual([
-      'A cégprofilod alapján az AI kiválasztja a hozzád illő nyitott kiírásokat.',
-      'Minden találatnál látod, miért illik, mekkora az összeg és meddig adható be.',
-      'Pro: akcióterv és dokumentum-vázlat a beadáshoz.',
+    const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
+    expect(lines('android')).toEqual([
+      'A vállalkozásodhoz illesztve. Pályázatok és hitelek a céged adatai szerint, határidővel és a hivatalos kiírás linkjével.',
+      'Nem maradsz le. A követett pályázataid határidejét egy helyen látod, és kiemeljük, ami 14 napon belül lejár.',
+      'Felkészülsz a beadásra. Pro-ban akcióterv és dokumentumvázlat; egy koppintással előfizethetsz, és bármikor lemondhatod.',
     ]);
-    const joined = AUTH_PROMISE_LINES.map((l: { text: string }) => l.text).join(' ');
-    expect(joined).not.toMatch(/beadjuk|helyetted|emlékeztet|garant/i);
+    // the web has no store packages: Pro is named as the mobile app's
+    expect(lines('web')[2]).toBe('Felkészülsz a beadásra. Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.');
+    // the weekly e-mail sentence only once #302 is live
+    expect(WEEKLY_EMAIL_LIVE).toBe(false);
+    expect(lines('android').join(' ')).not.toContain(WEEKLY_EMAIL_SENTENCE);
+    expect(lines('android', true)[1]).toContain(WEEKLY_EMAIL_SENTENCE);
+    expect(AUTH_TAGLINE).toBe('Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.');
+    const joined = [AUTH_TAGLINE, ...lines('android'), ...lines('web')].join(' ');
+    expect(joined).not.toMatch(/beadjuk|helyetted|emlékeztet|garant|azonnal|push|értesítünk|minden pályázat|jogosult/i);
     let component: any;
     act(() => { component = renderer.create(<AuthScreen />); });
     const promise = component.root.findAll((n: any) => n.props.testID === 'auth-promise')[0];

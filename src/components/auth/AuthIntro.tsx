@@ -6,7 +6,7 @@ import { FREE_DAILY_SEARCHES } from '../../lib/planLimits';
 /**
  * The free line on the opening screen. The numbers are the server's (planLimits = entitlement.ts, owner line GO 17591).
  */
-export const AUTH_FREE_LINE = `Ingyenes: a regisztráció, naponta ${FREE_DAILY_SEARCHES} AI-keresés és a heti automatikus figyelés.`;
+export const AUTH_FREE_LINE = `Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`;
 
 /**
  * P-Search UX round 2026-12-03 (Lumen #1): before the form, what a match looks like and what is free. Kept short: at
@@ -30,7 +30,7 @@ export const AuthIntro = () => (
         </View>
         <View style={[styles.pill, styles.deadlinePill]}>
           <Icon source="calendar-clock" size={14} color="#424242" />
-          <Text variant="labelMedium" style={styles.deadlineText}>Beadás: még 45 nap</Text>
+          <Text variant="labelMedium" style={styles.deadlineText}>Még 45 nap</Text>
         </View>
       </View>
     </View>

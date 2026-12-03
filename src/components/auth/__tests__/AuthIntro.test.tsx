@@ -20,7 +20,7 @@ describe('AuthIntro', () => {
   });
 
   it('the free line uses the server cap and promises nothing Pro', () => {
-    expect(AUTH_FREE_LINE).toBe(`Ingyenes: a regisztráció, naponta ${FREE_DAILY_SEARCHES} AI-keresés és a heti automatikus figyelés.`);
+    expect(AUTH_FREE_LINE).toBe(`Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`);
     expect(AUTH_FREE_LINE).not.toMatch(/korlátlan|akcióterv|dokumentum|próba/i);
     expect(JSON.stringify(render().toJSON())).toContain(AUTH_FREE_LINE);
   });
