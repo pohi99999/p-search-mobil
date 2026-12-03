@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Platform, Alert } from 'react-native';
 import Purchases from 'react-native-purchases';
-import { BillingProvider, useBilling } from './BillingContext';
+import { BillingProvider, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
 import { logger } from '../utils/logger';
 import { isPurchasesError } from '../utils/error';
 
@@ -35,6 +35,7 @@ jest.mock('react-native-purchases', () => {
     removeCustomerInfoUpdateListener: jest.fn(),
     restorePurchases: jest.fn(),
     purchasePackage: jest.fn(),
+    purchaseSubscriptionOption: jest.fn(),
     PURCHASES_ERROR_CODE: {
       PURCHASE_CANCELLED_ERROR: 'PURCHASE_CANCELLED_ERROR',
     },
@@ -53,6 +54,10 @@ let mockSession: { user: { id: string } } | null = null;
 let mockTiers: Record<string, string> = {};
 let mockTierError: { message: string } | null = null;
 const mockTierQueries: string[] = [];
+// The trial columns per user id (merged into the row), and what start_pro_trial answers.
+let mockTrials: Record<string, { trial_started_at: string | null; trial_ends_at: string | null }> = {};
+let mockRpcError: { message: string } | null = null;
+const mockRpc = jest.fn();
 // Reads held back on purpose: maybeSingle() for these ids waits until the test releases it.
 let mockHeld: Record<string, (v: unknown) => void> = {};
 let mockHoldIds: Set<string> = new Set();
@@ -74,16 +79,17 @@ jest.mock('../lib/supabase', () => ({
             if (mockHoldIds.has(id)) {
               const tier = mockTiers[id];
               return new Promise((resolve) => {
-                mockHeld[id] = () => resolve({ data: tier === undefined ? null : { subscription_tier: tier }, error: null });
+                mockHeld[id] = () => resolve({ data: tier === undefined ? null : { subscription_tier: tier, ...mockTrials[id] }, error: null });
               });
             }
             if (mockTierError) return Promise.resolve({ data: null, error: mockTierError });
             const tier = mockTiers[id];
-            return Promise.resolve({ data: tier === undefined ? null : { subscription_tier: tier }, error: null });
+            return Promise.resolve({ data: tier === undefined ? null : { subscription_tier: tier, ...mockTrials[id] }, error: null });
           },
         }),
       }),
     })),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }));
 
@@ -106,11 +112,26 @@ describe('BillingContext', () => {
     mockAuthCallback = null;
     mockHeld = {};
     mockHoldIds = new Set();
+    mockTrials = {};
+    mockRpcError = null;
+    mockRpc.mockImplementation(async (fn: string) => {
+      if (mockRpcError) return { data: null, error: mockRpcError };
+      // the server starts the trial: the next read sees it
+      const id = mockSession?.user.id ?? 'nobody';
+      mockTrials[id] = { trial_started_at: new Date().toISOString(), trial_ends_at: new Date(Date.now() + 14 * 86400_000).toISOString() };
+      return { data: mockTrials[id].trial_ends_at, error: null, fn };
+    });
     (isPurchasesError as jest.Mock).mockReturnValue(false);
   });
 
   afterAll(() => {
     global.__DEV__ = originalDev;
+  });
+
+  // Unmount every rendered provider, so a running trial's end timer does not keep jest alive.
+  const mounted: any[] = [];
+  afterEach(async () => {
+    await act(async () => { while (mounted.length) mounted.pop().unmount(); });
   });
 
   const renderProvider = async () => {
@@ -127,6 +148,7 @@ describe('BillingContext', () => {
         </BillingProvider>
       );
     });
+    mounted.push(root);
     return {
       getContext: () => contextValue,
       root
@@ -146,7 +168,7 @@ describe('BillingContext', () => {
       const { getContext } = await renderProvider();
       expect(getContext().isPro).toBe(true);
       expect(getContext().isLoading).toBe(false);
-      expect(mockTierQueries).toEqual(['profiles.subscription_tier id=paid-user']);
+      expect(mockTierQueries).toEqual(['profiles.subscription_tier, trial_started_at, trial_ends_at id=paid-user']);
       expect(Purchases.configure).not.toHaveBeenCalled();
       expect(Purchases.getCustomerInfo).not.toHaveBeenCalled();
     });
@@ -258,13 +280,13 @@ describe('BillingContext', () => {
       expect(getContext().isPro).toBe(true);
     });
 
-    it('the phone does not read the server tier: Android stays on RevenueCat even when the row says pro', async () => {
+    it('the phone does not take the purchase from the server tier: Android stays on RevenueCat even when the row says pro (it reads the row only for the trial)', async () => {
       Platform.OS = 'android';
       mockSession = { user: { id: 'paid-user' } };
       mockTiers = { 'paid-user': 'pro' };
       const { getContext } = await renderProvider();
       expect(getContext().isPro).toBe(false);
-      expect(mockTierQueries).toEqual([]);
+      expect(mockTierQueries).toEqual(['profiles.subscription_tier, trial_started_at, trial_ends_at id=paid-user']);
       expect(Purchases.configure).toHaveBeenCalled();
     });
   });
@@ -394,6 +416,194 @@ describe('BillingContext', () => {
       });
 
       expect(getContext().isPro).toBe(true);
+    });
+  });
+
+  // P-Search kör 12-03, route B (Péter 19601): the 14-day trial lives on the server (PR #312); the app reads it on
+  // every platform, can start it, and after a trial buys the base plan, not the intro offer (one offer per customer).
+  describe('The 14-day trial', () => {
+    const inDays = (d: number) => new Date(Date.now() + d * 86400_000).toISOString();
+    const running = () => ({ trial_started_at: inDays(-2), trial_ends_at: inDays(12) });
+    const ended = () => ({ trial_started_at: inDays(-20), trial_ends_at: inDays(-6) });
+
+    it('a running trial is Pro on the web and on Android, with its end; not available again', async () => {
+      for (const os of ['web', 'android'] as const) {
+        Platform.OS = os;
+        mockSession = { user: { id: 'trial-user' } };
+        mockTiers = { 'trial-user': 'free' };
+        mockTrials = { 'trial-user': running() };
+        const { getContext } = await renderProvider();
+        expect(getContext().isPro).toBe(true);
+        expect(getContext().trial.active).toBe(true);
+        expect(getContext().trial.endsAt?.toISOString()).toBe(mockTrials['trial-user'].trial_ends_at);
+        expect(getContext().trial.available).toBe(false);
+        expect(getContext().trial.introOfferEligible).toBe(false);
+      }
+    });
+
+    it('an ended trial is free, not available again, and no intro offer', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'ended-user' } };
+      mockTiers = { 'ended-user': 'free' };
+      mockTrials = { 'ended-user': ended() };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(false);
+      expect(getContext().trial).toEqual(expect.objectContaining({ active: false, available: false, introOfferEligible: false }));
+    });
+
+    it('a free user who never had it: available, intro offer eligible; signed out or Pro: not available', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'free-user' } };
+      mockTiers = { 'free-user': 'free', 'paid-user': 'pro' };
+      let ctx = (await renderProvider()).getContext();
+      expect(ctx.trial).toEqual({ active: false, endsAt: null, available: true, introOfferEligible: true });
+
+      mockSession = null;
+      ctx = (await renderProvider()).getContext();
+      expect(ctx.trial.available).toBe(false);
+
+      mockSession = { user: { id: 'paid-user' } };
+      ctx = (await renderProvider()).getContext();
+      expect(ctx.isPro).toBe(true);
+      expect(ctx.trial.available).toBe(false);
+    });
+
+    it('startTrial calls the server once and the user is Pro right after, without a reload', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'free-user' } };
+      mockTiers = { 'free-user': 'free' };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(false);
+      let result: unknown;
+      await act(async () => { result = await getContext().startTrial(); });
+      expect(result).toBe('started');
+      expect(mockRpc).toHaveBeenCalledWith('start_pro_trial');
+      expect(getContext().isPro).toBe(true);
+      expect(getContext().trial.active).toBe(true);
+      expect(getContext().trial.available).toBe(false);
+    });
+
+    it('startTrial maps the server refusals and does not change the state', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'free-user' } };
+      mockTiers = { 'free-user': 'free' };
+      const { getContext } = await renderProvider();
+      for (const [msg, expected] of [['trial_used', 'used'], ['already_pro', 'already_pro'], ['not_signed_in', 'signed_out'], ['boom', 'failed']]) {
+        mockRpcError = { message: msg };
+        let result: unknown;
+        await act(async () => { result = await getContext().startTrial(); });
+        expect(result).toBe(expected);
+        expect(getContext().isPro).toBe(false);
+      }
+      mockSession = null;
+      const out = await renderProvider();
+      mockRpc.mockClear();
+      let result: unknown;
+      await act(async () => { result = await out.getContext().startTrial(); });
+      expect(result).toBe('signed_out');
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
+    it('the trial ends while the app is open: isPro turns false at the end without a new read', async () => {
+      jest.useFakeTimers();
+      try {
+        Platform.OS = 'web';
+        mockSession = { user: { id: 'trial-user' } };
+        mockTiers = { 'trial-user': 'free' };
+        mockTrials = { 'trial-user': { trial_started_at: inDays(-14), trial_ends_at: new Date(Date.now() + 5_000).toISOString() } };
+        const { getContext } = await renderProvider();
+        expect(getContext().isPro).toBe(true);
+        mockTierQueries.length = 0;
+        await act(async () => { jest.advanceTimersByTime(6_000); });
+        expect(getContext().isPro).toBe(false);
+        expect(getContext().trial.active).toBe(false);
+        expect(mockTierQueries).toEqual([]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('Ellenőr 10166: a SIGNED_IN for the same user with a failed read keeps the previous state; another user gets free', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'paid-user' } };
+      mockTiers = { 'paid-user': 'pro', 'trial-user': 'free' };
+      mockTrials = { 'trial-user': running() };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(true);
+      mockTierError = { message: 'network blip' };
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'paid-user' } }); });
+      expect(getContext().isPro).toBe(true);
+      // a different user whose read fails is not shown the previous user's Pro
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'trial-user' } }); });
+      expect(getContext().isPro).toBe(false);
+      // and the trial user's own failed re-read keeps their (now known) state
+      mockTierError = null;
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'trial-user' } }); });
+      expect(getContext().isPro).toBe(true);
+      mockTierError = { message: 'network blip' };
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'trial-user' } }); });
+      expect(getContext().isPro).toBe(true);
+    });
+
+    it('Android after a trial buys the base plan option, not the intro offer; never-trialled buys the default', async () => {
+      Platform.OS = 'android';
+      mockSession = { user: { id: 'ended-user' } };
+      mockTiers = { 'ended-user': 'free' };
+      mockTrials = { 'ended-user': ended() };
+      const base = { id: 'monthly', isBasePlan: true };
+      const offer = { id: 'monthly:bevezeto-2990-3ho', isBasePlan: false };
+      const pack = { identifier: '$rc_monthly', product: { subscriptionOptions: [offer, base], defaultOption: offer } };
+      const bought = { customerInfo: { entitlements: { active: { pro: {} } } } };
+      (Purchases.purchaseSubscriptionOption as jest.Mock).mockResolvedValue(bought);
+      (Purchases.purchasePackage as jest.Mock).mockResolvedValue(bought);
+      let ctx = (await renderProvider()).getContext();
+      let result: unknown;
+      await act(async () => { result = await ctx.purchasePackage(pack); });
+      expect(result).toBe('purchased');
+      expect(Purchases.purchaseSubscriptionOption).toHaveBeenCalledWith(base);
+      expect(Purchases.purchasePackage).not.toHaveBeenCalled();
+
+      jest.clearAllMocks();
+      (Purchases.purchasePackage as jest.Mock).mockResolvedValue(bought);
+      mockSession = { user: { id: 'new-user' } };
+      mockTiers = { 'new-user': 'free' };
+      ctx = (await renderProvider()).getContext();
+      await act(async () => { result = await ctx.purchasePackage(pack); });
+      expect(Purchases.purchasePackage).toHaveBeenCalledWith(pack);
+      expect(Purchases.purchaseSubscriptionOption).not.toHaveBeenCalled();
+    });
+
+    it('subscribed is the purchase alone: a trial is not a subscription, a purchase during the trial is (Lumen 10248)', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'trial-user' } };
+      mockTiers = { 'trial-user': 'free', 'paid-trial': 'pro', 'paid-user': 'pro' };
+      mockTrials = { 'trial-user': running(), 'paid-trial': running() };
+      let ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, false, true]);
+      mockSession = { user: { id: 'paid-trial' } };
+      ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, true]);
+      mockSession = { user: { id: 'paid-user' } };
+      ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, false]);
+      Platform.OS = 'android';
+      mockSession = { user: { id: 'trial-user' } };
+      (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+      ctx = (await renderProvider()).getContext();
+      expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, true]);
+    });
+
+    it('pure helpers: isTrialActive and chooseSubscriptionOption', () => {
+      const now = Date.parse('2026-12-03T12:00:00Z');
+      expect(isTrialActive({ tier: 'free', trialStartedAt: 'x', trialEndsAt: '2026-12-03T12:00:01Z' }, now)).toBe(true);
+      expect(isTrialActive({ tier: 'free', trialStartedAt: 'x', trialEndsAt: '2026-12-03T12:00:00Z' }, now)).toBe(false);
+      expect(isTrialActive({ tier: 'free', trialStartedAt: 'x', trialEndsAt: 'nem datum' }, now)).toBe(false);
+      expect(isTrialActive(null, now)).toBe(false);
+      const base = { id: 'eves', isBasePlan: true };
+      const packNoOptions = { identifier: '$rc_annual', product: { subscriptionOptions: null } };
+      expect(chooseSubscriptionOption({ identifier: 'x', product: { subscriptionOptions: [base] } } as any, true)).toBeNull();
+      expect(chooseSubscriptionOption({ identifier: 'x', product: { subscriptionOptions: [base] } } as any, false)).toBe(base);
+      expect(chooseSubscriptionOption(packNoOptions as any, false)).toBeNull();
     });
   });
 
