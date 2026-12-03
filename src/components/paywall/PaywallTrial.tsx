@@ -4,6 +4,7 @@ import { Button, Icon, Text } from 'react-native-paper';
 import type { StartTrialResult } from '../../context/BillingContext';
 
 /** The trial's length is fixed in the copy (Péter's decision); the end date itself always comes from the server. */
+export const TRIAL_KEEP_PRO_TEXT = 'Ha a Pro-t a próba után is szeretnéd, fizess elő; a fizetés a vásárláskor indul.';
 export const TRIAL_BUTTON_LABEL = '14 napos ingyenes próba';
 
 /**
@@ -65,7 +66,11 @@ export const PaywallTrialOffer = ({ onStart, busy, result }: OfferProps) => (
   </View>
 );
 
-/** The running trial: until when, and that subscribing keeps Pro. Shown instead of the trial offer. */
+/**
+ * The running trial: until when, and how to keep Pro after it. Kenshin 10254: Google Play charges at the purchase and
+ * does not add the remaining trial days (the trial is our server's, Play does not know it), so the copy says that
+ * paying starts at the purchase; "subscribe until then and Pro stays" could read as "pay only at the end".
+ */
 export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | null; justStarted: boolean }) => (
   <View style={styles.running} testID="paywall-trial-running" role="status" accessibilityLiveRegion="polite">
     <Icon source="check-circle" size={22} color="#1B5E20" />
@@ -74,7 +79,7 @@ export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | nu
         {justStarted ? 'Elindult a 14 napos próba.' : 'Fut a Pro-próbád.'}
       </Text>
       <Text variant="bodyMedium" style={styles.runningBody} testID="paywall-trial-ends">
-        {endsAt ? `Próba: ${trialEndText(endsAt)}. ` : ''}Ha addig előfizetsz, a Pro megmarad.
+        {endsAt ? `Próba: ${trialEndText(endsAt)}. ` : ''}{TRIAL_KEEP_PRO_TEXT}
       </Text>
     </View>
   </View>

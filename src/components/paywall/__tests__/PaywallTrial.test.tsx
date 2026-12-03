@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { PaywallTrialOffer, PaywallTrialRunning, TRIAL_BUTTON_LABEL, TRIAL_COLORS, TRIAL_RESULT_TEXT, trialEndText } from '../PaywallTrial';
+import { PaywallTrialOffer, PaywallTrialRunning, TRIAL_BUTTON_LABEL, TRIAL_COLORS, TRIAL_KEEP_PRO_TEXT, TRIAL_RESULT_TEXT, trialEndText } from '../PaywallTrial';
 import { contrastRatio } from '../../../test-utils/contrast';
 
 // P-Search kör 12-03: the 14-day trial on our own server (route B, Kenshin #312/#314).
@@ -41,13 +41,17 @@ describe('PaywallTrial', () => {
     expect(btn.props.accessibilityState).toEqual({ busy: true, disabled: true });
   });
 
-  it('the running trial names its end and that subscribing keeps Pro', () => {
+  // Kenshin 10254: Play charges at the purchase, the remaining trial days are not added; the copy must not suggest
+  // "subscribe now, pay at the end".
+  it('the running trial names its end, and says paying starts at the purchase', () => {
     let t!: renderer.ReactTestRenderer;
     act(() => { t = renderer.create(<PaywallTrialRunning endsAt={new Date(2026, 11, 17, 12)} justStarted />); });
     const text = JSON.stringify(t.toJSON());
     expect(text).toContain('Elindult a 14 napos próba.');
     expect(text).toContain('Próba: 2026. 12. 17-ig. ');
-    expect(text).toContain('Ha addig előfizetsz, a Pro megmarad.');
+    expect(TRIAL_KEEP_PRO_TEXT).toBe('Ha a Pro-t a próba után is szeretnéd, fizess elő; a fizetés a vásárláskor indul.');
+    expect(text).toContain(TRIAL_KEEP_PRO_TEXT);
+    expect(text).not.toMatch(/a próba végén fizetsz|csak a próba után fizetsz|addig előfizetsz/i);
   });
 
   it('every text is AA on its background', () => {
