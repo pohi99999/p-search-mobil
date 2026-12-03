@@ -62,6 +62,8 @@ export function FollowButton({ match, userId, isPro, onOpenPaywall, style }: Fol
       onPress={() => void onPress()}
       disabled={busy}
       style={[styles.button, style]}
+      // UX round 2026-12-03 (Lumen #5): a 44 px tall target (Paper's default is 40).
+      contentStyle={{ minHeight: 44 }}
       accessibilityLabel={isFollowed ? `${FOLLOWING_LABEL}: ${title}. Követés leállítása` : `${FOLLOW_LABEL}: ${title}`}
       accessibilityState={{ selected: isFollowed, busy }}
       testID="follow-button"

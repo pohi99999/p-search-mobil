@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeNextScanAt, runMatchingForProfile } from '../_shared/matching.ts';
-import { effectiveScanFrequency } from '../_shared/entitlement.ts';
+import { effectiveScanFrequency, effectiveTier } from '../_shared/entitlement.ts';
 
 /**
  * The recurring per-user grant-hunting agent.
@@ -88,7 +88,7 @@ serve(async (req) => {
     // by the NOT NULL semantics of the lte filter.
     const { data: dueProfiles, error: dueError } = await admin
       .from('profiles')
-      .select('id, search_frequency, next_scan_at, subscription_tier')
+      .select('id, search_frequency, next_scan_at, subscription_tier, trial_ends_at')
       .neq('search_frequency', 'manual')
       .lte('next_scan_at', nowIso)
       .order('next_scan_at', { ascending: true })
@@ -108,7 +108,9 @@ serve(async (req) => {
       // invocation times out, the user simply waits for the next cycle instead
       // of the scheduler retrying them on every run and starving everyone else.
       // 2026-11-21 (Péter GO 17591): the daily scan is Pro; a free account with 'daily' stored is re-armed weekly.
-      const nextScanAt = computeNextScanAt(effectiveScanFrequency(profile.subscription_tier, profile.search_frequency), new Date());
+      // A running 14-day trial counts as Pro (effectiveTier, round 12-03).
+      const scanNow = new Date();
+      const nextScanAt = computeNextScanAt(effectiveScanFrequency(effectiveTier(profile, scanNow), profile.search_frequency), scanNow);
       const { error: rearmError } = await admin
         .from('profiles')
         .update({ last_scan_at: nowIso, next_scan_at: nextScanAt })

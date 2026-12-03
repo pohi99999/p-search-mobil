@@ -445,3 +445,50 @@ describe('the card actions (round 6, P2-1)', () => {
     act(() => tree.unmount());
   });
 });
+
+// UX round 2026-12-03 (Lumen #2): score and deadline as labels, the reason readable, the amount not in the link blue.
+describe('UX round 2026-12-03: the card labels', () => {
+  const { contrastRatio, textColor } = require('../../test-utils/contrast');
+  const { scorePillColors, DEADLINE_PILL_BG } = require('../MatchCard');
+  const { BRAND_BLUE } = require('../../config/brand');
+  const item = (over: any = {}) => ({ id: 'm', business_id: 'b', grant_id: 'g', match_score: 85, match_reasoning: 'Indoklás', status: 'new', created_at: '', grants: { id: 'g', title: 'Cím', provider: 'Kiíró', description: '', amount_min: 1000000, amount_max: 5000000, deadline: new Date(Date.now() + 40 * 864e5).toISOString() }, ...over }) as any;
+  const render = async (it: any) => { let t!: renderer.ReactTestRenderer; await act(async () => { t = renderer.create(<MatchCard item={it} onPress={() => {}} rank={1} />); }); return t; };
+
+  it.each([[95], [80], [79], [60], [59], [10]])('the score %i%% label is AA on its own background', (score) => {
+    const { bg, fg } = scorePillColors(score as number);
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['expired', '#B71C1C'],
+    ['soon', '#A15C00'],
+    ['normal', '#424242'],
+    ['unknown', '#616161'],
+  ])('the %s deadline colour is AA on its label background', (tone, fg) => {
+    expect(contrastRatio(fg as string, (DEADLINE_PILL_BG as any)[tone as string])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('a fresh card shows the score as a label next to the deadline label; a stale card shows only the deadline label', async () => {
+    const fresh = await render(item());
+    expect(fresh.root.findAllByProps({ testID: 'match-score-pill' }).length).toBeGreaterThan(0);
+    expect(fresh.root.findAllByProps({ testID: 'match-deadline-pill' }).length).toBeGreaterThan(0);
+    const stale = await render(item({ status: 'stale' }));
+    expect(stale.root.findAllByProps({ testID: 'match-score-pill' })).toHaveLength(0);
+    expect(stale.root.findAllByProps({ testID: 'match-deadline-pill' }).length).toBeGreaterThan(0);
+  });
+
+  it('the reason is 14 px text (bodyMedium) of at most four lines', async () => {
+    const t = await render(item());
+    const reason = t.root.findAll((n) => n.props.children === 'Indoklás' && n.props.variant);
+    expect(reason[0].props.variant).toBe('bodyMedium');
+    expect(reason[0].props.numberOfLines).toBe(4);
+  });
+
+  it('the amount is not in the link blue, and it is AA on white', async () => {
+    const t = await render(item());
+    const amount = t.root.findAll((n) => typeof n.type === 'string' && [n.props.children].flat().join('').startsWith('Összeg:'))[0];
+    const c = textColor(amount.props.style);
+    expect(c.toLowerCase()).not.toBe(BRAND_BLUE.toLowerCase());
+    expect(contrastRatio(c, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+  });
+});

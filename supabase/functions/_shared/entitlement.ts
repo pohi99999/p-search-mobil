@@ -1,6 +1,6 @@
 // Shared Pro/entitlement helpers for the edge functions.
 // Source of truth for Pro status is profiles.subscription_tier ('free' | 'pro'),
-// written by the RevenueCat webhook. The generate-* functions gate on isPro();
+// written by the RevenueCat webhook, OR a running 14-day trial (profiles.trial_ends_at, effectiveTier below). The generate-* functions gate on isPro();
 // match-grants applies the free daily cap only to non-Pro users.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -34,13 +34,28 @@ export function isPro(tier: string | null | undefined): boolean {
   return tier === PRO_TIER;
 }
 
-/** Reads profiles.subscription_tier for a user; returns 'free' on any miss/error. */
+/** The profile columns the Pro rule reads. */
+export type EntitlementRow = { subscription_tier?: string | null; trial_ends_at?: string | null };
+
+/**
+ * Pure. The 14-day Pro trial on our own server (round 12-03, route B, Péter 19601): a trial that has not ended counts
+ * as Pro everywhere the tier does. The same rule as public.has_pro() in SQL (20261203120000_pro_trial.sql): 'pro', or
+ * trial_ends_at in the future. Returns 'pro' for a running trial, otherwise the stored tier ('free' when missing).
+ */
+export function effectiveTier(row: EntitlementRow | null | undefined, now: Date = new Date()): string {
+  const tier = row?.subscription_tier ?? 'free';
+  if (isPro(tier)) return PRO_TIER;
+  const ends = row?.trial_ends_at ? new Date(row.trial_ends_at).getTime() : NaN;
+  return !Number.isNaN(ends) && ends > now.getTime() ? PRO_TIER : tier;
+}
+
+/** Reads the user's tier with a running trial counted as Pro (effectiveTier); returns 'free' on any miss/error. */
 export async function getSubscriptionTier(client: SupabaseClient, userId: string): Promise<string> {
   const { data, error } = await client
     .from('profiles')
-    .select('subscription_tier')
+    .select('subscription_tier, trial_ends_at')
     .eq('id', userId)
     .single();
   if (error || !data) return 'free';
-  return (data as { subscription_tier?: string | null }).subscription_tier ?? 'free';
+  return effectiveTier(data as EntitlementRow);
 }
