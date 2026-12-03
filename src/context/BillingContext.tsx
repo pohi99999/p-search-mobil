@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import Purchases, { CustomerInfo, PurchasesPackage, PURCHASES_ERROR_CODE } from 'react-native-purchases';
 import { API_KEY_ANDROID, API_KEY_IOS } from '../config/env';
@@ -37,6 +37,32 @@ const BillingContext = createContext<BillingContextType>({
 
 export const useBilling = () => useContext(BillingContext);
 
+/**
+ * The web has no RevenueCat (no store to buy from), so there the Pro state is the server's mirror of the purchase:
+ * profiles.subscription_tier, kept by the revenuecat-webhook (P-Search kör 12-03, Marveen 10136). Without this a user
+ * who paid in the Android app saw "Pro-ra váltok" on every Pro feature of the web app. The server-side limits
+ * (searches, chat, follows, plan, document) already read the same column, so the web now agrees with them.
+ * Android and iOS stay on RevenueCat. A user can only read their own row (RLS "Users can view own profile").
+ */
+export const isWebBilling = (): boolean => Platform.OS === 'web';
+
+/** The signed-in user's tier on the server: true for 'pro'. False when signed out, on a missing row or on an error. */
+export async function readServerPro(userId: string | null | undefined): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const { data, error } = await supabase.from('profiles').select('subscription_tier').eq('id', userId).maybeSingle();
+    if (error) {
+      // a PostgrestError is a plain object, not an Error: its message is the readable part
+      logger.warn('Reading the subscription tier failed:', error.message);
+      return false;
+    }
+    return (data as { subscription_tier?: string } | null)?.subscription_tier === 'pro';
+  } catch (e) {
+    logger.warn('Reading the subscription tier failed:', getErrorMessage(e));
+    return false;
+  }
+}
+
 export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isPro, setIsPro] = useState(__DEV__ ? true : false);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
@@ -50,8 +76,32 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return pro;
   };
 
+  // Web: every read gets a number, and only the latest one may set isPro. A slow read for the previous user (or
+  // from before a sign-out) that answers after a newer one is dropped (Ellenőr 10162: without this a free user, or
+  // nobody, was shown Pro after a quick sign-out / sign-in).
+  const webReadSeq = useRef(0);
+
+  /** Web only: isPro from the server tier of the signed-in user (always true in __DEV__, like on the phone). */
+  const loadWebPro = async (userId: string | null | undefined): Promise<boolean> => {
+    const seq = ++webReadSeq.current;
+    const pro = __DEV__ ? true : await readServerPro(userId);
+    if (seq === webReadSeq.current) setIsPro(pro);
+    return pro;
+  };
+
   useEffect(() => {
     const setup = async () => {
+      if (isWebBilling()) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          await loadWebPro(session?.user?.id);
+        } catch (e) {
+          logger.warn('Reading the web Pro state failed:', getErrorMessage(e));
+        } finally {
+          setIsLoading(false);
+        }
+        return;
+      }
       try {
         const isPlaceholderAndroid = !API_KEY_ANDROID || API_KEY_ANDROID.includes('PLACEHOLDER');
         const isPlaceholderIOS = !API_KEY_IOS || API_KEY_IOS.includes('placeholder');
@@ -116,6 +166,20 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [configured]);
 
+  // Web: follow sign-in and sign-out, so the Pro state is never the previous user's.
+  useEffect(() => {
+    if (!isWebBilling()) return;
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
+      // A token refresh is the same user: nothing to re-read, and a transient read error must not drop a paying
+      // user to free for a moment.
+      if (event === 'TOKEN_REFRESHED') return;
+      void loadWebPro(session?.user?.id);
+    });
+    return () => { authSub.subscription.unsubscribe(); };
+    // loadWebPro only uses setters, a ref and module functions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Keep the RevenueCat identity in sync with sign-in/out so purchases are always
   // attributed to the right Supabase user (and the webhook can mirror the tier).
   useEffect(() => {
@@ -155,6 +219,16 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const restorePurchases = async (): Promise<RestoreResult> => {
+    if (isWebBilling()) {
+      // Nothing to restore from a store on the web: re-read the server tier (a purchase made in the Android app).
+      setIsLoading(true);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        return { isPro: await loadWebPro(session?.user?.id) };
+      } finally {
+        setIsLoading(false);
+      }
+    }
     if (!configured) {
       logger.warn('Cannot restore purchases: RevenueCat is not configured.');
       throw new Error('RevenueCat is not configured.');

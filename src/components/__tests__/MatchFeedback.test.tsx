@@ -106,3 +106,14 @@ describe('the quiet variant (round 6, P2-1)', () => {
     act(() => tree.unmount());
   });
 });
+
+// UX round 2026-12-03 (Lumen #5): the detail view's outlined pair (not quiet) is a 44 px target too.
+it('the outlined answers of the detail view are 44 px tall targets', async () => {
+  let tree!: renderer.ReactTestRenderer;
+  await act(async () => { tree = renderer.create(<MatchFeedback matchId="m-9" grantId="g-9" score={65} rank={1} />); });
+  for (const label of ['Hasznos találat', 'Nem releváns találat']) {
+    const b = tree.root.findAll((n) => n.props.accessibilityLabel === label && n.props.contentStyle)[0];
+    expect(b.props.mode).toBe('outlined');
+    expect(b.props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
+  }
+});
