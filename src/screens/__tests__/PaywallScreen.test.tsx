@@ -487,3 +487,83 @@ describe('PaywallScreen, UX round 2026-12-03', () => {
     expect(StyleSheet.flatten(restore.props.contentStyle).minHeight).toBeGreaterThanOrEqual(44);
   });
 });
+
+// P-Search kör 12-03: the 14-day trial on the paywall (Kenshin #314 fields).
+describe('PaywallScreen, the 14-day trial', () => {
+  const pkgM = { identifier: 'm', packageType: 'MONTHLY', product: { identifier: 'm', title: 'm', priceString: '3 990 Ft', subscriptionPeriod: 'P1M', introPrice: { priceString: '2 990 Ft', cycles: 3, periodNumberOfUnits: 1, periodUnit: 'MONTH' }, discounts: [] } };
+  const base = { packages: [pkgM], purchasePackage: jest.fn(), restorePurchases: jest.fn(), isLoading: false, isPro: false };
+  const trial = (over: any = {}) => ({ active: false, endsAt: null, available: false, introOfferEligible: true, ...over });
+  const render = async (billing: any) => {
+    (useNavigation as jest.Mock).mockReturnValue({ goBack: jest.fn(), navigate: jest.fn() });
+    (useBilling as jest.Mock).mockReturnValue(billing);
+    let c!: renderer.ReactTestRenderer;
+    await act(async () => {
+      c = renderer.create(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <PaywallScreen />
+        </SafeAreaProvider>
+      );
+    });
+    return c;
+  };
+  const has = (c: renderer.ReactTestRenderer, id: string) => c.root.findAll((n) => n.props.testID === id).length > 0;
+
+  it('available: the offer stands above the comparison; the store intro price is still offered', async () => {
+    const c = await render({ ...base, trial: trial({ available: true }), startTrial: jest.fn() });
+    expect(has(c, 'paywall-trial-offer')).toBe(true);
+    const text = JSON.stringify(c.toJSON());
+    expect(text.indexOf('14 napos ingyenes próba')).toBeLessThan(text.indexOf('AI-keresés'));
+    expect(text).toContain('Első 3 hónap 2 990 Ft');
+  });
+
+  it('not available (already used, or no data): no offer', async () => {
+    const c = await render({ ...base, trial: trial(), startTrial: jest.fn() });
+    expect(has(c, 'paywall-trial-offer')).toBe(false);
+    const old = await render({ ...base });
+    expect(has(old, 'paywall-trial-offer')).toBe(false);
+  });
+
+  it('after a trial the store intro price is not offered (introOfferEligible false)', async () => {
+    const c = await render({ ...base, trial: trial({ introOfferEligible: false }), startTrial: jest.fn() });
+    const text = JSON.stringify(c.toJSON());
+    expect(text).toContain('3 990 Ft');
+    expect(text).not.toContain('Első 3 hónap');
+  });
+
+  it('pressing it: "started" shows the running trial; "used" says so under the button', async () => {
+    const startTrial = jest.fn().mockResolvedValue('used');
+    const c = await render({ ...base, trial: trial({ available: true }), startTrial });
+    const btn = () => c.root.findAll((n) => n.props.testID === 'paywall-trial-start' && typeof n.props.onPress === 'function')[0];
+    await act(async () => { await btn().props.onPress(); });
+    expect(startTrial).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(c.toJSON())).toContain('Ezen a fiókon a próbát már igénybe vetted.');
+  });
+
+  it('a running trial (Pro, not a subscriber): the end date on top and the packages to subscribe, not the manage view', async () => {
+    const c = await render({ ...base, isPro: true, subscribed: false, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
+    expect(has(c, 'paywall-active-pro')).toBe(false);
+    expect(has(c, 'paywall-trial-running')).toBe(true);
+    const text = JSON.stringify(c.toJSON());
+    expect(text).toContain('Próba: 2026. 12. 17. 12:00-ig. ');
+    expect(text).toContain('Előfizetés indítása');
+    expect(has(c, 'paywall-trial-offer')).toBe(false);
+  });
+
+  it('a subscriber (Pro, no running trial) still gets the manage view', async () => {
+    const c = await render({ ...base, isPro: true, subscribed: true, trial: trial(), startTrial: jest.fn() });
+    expect(has(c, 'paywall-active-pro')).toBe(true);
+  });
+
+  // Kenshin #314 d9eee1b: subscribed is the purchase alone.
+  it('a subscriber whose trial is still within its 14 days gets the manage view, not the running trial', async () => {
+    const c = await render({ ...base, isPro: true, subscribed: true, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
+    expect(has(c, 'paywall-active-pro')).toBe(true);
+    expect(has(c, 'paywall-trial-running')).toBe(false);
+  });
+
+  it('a trial user who has not subscribed (subscribed false) gets the running trial', async () => {
+    const c = await render({ ...base, isPro: true, subscribed: false, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
+    expect(has(c, 'paywall-trial-running')).toBe(true);
+    expect(has(c, 'paywall-active-pro')).toBe(false);
+  });
+});

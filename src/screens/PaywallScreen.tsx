@@ -17,13 +17,30 @@ import {
   PaywallPackages,
   PaywallOverlay,
   PaywallSuccess,
-  PaywallActivePro
+  PaywallActivePro,
+  PaywallTrialOffer,
+  PaywallTrialRunning,
 } from '../components/paywall';
+import type { StartTrialResult, TrialState } from '../context/BillingContext';
 import { notify } from '../lib/notify';
 import { formatDeadline } from '../lib/deadline';
 
+/** A context without the trial fields (older tests, or no billing provider) means: no trial to offer. */
+const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
+
 export const PaywallScreen = () => {
-  const { packages, purchasePackage, restorePurchases, isLoading, isPro } = useBilling();
+  const billing = useBilling();
+  const { packages, purchasePackage, restorePurchases, isLoading, isPro } = billing;
+  const trial = billing.trial ?? NO_TRIAL;
+  // Kenshin #314 (d9eee1b): subscribed is the purchase alone. A context without it (older tests) counts every Pro as
+  // a subscriber, as before the trial existed.
+  const subscribed = billing.subscribed ?? isPro;
+  // The running trial view is for a trial user who has not subscribed yet; a subscriber gets the manage view even if
+  // their trial is still within its 14 days.
+  const trialRunning = trial.active && !subscribed;
+  const [trialBusy, setTrialBusy] = useState(false);
+  const [trialResult, setTrialResult] = useState<Exclude<StartTrialResult, 'started'> | null>(null);
+  const [trialJustStarted, setTrialJustStarted] = useState(false);
   // Edge-to-edge: keep the footer above the Android navigation bar (owner test 2026-10-04).
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<RootStackNavigationProp>();
@@ -83,8 +100,26 @@ export const PaywallScreen = () => {
     }
   };
 
-  // A purchase made on this screen gets the success screen; an existing Pro subscriber gets the manage view.
-  if (isPro) {
+  // P-Search kör 12-03: the 14-day trial (Kenshin #314). 'started' turns isPro and trial.active on, and the screen
+  // shows the running trial; every other answer is said under the button.
+  const handleStartTrial = async () => {
+    setTrialBusy(true);
+    setTrialResult(null);
+    try {
+      const result = await billing.startTrial();
+      if (result === 'started') setTrialJustStarted(true);
+      else setTrialResult(result);
+    } catch (err: unknown) {
+      logger.error('Próba indítási hiba:', getErrorMessage(err));
+      setTrialResult('failed');
+    } finally {
+      setTrialBusy(false);
+    }
+  };
+
+  // A purchase made on this screen gets the success screen; an existing Pro subscriber gets the manage view. A user
+  // on the running trial (not a subscriber) stays on the offer, with the trial's end on top, so they can subscribe.
+  if (isPro && !trialRunning) {
     if (justPurchased) return <PaywallSuccess onBack={() => navigation.goBack()} />;
     return <PaywallActivePro onClose={() => navigation.goBack()} onRestore={handleRestore} busy={purchasing} />;
   }
@@ -133,6 +168,14 @@ export const PaywallScreen = () => {
 
         {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, the store price in the first row, then the
             packages; the approved feature descriptions follow under them. */}
+        {trialRunning ? (
+          <PaywallTrialRunning endsAt={trial.endsAt} justStarted={trialJustStarted} />
+        ) : trial.available ? (
+          <PaywallTrialOffer onStart={handleStartTrial} busy={trialBusy} result={trialResult} />
+        ) : trialResult ? (
+          <PaywallTrialOffer onStart={handleStartTrial} busy={trialBusy} result={trialResult} />
+        ) : null}
+
         <PaywallComparison packages={packages} loading={isLoading && !purchasing} />
 
         {isLoading && !purchasing ? (
@@ -142,6 +185,7 @@ export const PaywallScreen = () => {
             packages={packages}
             purchasing={purchasing}
             handlePurchase={handlePurchase}
+            showIntroOffer={trial.introOfferEligible}
           />
         )}
 
