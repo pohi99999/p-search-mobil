@@ -540,7 +540,7 @@ describe('PaywallScreen, the 14-day trial', () => {
   });
 
   it('a running trial (Pro, not a subscriber): the end date on top and the packages to subscribe, not the manage view', async () => {
-    const c = await render({ ...base, isPro: true, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
+    const c = await render({ ...base, isPro: true, subscribed: false, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
     expect(has(c, 'paywall-active-pro')).toBe(false);
     expect(has(c, 'paywall-trial-running')).toBe(true);
     const text = JSON.stringify(c.toJSON());
@@ -550,7 +550,20 @@ describe('PaywallScreen, the 14-day trial', () => {
   });
 
   it('a subscriber (Pro, no running trial) still gets the manage view', async () => {
-    const c = await render({ ...base, isPro: true, trial: trial(), startTrial: jest.fn() });
+    const c = await render({ ...base, isPro: true, subscribed: true, trial: trial(), startTrial: jest.fn() });
     expect(has(c, 'paywall-active-pro')).toBe(true);
+  });
+
+  // Kenshin #314 d9eee1b: subscribed is the purchase alone.
+  it('a subscriber whose trial is still within its 14 days gets the manage view, not the running trial', async () => {
+    const c = await render({ ...base, isPro: true, subscribed: true, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
+    expect(has(c, 'paywall-active-pro')).toBe(true);
+    expect(has(c, 'paywall-trial-running')).toBe(false);
+  });
+
+  it('a trial user who has not subscribed (subscribed false) gets the running trial', async () => {
+    const c = await render({ ...base, isPro: true, subscribed: false, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
+    expect(has(c, 'paywall-trial-running')).toBe(true);
+    expect(has(c, 'paywall-active-pro')).toBe(false);
   });
 });

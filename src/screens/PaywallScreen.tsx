@@ -32,6 +32,12 @@ export const PaywallScreen = () => {
   const billing = useBilling();
   const { packages, purchasePackage, restorePurchases, isLoading, isPro } = billing;
   const trial = billing.trial ?? NO_TRIAL;
+  // Kenshin #314 (d9eee1b): subscribed is the purchase alone. A context without it (older tests) counts every Pro as
+  // a subscriber, as before the trial existed.
+  const subscribed = billing.subscribed ?? isPro;
+  // The running trial view is for a trial user who has not subscribed yet; a subscriber gets the manage view even if
+  // their trial is still within its 14 days.
+  const trialRunning = trial.active && !subscribed;
   const [trialBusy, setTrialBusy] = useState(false);
   const [trialResult, setTrialResult] = useState<Exclude<StartTrialResult, 'started'> | null>(null);
   const [trialJustStarted, setTrialJustStarted] = useState(false);
@@ -113,7 +119,7 @@ export const PaywallScreen = () => {
 
   // A purchase made on this screen gets the success screen; an existing Pro subscriber gets the manage view. A user
   // on the running trial (not a subscriber) stays on the offer, with the trial's end on top, so they can subscribe.
-  if (isPro && !trial.active) {
+  if (isPro && !trialRunning) {
     if (justPurchased) return <PaywallSuccess onBack={() => navigation.goBack()} />;
     return <PaywallActivePro onClose={() => navigation.goBack()} onRestore={handleRestore} busy={purchasing} />;
   }
@@ -162,7 +168,7 @@ export const PaywallScreen = () => {
 
         {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, the store price in the first row, then the
             packages; the approved feature descriptions follow under them. */}
-        {trial.active ? (
+        {trialRunning ? (
           <PaywallTrialRunning endsAt={trial.endsAt} justStarted={trialJustStarted} />
         ) : trial.available ? (
           <PaywallTrialOffer onStart={handleStartTrial} busy={trialBusy} result={trialResult} />
