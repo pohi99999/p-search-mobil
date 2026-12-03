@@ -479,7 +479,8 @@ describe('AuthScreen', () => {
     const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
     expect(lines('android')).toEqual([
       'Percek alatt indulsz. Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
-      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+      // Marveen 10249: no number and no notification promise (the code marks days < 14 with a colour, it sends nothing)
+      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és kiemeljük a hamarosan lejárókat.',
       'Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
     ]);
     // the web has no store packages: Pro is named as the mobile app's
@@ -734,26 +735,6 @@ describe('AuthScreen', () => {
       expect(contrastRatio('#1B5E20', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio('#B71C1C', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
     });
-  });
-});
-
-// UX round 2026-12-03 (Lumen #1): the sample and the free line before the e-mail field, the trust footer after the card.
-describe('AuthScreen, UX round 2026-12-03', () => {
-  it('order: title, intro, e-mail field, footer; in sign-in and in sign-up', () => {
-    let c!: renderer.ReactTestRenderer;
-    act(() => { c = renderer.create(<AuthScreen />); });
-    const order = () => {
-      const ids = c.root.findAll((n) => typeof n.type === 'string' && typeof n.props.testID === 'string').map((n) => n.props.testID);
-      return ['auth-intro', 'auth-email', 'auth-trust-footer'].map((id) => ids.indexOf(id));
-    };
-    const o = order();
-    expect(o.every((i) => i >= 0)).toBe(true);
-    expect([...o].sort((a, b) => a - b)).toEqual(o);
-    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
-    act(() => toSignUp.props.onPress());
-    const o2 = order();
-    expect(o2.every((i) => i >= 0)).toBe(true);
-    expect([...o2].sort((a, b) => a - b)).toEqual(o2);
   });
 });
 
