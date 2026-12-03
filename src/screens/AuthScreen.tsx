@@ -4,6 +4,8 @@ import { TextInput, Button, Text, Surface, HelperText, useTheme } from 'react-na
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
+import { AuthIntro } from '../components/auth/AuthIntro';
+import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { logger } from '../utils/logger';
 import { notify } from '../lib/notify';
 
@@ -170,6 +172,8 @@ export function AuthScreen() {
           </Text>
         </View>
 
+        <AuthIntro />
+
         {/* vc23 (Lumen L8): what the app does, before the e-mail field. Only what it really does today. */}
         <View style={styles.promise} testID="auth-promise">
           {AUTH_PROMISE_LINES.map(({ icon, text }) => (
@@ -327,6 +331,7 @@ export function AuthScreen() {
           </Button>
         </View>
       </Surface>
+      <AuthTrustFooter />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -397,7 +402,8 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    marginBottom: 32,
+    // 20, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
+    marginBottom: 20,
   },
   form: {
     gap: 16,

@@ -611,3 +611,23 @@ describe('AuthScreen', () => {
     });
   });
 });
+
+// UX round 2026-12-03 (Lumen #1): the sample and the free line before the e-mail field, the trust footer after the card.
+describe('AuthScreen, UX round 2026-12-03', () => {
+  it('order: title, intro, e-mail field, footer; in sign-in and in sign-up', () => {
+    let c!: renderer.ReactTestRenderer;
+    act(() => { c = renderer.create(<AuthScreen />); });
+    const order = () => {
+      const ids = c.root.findAll((n) => typeof n.type === 'string' && typeof n.props.testID === 'string').map((n) => n.props.testID);
+      return ['auth-intro', 'auth-email', 'auth-trust-footer'].map((id) => ids.indexOf(id));
+    };
+    const o = order();
+    expect(o.every((i) => i >= 0)).toBe(true);
+    expect([...o].sort((a, b) => a - b)).toEqual(o);
+    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
+    act(() => toSignUp.props.onPress());
+    const o2 = order();
+    expect(o2.every((i) => i >= 0)).toBe(true);
+    expect([...o2].sort((a, b) => a - b)).toEqual(o2);
+  });
+});
