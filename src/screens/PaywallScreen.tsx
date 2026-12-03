@@ -22,11 +22,11 @@ import {
   PaywallTrialRunning,
 } from '../components/paywall';
 import type { StartTrialResult, TrialState } from '../context/BillingContext';
+import { notify } from '../lib/notify';
+import { formatDeadline } from '../lib/deadline';
 
 /** A context without the trial fields (older tests, or no billing provider) means: no trial to offer. */
 const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
-import { notify } from '../lib/notify';
-import { formatDeadline } from '../lib/deadline';
 
 export const PaywallScreen = () => {
   const billing = useBilling();
