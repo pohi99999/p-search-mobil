@@ -74,6 +74,8 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           accessibilityLabel="Vissza"
           testID="grant-detail-back-button"
+          // UX round 2026-12-03 (Lumen #5): Paper's 40 px icon button, now a 44 px target.
+          style={styles.backButton}
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
           Részletek
@@ -152,6 +154,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
                     mode="contained"
                     onPress={() => navigation.navigate('ActionPlan', { matchId: match.id })}
                     style={styles.primaryButton}
+                    contentStyle={styles.target44}
                     testID="grant-detail-plan"
                   >
                     {hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése'}
@@ -170,6 +173,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
                         })
                       }
                       style={styles.primaryButton}
+                      contentStyle={styles.target44}
                       testID="grant-detail-upgrade"
                     >
                       Pro-ra váltok
@@ -186,6 +190,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
               icon="robot-outline"
               onPress={() => navigation.navigate('CopilotChat', { matchId: match.id })}
               style={styles.copilotButton}
+              contentStyle={styles.target44}
               accessibilityLabel="Kérdezz a Copilottól erről a találatról"
               testID="grant-detail-copilot"
             >
@@ -235,6 +240,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
                 icon="open-in-new"
                 onPress={openSource}
                 style={styles.sourceButton}
+                contentStyle={styles.target44}
                 accessibilityLabel="A hivatalos kiírás megnyitása a böngészőben"
                 testID="grant-detail-source"
               >
@@ -323,6 +329,14 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     marginTop: 4,
     marginLeft: -8,
+  },
+  // UX round 2026-12-03 (Lumen #5): every button on the view a 44 px tall target (Paper's default is 40).
+  target44: {
+    minHeight: 44,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
   },
   foldContent: {
     flexDirection: 'row-reverse',
