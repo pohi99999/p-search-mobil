@@ -462,8 +462,9 @@ describe('AuthScreen', () => {
     });
     const text = () => JSON.stringify(component.toJSON());
     expect(AUTH_PROMISE_LINES).toHaveLength(3);
+    for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.title);
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
-    expect(text().indexOf(AUTH_PROMISE_LINES[0].text)).toBeLessThan(text().indexOf('ceged@pelda.hu'));
+    expect(text().indexOf(AUTH_PROMISE_LINES[0].title)).toBeLessThan(text().indexOf('ceged@pelda.hu'));
     const switchBtn = component.root.findAllByType(Button).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
     await act(async () => { switchBtn.props.onPress(); });
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
@@ -471,16 +472,26 @@ describe('AuthScreen', () => {
 
   // Ellenőr #273 (K1): the lines may only promise what the app does now, so the exact words are pinned here. A changed
   // promise has to change this test too, on purpose (the app does not submit anything, it has no deadline reminder).
+  // UX round 2026-12-03 (Marveen 10147, Stratéga v3): new copy, changed here on purpose.
   it('the promise lines are exactly these, and the text and icons are readable', () => {
-    const { AUTH_PROMISE_LINES } = require('./AuthScreen');
+    const { authPromiseLines, AUTH_TAGLINE, WEEKLY_EMAIL_LIVE, WEEKLY_EMAIL_SENTENCE } = require('./AuthScreen');
     const { contrastRatio, textColor } = require('../test-utils/contrast');
-    expect(AUTH_PROMISE_LINES.map((l: { text: string }) => l.text)).toEqual([
-      'A cégprofilod alapján az AI kiválasztja a hozzád illő nyitott kiírásokat.',
-      'Minden találatnál látod, miért illik, mekkora az összeg és meddig adható be.',
-      'Pro: akcióterv és dokumentum-vázlat a beadáshoz.',
+    const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
+    expect(lines('android')).toEqual([
+      'Percek alatt indulsz. Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
+      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+      'Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
     ]);
-    const joined = AUTH_PROMISE_LINES.map((l: { text: string }) => l.text).join(' ');
-    expect(joined).not.toMatch(/beadjuk|helyetted|emlékeztet|garant/i);
+    // the web has no store packages: Pro is named as the mobile app's
+    expect(lines('web')[2]).toBe('Pro, ha komolyra fordul. Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.');
+    // the weekly e-mail sentence only once #302 is live
+    expect(WEEKLY_EMAIL_LIVE).toBe(false);
+    expect(lines('android').join(' ')).not.toMatch(/hetente e-mailben/i);
+    expect(WEEKLY_EMAIL_SENTENCE).toBe('Hetente e-mailben szólunk az új találatokról.');
+    expect(lines('android', true)[1]).toBe('Mindig nálad. Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és hetente e-mailben szólunk az új találatokról.');
+    expect(AUTH_TAGLINE).toBe('Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.');
+    const joined = [AUTH_TAGLINE, ...lines('android'), ...lines('web')].join(' ');
+    expect(joined).not.toMatch(/beadjuk|helyetted|emlékeztet|garant|azonnal|push|értesítünk|minden pályázat|jogosult/i);
     let component: any;
     act(() => { component = renderer.create(<AuthScreen />); });
     const promise = component.root.findAll((n: any) => n.props.testID === 'auth-promise')[0];
@@ -723,5 +734,25 @@ describe('AuthScreen', () => {
       expect(contrastRatio('#1B5E20', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio('#B71C1C', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
     });
+  });
+});
+
+// UX round 2026-12-03 (Lumen #1): the sample and the free line before the e-mail field, the trust footer after the card.
+describe('AuthScreen, UX round 2026-12-03', () => {
+  it('order: title, intro, e-mail field, footer; in sign-in and in sign-up', () => {
+    let c!: renderer.ReactTestRenderer;
+    act(() => { c = renderer.create(<AuthScreen />); });
+    const order = () => {
+      const ids = c.root.findAll((n) => typeof n.type === 'string' && typeof n.props.testID === 'string').map((n) => n.props.testID);
+      return ['auth-intro', 'auth-email', 'auth-trust-footer'].map((id) => ids.indexOf(id));
+    };
+    const o = order();
+    expect(o.every((i) => i >= 0)).toBe(true);
+    expect([...o].sort((a, b) => a - b)).toEqual(o);
+    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
+    act(() => toSignUp.props.onPress());
+    const o2 = order();
+    expect(o2.every((i) => i >= 0)).toBe(true);
+    expect([...o2].sort((a, b) => a - b)).toEqual(o2);
   });
 });

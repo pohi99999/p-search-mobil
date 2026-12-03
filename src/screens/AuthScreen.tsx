@@ -4,6 +4,8 @@ import { TextInput, Button, Text, Surface, HelperText, useTheme } from 'react-na
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
+import { AuthIntro } from '../components/auth/AuthIntro';
+import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { logger } from '../utils/logger';
 import { notify } from '../lib/notify';
 
@@ -83,12 +85,49 @@ export const RESEND_FAILED = 'Nem sikerült elküldeni a levelet. Kérlek, prób
 export const RESET_SENT_TITLE = 'Ellenőrizd az e-mailed';
 export const RESET_SENT_MESSAGE = 'Ha van ilyen fiók, elküldtük a jelszó-visszaállító linket. A link egy óráig érvényes.';
 
-/** vc23 (Lumen L8): the three lines under the name. Each one is something the app does now (search, card, Pro). */
-export const AUTH_PROMISE_LINES: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; text: string }[] = [
-  { icon: 'magnify', text: 'A cégprofilod alapján az AI kiválasztja a hozzád illő nyitott kiírásokat.' },
-  { icon: 'calendar-clock', text: 'Minden találatnál látod, miért illik, mekkora az összeg és meddig adható be.' },
-  { icon: 'file-document-edit-outline', text: 'Pro: akcióterv és dokumentum-vázlat a beadáshoz.' },
-];
+/**
+ * UX round 2026-12-03 (Marveen 10159, the final v3 of Stratéga's pozicionalas.md, Péter 19601: mobile and web):
+ * the one-sentence promise under the name and three reasons. Each says only what the app does today:
+ * - the first search starts by itself once the profile is saved (useHomeData), with deadline and the official link;
+ * - followed grants and their deadlines in one place, the ones within 14 days marked (deadline.ts DEADLINE_SOON_DAYS,
+ *   followedGrants on the server); no push, no instant alert, no eligibility check, not "every grant";
+ * - Pro: plan and document; bought in the mobile app (the web has no store packages, so the web says so).
+ */
+export const AUTH_TAGLINE = 'Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.';
+
+/** The weekly e-mail (#302) is not live yet: its sentence shows only once this is switched on. */
+export const WEEKLY_EMAIL_LIVE = false;
+export const WEEKLY_EMAIL_SENTENCE = 'Hetente e-mailben szólunk az új találatokról.';
+const WEEKLY_EMAIL_SENTENCE_INLINE = 'hetente e-mailben szólunk az új találatokról.';
+
+type PromiseLine = { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; title: string; text: string };
+
+export function authPromiseLines(platform: string = Platform.OS, weeklyEmailLive: boolean = WEEKLY_EMAIL_LIVE): PromiseLine[] {
+  return [
+    {
+      icon: 'rocket-launch-outline',
+      title: 'Percek alatt indulsz.',
+      text: 'Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
+    },
+    {
+      icon: 'calendar-clock',
+      title: 'Mindig nálad.',
+      text: weeklyEmailLive
+        ? `Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és ${WEEKLY_EMAIL_SENTENCE_INLINE}`
+        : 'A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+    },
+    platform === 'web'
+      ? { icon: 'file-document-edit-outline', title: 'Pro, ha komolyra fordul.', text: 'Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.' }
+      : {
+          icon: 'file-document-edit-outline',
+          title: 'Pro, ha komolyra fordul.',
+          text: 'Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
+        },
+  ];
+}
+
+/** The lines on this platform (kept as a constant name for the tests and callers). */
+export const AUTH_PROMISE_LINES: PromiseLine[] = authPromiseLines();
 
 export function AuthScreen() {
   const [email, setEmail] = useState('');
@@ -219,17 +258,22 @@ export function AuthScreen() {
           <Text variant="headlineMedium" role="heading" aria-level={1} style={{ fontWeight: 'bold', color: theme.colors.primary }}>
             P-Search
           </Text>
-          <Text variant="titleMedium" style={{ color: theme.colors.secondary, marginTop: 8 }}>
-            Pályázatkereső magyar KKV-knak
+          <Text variant="bodyMedium" style={styles.tagline} testID="auth-tagline">
+            {AUTH_TAGLINE}
           </Text>
         </View>
 
+        <AuthIntro />
+
         {/* vc23 (Lumen L8): what the app does, before the e-mail field. Only what it really does today. */}
         <View style={styles.promise} testID="auth-promise">
-          {AUTH_PROMISE_LINES.map(({ icon, text }) => (
+          {AUTH_PROMISE_LINES.map(({ icon, title, text }) => (
             <View key={icon} style={styles.promiseRow}>
               <MaterialCommunityIcons name={icon} size={20} color="#1565C0" />
-              <Text variant="bodyMedium" style={styles.promiseText}>{text}</Text>
+              <Text variant="bodyMedium" style={styles.promiseText}>
+                <Text style={styles.promiseTitle}>{title}</Text>
+                {` ${text}`}
+              </Text>
             </View>
           ))}
         </View>
@@ -414,6 +458,7 @@ export function AuthScreen() {
           </Button>
         </View>
       </Surface>
+      <AuthTrustFooter />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -485,13 +530,14 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    padding: 24,
+    // 20, not 24 (round 12-03): with the intro the sign-in button has to stay in the first screen at 360x780.
+    padding: 20,
     borderRadius: 16,
     backgroundColor: 'white',
   },
   promise: {
-    marginBottom: 16,
-    gap: 8,
+    marginBottom: 12,
+    gap: 6,
   },
   promiseRow: {
     flexDirection: 'row',
@@ -503,9 +549,21 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#424242',
   },
+  // #263238 on white is 15.4:1.
+  promiseTitle: {
+    color: '#263238',
+    fontWeight: 'bold',
+  },
+  // #37474F on white is 9.9:1 (the old subtitle used the theme's secondary).
+  tagline: {
+    color: '#37474F',
+    marginTop: 4,
+    textAlign: 'center',
+  },
   header: {
     alignItems: 'center',
-    marginBottom: 32,
+    // 14, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
+    marginBottom: 14,
   },
   form: {
     gap: 16,
