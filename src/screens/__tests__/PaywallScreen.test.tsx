@@ -445,3 +445,45 @@ describe('PaywallScreen', () => {
     expect(logger.error).toHaveBeenCalledWith('Visszaállítási hiba:', 'Test restore error');
   });
 });
+
+// UX round 2026-12-03 (Lumen #4, #10): the comparison comes before the packages, the approved features after them;
+// the crown is decoration, not a nameless 76 px button; close and restore are 44 px targets.
+describe('PaywallScreen, UX round 2026-12-03', () => {
+  const { StyleSheet } = require('react-native');
+  const render = async () => {
+    (useNavigation as jest.Mock).mockReturnValue({ goBack: jest.fn(), navigate: jest.fn() });
+    (useBilling as jest.Mock).mockReturnValue({
+      isPro: false, isLoading: false, packages: [{ identifier: 'm', packageType: 'MONTHLY', product: { identifier: 'm', title: 'm', priceString: '2 990 Ft', introPrice: null, discounts: [] } }],
+      purchasePackage: jest.fn(), restorePurchases: jest.fn(), refreshCustomerInfo: jest.fn(),
+    });
+    let c!: renderer.ReactTestRenderer;
+    await act(async () => {
+      c = renderer.create(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <PaywallScreen />
+        </SafeAreaProvider>
+      );
+    });
+    return c;
+  };
+
+  it('order: comparison (with the store price), packages, then the features', async () => {
+    const c = await render();
+    const text = JSON.stringify(c.toJSON());
+    const at = (s: string) => text.indexOf(s);
+    expect(at('Havi: 2 990 Ft')).toBeGreaterThan(-1);
+    expect(at('Havi: 2 990 Ft')).toBeLessThan(at('Előfizetés indítása'));
+    expect(at('Előfizetés indítása')).toBeLessThan(at('Akcióterv és pályázati dokumentum'));
+  });
+
+  it('the crown is hidden decoration, no button; close and restore are 44 px', async () => {
+    const c = await render();
+    const crown = c.root.findAll((n) => n.props.testID === 'paywall-crown')[0];
+    expect(crown.props.accessibilityElementsHidden).toBe(true);
+    expect(c.root.findAll((n) => n.props.icon === 'crown')).toHaveLength(0);
+    const close = c.root.findAll((n) => n.props.testID === 'paywall-close' && n.props.accessibilityLabel === 'Bezárás')[0];
+    expect(StyleSheet.flatten(close.props.style).height).toBeGreaterThanOrEqual(44);
+    const restore = c.root.findAllByType(Button).find((b) => b.props.children === 'Korábbi vásárlások visszaállítása')!;
+    expect(StyleSheet.flatten(restore.props.contentStyle).minHeight).toBeGreaterThanOrEqual(44);
+  });
+});

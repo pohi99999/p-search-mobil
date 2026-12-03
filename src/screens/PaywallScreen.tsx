@@ -12,6 +12,7 @@ import { logger } from '../utils/logger';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  PaywallComparison,
   PaywallFeatures,
   PaywallPackages,
   PaywallOverlay,
@@ -99,11 +100,14 @@ export const PaywallScreen = () => {
             onPress={() => navigation.goBack()}
             style={styles.closeButton}
             accessibilityLabel="Bezárás"
+            testID="paywall-close"
           />
         </View>
 
-        {/* Prémium Korona ikon */}
-        <IconButton icon="crown" iconColor="#FFD700" size={60} style={styles.crownIcon} />
+        {/* Decoration only (UX round 2026-12-03, Lumen #10): it was a 76 px IconButton with no name and no action. */}
+        <View style={styles.crownIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="paywall-crown">
+          <Icon source="crown" color="#FFD700" size={60} />
+        </View>
 
         <Text role="heading" aria-level={1} variant="displaySmall" style={styles.title}>
           P-Search PRO
@@ -127,7 +131,9 @@ export const PaywallScreen = () => {
           </View>
         ) : null}
 
-        <PaywallFeatures />
+        {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, the store price in the first row, then the
+            packages; the approved feature descriptions follow under them. */}
+        <PaywallComparison packages={packages} loading={isLoading && !purchasing} />
 
         {isLoading && !purchasing ? (
           <ActivityIndicator size="large" color="#1A237E" style={styles.loader} />
@@ -139,11 +145,14 @@ export const PaywallScreen = () => {
           />
         )}
 
+        <PaywallFeatures />
+
         {/* Műveletek gomb */}
         <Button
           mode="text"
           onPress={handleRestore}
           style={styles.restoreButton}
+          contentStyle={styles.target44}
           labelStyle={styles.restoreButtonLabel}
           disabled={purchasing}
         >
@@ -190,10 +199,14 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     margin: 0,
+    width: 44,
+    height: 44,
   },
   crownIcon: {
-    margin: 0,
     marginBottom: 8,
+  },
+  target44: {
+    minHeight: 44,
   },
   title: {
     fontWeight: 'bold',
