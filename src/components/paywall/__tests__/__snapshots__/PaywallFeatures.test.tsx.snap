@@ -82,28 +82,6 @@ exports[`PaywallFeatures renders correctly 1`] = `
         }
       }
     />
-    <View
-      data-testID="list-item"
-      description="Tiszta, reklám nélküli felület."
-      descriptionNumberOfLines={8}
-      descriptionStyle={
-        {
-          "color": "#757575",
-          "fontSize": 13,
-          "marginTop": 2,
-        }
-      }
-      left={[Function]}
-      title="Hirdetésmentesség"
-      titleNumberOfLines={3}
-      titleStyle={
-        {
-          "color": "#1565C0",
-          "fontSize": 16,
-          "fontWeight": "bold",
-        }
-      }
-    />
   </View>
 </View>
 `;
