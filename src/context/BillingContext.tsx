@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
-import Purchases, { CustomerInfo, PurchasesPackage, PURCHASES_ERROR_CODE } from 'react-native-purchases';
+import Purchases, { CustomerInfo, PurchasesPackage, PURCHASES_ERROR_CODE, SubscriptionOption } from 'react-native-purchases';
 import { API_KEY_ANDROID, API_KEY_IOS } from '../config/env';
 import { getErrorMessage, isPurchasesError } from '../utils/error';
 import { logger } from '../utils/logger';
@@ -19,13 +19,36 @@ export interface RestoreResult {
   isPro: boolean;
 }
 
+/** What starting the 14-day trial came to (the server's start_pro_trial answers, P-Search kör 12-03). */
+export type StartTrialResult = 'started' | 'used' | 'already_pro' | 'signed_out' | 'failed';
+
+/**
+ * The 14-day Pro trial on our own server (route B, Péter 19601). No card and no Play offer: the server keeps
+ * profiles.trial_started_at / trial_ends_at, and every server-side Pro check counts a running trial as Pro.
+ * - active: the trial runs now (isPro already includes it).
+ * - endsAt: when it ends (null if it never started).
+ * - available: the signed-in user may start it (never started, not Pro); the paywall shows the button only then.
+ * - introOfferEligible: false once a trial was started, so the Play intro price (2 990 Ft, 3 months) is not offered
+ *   too: a new customer gets one offer (Marveen 10148/10172).
+ */
+export interface TrialState {
+  active: boolean;
+  endsAt: Date | null;
+  available: boolean;
+  introOfferEligible: boolean;
+}
+
 interface BillingContextType {
   isPro: boolean;
   packages: PurchasesPackage[];
   purchasePackage: (pack: PurchasesPackage) => Promise<PurchaseResult>;
   restorePurchases: () => Promise<RestoreResult>;
   isLoading: boolean;
+  trial: TrialState;
+  startTrial: () => Promise<StartTrialResult>;
 }
+
+const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
 
 const BillingContext = createContext<BillingContextType>({
   isPro: false,
@@ -33,6 +56,8 @@ const BillingContext = createContext<BillingContextType>({
   purchasePackage: async () => 'unavailable',
   restorePurchases: async () => { throw new Error('RevenueCat is not configured.'); },
   isLoading: true,
+  trial: NO_TRIAL,
+  startTrial: async () => 'failed',
 });
 
 export const useBilling = () => useContext(BillingContext);
@@ -46,55 +71,133 @@ export const useBilling = () => useContext(BillingContext);
  */
 export const isWebBilling = (): boolean => Platform.OS === 'web';
 
-/** The signed-in user's tier on the server: true for 'pro'. False when signed out, on a missing row or on an error. */
-export async function readServerPro(userId: string | null | undefined): Promise<boolean> {
-  if (!userId) return false;
+/** The signed-in user's entitlement row on the server: the purchase mirror and the trial. */
+export interface ServerEntitlement {
+  tier: string;
+  trialStartedAt: string | null;
+  trialEndsAt: string | null;
+}
+
+export const FREE_ENTITLEMENT: ServerEntitlement = { tier: 'free', trialStartedAt: null, trialEndsAt: null };
+
+/**
+ * Reads the user's own profiles row (RLS: only the own row is readable). Signed out or no row: FREE_ENTITLEMENT.
+ * A failed read is null ("unknown"), not free: the caller decides (Ellenőr 10166: for the same user the previous
+ * state stays, so a transient error does not drop a paying or trial user to free).
+ */
+export async function readServerEntitlement(userId: string | null | undefined): Promise<ServerEntitlement | null> {
+  if (!userId) return FREE_ENTITLEMENT;
   try {
-    const { data, error } = await supabase.from('profiles').select('subscription_tier').eq('id', userId).maybeSingle();
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('subscription_tier, trial_started_at, trial_ends_at')
+      .eq('id', userId)
+      .maybeSingle();
     if (error) {
       // a PostgrestError is a plain object, not an Error: its message is the readable part
       logger.warn('Reading the subscription tier failed:', error.message);
-      return false;
+      return null;
     }
-    return (data as { subscription_tier?: string } | null)?.subscription_tier === 'pro';
+    const row = data as { subscription_tier?: string | null; trial_started_at?: string | null; trial_ends_at?: string | null } | null;
+    if (!row) return FREE_ENTITLEMENT;
+    return {
+      tier: row.subscription_tier ?? 'free',
+      trialStartedAt: row.trial_started_at ?? null,
+      trialEndsAt: row.trial_ends_at ?? null,
+    };
   } catch (e) {
     logger.warn('Reading the subscription tier failed:', getErrorMessage(e));
-    return false;
+    return null;
   }
 }
 
+/** Pure: does the trial run at `now`? The same rule as the server's has_pro(): the end is in the future. */
+export function isTrialActive(e: ServerEntitlement | null | undefined, now: number = Date.now()): boolean {
+  if (!e?.trialEndsAt) return false;
+  const ends = new Date(e.trialEndsAt).getTime();
+  return !Number.isNaN(ends) && ends > now;
+}
+
+/**
+ * Pure. The Play option to buy (Google Play only; null = let RevenueCat pick its default). A user who had the trial
+ * is not offered the intro price too, so they buy the base plan itself; everybody else gets the default option
+ * (for a new customer that is the intro offer, Play decides the eligibility).
+ */
+export function chooseSubscriptionOption(
+  pack: PurchasesPackage,
+  introOfferEligible: boolean,
+): SubscriptionOption | null {
+  if (introOfferEligible) return null;
+  return pack.product?.subscriptionOptions?.find((o) => o.isBasePlan) ?? null;
+}
+
 export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isPro, setIsPro] = useState(__DEV__ ? true : false);
+  // The store's answer (RevenueCat, phone only).
+  const [storePro, setStorePro] = useState(false);
+  // The server's row for the signed-in user (all platforms: the purchase mirror and the trial), and whose it is.
+  const [server, setServer] = useState<ServerEntitlement | null>(null);
+  const serverUser = useRef<string | null>(null);
+  // The same values as refs: the auth listener is registered once, so it must not read a stale render's state.
+  const serverRef = useRef<ServerEntitlement | null>(null);
+  const storeProRef = useRef(false);
+  const [signedIn, setSignedIn] = useState(false);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
+  // Bumped when a running trial reaches its end, so isPro is recomputed without a new read.
+  const [clock, setClock] = useState(0);
 
-  /** Sets isPro from the customer info and returns it (an active entitlement called 'pro'; always true in __DEV__). */
+  const trialActive = isTrialActive(server);
+  // The web has no store: there the purchase is the server's mirror. The phone keeps RevenueCat for the purchase.
+  const purchasePro = isWebBilling() ? server?.tier === 'pro' : storePro;
+  const isPro = __DEV__ ? true : purchasePro || trialActive;
+
+  /** Sets the store's Pro state from the customer info and returns the resulting isPro. */
   const checkProStatus = (customerInfo: CustomerInfo): boolean => {
-    const pro = __DEV__ ? true : typeof customerInfo.entitlements.active['pro'] !== 'undefined';
-    setIsPro(pro);
-    return pro;
+    const pro = typeof customerInfo.entitlements.active['pro'] !== 'undefined';
+    storeProRef.current = pro;
+    setStorePro(pro);
+    return __DEV__ ? true : pro || isTrialActive(serverRef.current);
   };
 
-  // Web: every read gets a number, and only the latest one may set isPro. A slow read for the previous user (or
-  // from before a sign-out) that answers after a newer one is dropped (Ellenőr 10162: without this a free user, or
-  // nobody, was shown Pro after a quick sign-out / sign-in).
-  const webReadSeq = useRef(0);
+  // Every server read gets a number, and only the latest one may set the state. A slow read for the previous user
+  // (or from before a sign-out) that answers after a newer one is dropped (Ellenőr 10162).
+  const serverReadSeq = useRef(0);
 
-  /** Web only: isPro from the server tier of the signed-in user (always true in __DEV__, like on the phone). */
-  const loadWebPro = async (userId: string | null | undefined): Promise<boolean> => {
-    const seq = ++webReadSeq.current;
-    const pro = __DEV__ ? true : await readServerPro(userId);
-    if (seq === webReadSeq.current) setIsPro(pro);
-    return pro;
+  /**
+   * Reads the server row of the signed-in user and returns the resulting isPro. A failed read keeps the previous
+   * row when it is the same user (Ellenőr 10166: a re-delivered SIGNED_IN with a transient error must not drop a
+   * paying or trial user to free); for another user it is free (never the previous user's).
+   */
+  const loadServer = async (userId: string | null | undefined): Promise<boolean> => {
+    const seq = ++serverReadSeq.current;
+    const read = await readServerEntitlement(userId);
+    if (seq !== serverReadSeq.current) return false;
+    const sameUser = (userId ?? null) === serverUser.current;
+    const next = read ?? (sameUser ? serverRef.current : FREE_ENTITLEMENT);
+    serverUser.current = userId ?? null;
+    serverRef.current = next;
+    setSignedIn(!!userId);
+    setServer(next);
+    if (__DEV__) return true;
+    return (isWebBilling() ? next?.tier === 'pro' : storeProRef.current) || isTrialActive(next);
   };
+
+  // A running trial ends while the app is open: recompute isPro at the end (setTimeout caps at ~24.8 days).
+  useEffect(() => {
+    if (!server?.trialEndsAt) return;
+    const left = new Date(server.trialEndsAt).getTime() - Date.now();
+    if (!(left > 0) || left > 2_147_000_000) return;
+    const t = setTimeout(() => setClock((c) => c + 1), left + 50);
+    return () => clearTimeout(t);
+  }, [server?.trialEndsAt, clock]);
 
   useEffect(() => {
     const setup = async () => {
       if (isWebBilling()) {
         try {
           const { data: { session } } = await supabase.auth.getSession();
-          await loadWebPro(session?.user?.id);
+          await loadServer(session?.user?.id);
         } catch (e) {
           logger.warn('Reading the web Pro state failed:', getErrorMessage(e));
         } finally {
@@ -127,8 +230,10 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         // Tie the RevenueCat identity to the Supabase user so the webhook's
         // app_user_id maps to profiles.id (Pro mirror). Anonymous until sign-in.
+        // The same session's server row gives the trial (the purchase stays RevenueCat's on the phone).
         try {
           const { data: { session } } = await supabase.auth.getSession();
+          await loadServer(session?.user?.id);
           if (session?.user) await Purchases.logIn(session.user.id);
         } catch (e) {
           logger.warn('RevenueCat logIn failed (continuing):', getErrorMessage(e));
@@ -166,17 +271,16 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [configured]);
 
-  // Web: follow sign-in and sign-out, so the Pro state is never the previous user's.
+  // Follow sign-in and sign-out (all platforms: the trial is the server's), so the state is never the previous user's.
   useEffect(() => {
-    if (!isWebBilling()) return;
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       // A token refresh is the same user: nothing to re-read, and a transient read error must not drop a paying
       // user to free for a moment.
       if (event === 'TOKEN_REFRESHED') return;
-      void loadWebPro(session?.user?.id);
+      void loadServer(session?.user?.id);
     });
     return () => { authSub.subscription.unsubscribe(); };
-    // loadWebPro only uses setters, a ref and module functions
+    // loadServer reads only refs, setters and module functions
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -205,7 +309,11 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     try {
       setIsLoading(true);
-      const { customerInfo } = await Purchases.purchasePackage(pack);
+      // After a trial the base plan itself, not the intro offer (one offer per new customer).
+      const option = chooseSubscriptionOption(pack, introOfferEligible);
+      const { customerInfo } = option
+        ? await Purchases.purchaseSubscriptionOption(option)
+        : await Purchases.purchasePackage(pack);
       checkProStatus(customerInfo);
       return 'purchased';
     } catch (e: unknown) {
@@ -224,7 +332,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setIsLoading(true);
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        return { isPro: await loadWebPro(session?.user?.id) };
+        return { isPro: await loadServer(session?.user?.id) };
       } finally {
         setIsLoading(false);
       }
@@ -245,6 +353,37 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const startTrial = async (): Promise<StartTrialResult> => {
+    const userId = serverUser.current;
+    if (!userId) return 'signed_out';
+    try {
+      const { error } = await supabase.rpc('start_pro_trial');
+      if (error) {
+        const msg = error.message ?? '';
+        if (/trial_used/.test(msg)) return 'used';
+        if (/already_pro/.test(msg)) return 'already_pro';
+        if (/not_signed_in/.test(msg)) return 'signed_out';
+        logger.warn('Starting the trial failed:', msg);
+        return 'failed';
+      }
+      await loadServer(userId);
+      return 'started';
+    } catch (e) {
+      logger.warn('Starting the trial failed:', getErrorMessage(e));
+      return 'failed';
+    }
+  };
+
+  // `clock` only forces this render at the trial's end; isTrialActive reads the time itself.
+  void clock;
+  const introOfferEligible = !server?.trialStartedAt;
+  const trial: TrialState = {
+    active: trialActive,
+    endsAt: server?.trialEndsAt ? new Date(server.trialEndsAt) : null,
+    available: signedIn && server !== null && !server.trialStartedAt && !purchasePro,
+    introOfferEligible,
+  };
+
   return (
     <BillingContext.Provider
       value={{
@@ -253,6 +392,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         purchasePackage,
         restorePurchases,
         isLoading,
+        trial,
+        startTrial,
       }}
     >
       {children}
