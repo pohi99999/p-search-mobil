@@ -49,12 +49,32 @@ jest.mock('../utils/logger', () => ({
 }));
 
 let mockSession: { user: { id: string } } | null = null;
+// The web reads profiles.subscription_tier: what the query answers, per user id, and what it was asked.
+let mockTiers: Record<string, string> = {};
+let mockTierError: { message: string } | null = null;
+const mockTierQueries: string[] = [];
+let mockAuthCallback: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
 jest.mock('../lib/supabase', () => ({
   supabase: {
     auth: {
       getSession: jest.fn(() => Promise.resolve({ data: { session: mockSession } })),
-      onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+      onAuthStateChange: jest.fn((cb) => {
+        mockAuthCallback = cb;
+        return { data: { subscription: { unsubscribe: jest.fn() } } };
+      }),
     },
+    from: jest.fn((table: string) => ({
+      select: (cols: string) => ({
+        eq: (col: string, id: string) => ({
+          maybeSingle: () => {
+            mockTierQueries.push(`${table}.${cols} ${col}=${id}`);
+            if (mockTierError) return Promise.resolve({ data: null, error: mockTierError });
+            const tier = mockTiers[id];
+            return Promise.resolve({ data: tier === undefined ? null : { subscription_tier: tier }, error: null });
+          },
+        }),
+      }),
+    })),
   },
 }));
 
@@ -71,6 +91,10 @@ describe('BillingContext', () => {
     };
     global.__DEV__ = false;
     mockSession = null;
+    mockTiers = {};
+    mockTierError = null;
+    mockTierQueries.length = 0;
+    mockAuthCallback = null;
     (isPurchasesError as jest.Mock).mockReturnValue(false);
   });
 
@@ -97,6 +121,93 @@ describe('BillingContext', () => {
       root
     };
   };
+
+  // P-Search kör 12-03 (Marveen 10136): the web has no RevenueCat; a user who paid in the Android app must be Pro
+  // there too. The web reads the server's mirror, profiles.subscription_tier; Android and iOS stay on RevenueCat.
+  describe('Web: the Pro state is the server tier', () => {
+    beforeEach(() => {
+      Platform.OS = 'web';
+    });
+
+    it('a signed-in user with tier pro is Pro on the web, from their own profiles row, without RevenueCat', async () => {
+      mockSession = { user: { id: 'paid-user' } };
+      mockTiers = { 'paid-user': 'pro' };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(true);
+      expect(getContext().isLoading).toBe(false);
+      expect(mockTierQueries).toEqual(['profiles.subscription_tier id=paid-user']);
+      expect(Purchases.configure).not.toHaveBeenCalled();
+      expect(Purchases.getCustomerInfo).not.toHaveBeenCalled();
+    });
+
+    it('tier free, a missing row, no session or a failed read: not Pro (never guessed)', async () => {
+      mockSession = { user: { id: 'free-user' } };
+      mockTiers = { 'free-user': 'free' };
+      expect((await renderProvider()).getContext().isPro).toBe(false);
+
+      mockSession = { user: { id: 'no-row' } };
+      expect((await renderProvider()).getContext().isPro).toBe(false);
+
+      mockSession = null;
+      mockTierQueries.length = 0;
+      expect((await renderProvider()).getContext().isPro).toBe(false);
+      expect(mockTierQueries).toEqual([]);
+
+      mockSession = { user: { id: 'paid-user' } };
+      mockTiers = { 'paid-user': 'pro' };
+      mockTierError = { message: 'network down' };
+      const failed = await renderProvider();
+      expect(failed.getContext().isPro).toBe(false);
+      expect(failed.getContext().isLoading).toBe(false);
+      expect(logger.warn).toHaveBeenCalledWith('Reading the subscription tier failed:', 'network down');
+    });
+
+    it('follows sign-in and sign-out: a Pro user signing in becomes Pro, signing out drops it', async () => {
+      mockTiers = { 'paid-user': 'pro', 'free-user': 'free' };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(false);
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'paid-user' } }); });
+      expect(getContext().isPro).toBe(true);
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'free-user' } }); });
+      expect(getContext().isPro).toBe(false);
+      await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'paid-user' } }); });
+      expect(getContext().isPro).toBe(true);
+      await act(async () => { mockAuthCallback?.('SIGNED_OUT', null); });
+      expect(getContext().isPro).toBe(false);
+    });
+
+    it('restore on the web re-reads the server tier (a purchase made in the app shows up) instead of throwing', async () => {
+      mockSession = { user: { id: 'paid-user' } };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(false);
+      mockTiers = { 'paid-user': 'pro' };
+      let result: any;
+      await act(async () => { result = await getContext().restorePurchases(); });
+      expect(result).toEqual({ isPro: true });
+      expect(getContext().isPro).toBe(true);
+      expect(Purchases.restorePurchases).not.toHaveBeenCalled();
+    });
+
+    it('buying stays unavailable on the web (a separate decision)', async () => {
+      mockSession = { user: { id: 'paid-user' } };
+      mockTiers = { 'paid-user': 'pro' };
+      const { getContext } = await renderProvider();
+      let result: any;
+      await act(async () => { result = await getContext().purchasePackage({} as any); });
+      expect(result).toBe('unavailable');
+      expect(Purchases.purchasePackage).not.toHaveBeenCalled();
+    });
+
+    it('the phone does not read the server tier: Android stays on RevenueCat even when the row says pro', async () => {
+      Platform.OS = 'android';
+      mockSession = { user: { id: 'paid-user' } };
+      mockTiers = { 'paid-user': 'pro' };
+      const { getContext } = await renderProvider();
+      expect(getContext().isPro).toBe(false);
+      expect(mockTierQueries).toEqual([]);
+      expect(Purchases.configure).toHaveBeenCalled();
+    });
+  });
 
   describe('Initialization', () => {
 
