@@ -47,6 +47,25 @@ export function fieldErrors(email: string, password: string): { email: string | 
   return { email: emailError, password: passwordError };
 }
 
+/**
+ * P-Search kör 12-03 (Marveen 10136): signing in to an account whose e-mail is not confirmed yet. Supabase answers
+ * the right password with error code 'email_not_confirmed' ("Email not confirmed"); until now the screen said
+ * "Érvénytelen e-mail cím vagy jelszó", so the user doubted the password, and there was no way to get a new
+ * confirmation mail (the first one often lands in spam, measured 11-25).
+ */
+export function isEmailNotConfirmed(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message ?? '');
+}
+export const UNCONFIRMED_TITLE = 'Még nem erősítetted meg az e-mail-címed';
+export const UNCONFIRMED_MESSAGE =
+  'A regisztrációkor küldött levélben lévő linkkel erősítsd meg, utána be tudsz lépni. Ha nem találod, nézd meg a spam mappát is, vagy kérj új levelet.';
+export const RESEND_BUTTON = 'Megerősítő levél újraküldése';
+export const resendSentMessage = (address: string) =>
+  `Elküldtük újra a megerősítő levelet ide: ${address}. Nézd meg a spam mappát is.`;
+export const RESEND_TOO_MANY = 'Túl sok kérés érkezett rövid idő alatt. Próbáld újra kicsit később.';
+export const RESEND_FAILED = 'Nem sikerült elküldeni a levelet. Kérlek, próbáld újra később.';
+
 /** The password-reset confirmation (same text whether or not the account exists). */
 export const RESET_SENT_TITLE = 'Ellenőrizd az e-mailed';
 export const RESET_SENT_MESSAGE = 'Ha van ilyen fiók, elküldtük a jelszó-visszaállító linket. A link egy óráig érvényes.';
@@ -68,6 +87,9 @@ export function AuthScreen() {
   const [resetNotice, setResetNotice] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  // Sign-in to an unconfirmed account: the reason and the resend button under the sign-in button.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [resendStatus, setResendStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const emailRef = useRef<RNTextInput>(null);
   const passwordRef = useRef<RNTextInput>(null);
   const theme = useTheme();
@@ -92,8 +114,27 @@ export function AuthScreen() {
       password: password,
     });
 
-    if (error) notify('Hiba bejelentkezéskor', 'Érvénytelen e-mail cím vagy jelszó.');
+    if (isEmailNotConfirmed(error)) {
+      setUnconfirmed(true);
+      setResendStatus(null);
+    } else if (error) {
+      setUnconfirmed(false);
+      notify('Hiba bejelentkezéskor', 'Érvénytelen e-mail cím vagy jelszó.');
+    }
     setLoading(false);
+  }
+
+  /** Sends the sign-up confirmation mail again (the same mail the sign-up sent). */
+  async function resendConfirmation() {
+    setLoading(true);
+    setResendStatus(null);
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
+    setLoading(false);
+    if (error) {
+      setResendStatus({ ok: false, text: /rate limit|too many/i.test(error.message) ? RESEND_TOO_MANY : RESEND_FAILED });
+      return;
+    }
+    setResendStatus({ ok: true, text: resendSentMessage(email) });
   }
 
   async function signUpWithEmail() {
@@ -187,6 +228,8 @@ export function AuthScreen() {
             onChangeText={(text) => {
               setEmail(text);
               if (emailError) setEmailError(null);
+              // another address: the "not confirmed" note was about the previous one
+              if (unconfirmed) { setUnconfirmed(false); setResendStatus(null); }
             }}
             value={email}
             ref={emailRef}
@@ -262,6 +305,35 @@ export function AuthScreen() {
             {isLogin ? 'Bejelentkezés' : 'Regisztráció'}
           </Button>
 
+          {isLogin && unconfirmed && (
+            <View style={styles.unconfirmed} testID="auth-unconfirmed">
+              <Text variant="bodyMedium" role="alert" accessibilityLiveRegion="polite" style={styles.unconfirmedText} testID="auth-unconfirmed-text">
+                <Text style={styles.noticeTitle}>{UNCONFIRMED_TITLE}</Text>
+                {`\n${UNCONFIRMED_MESSAGE}`}
+              </Text>
+              <Button
+                mode="outlined"
+                onPress={resendConfirmation}
+                disabled={loading}
+                style={styles.resendButton}
+                testID="auth-resend"
+              >
+                {RESEND_BUTTON}
+              </Button>
+              {resendStatus && (
+                <Text
+                  variant="bodyMedium"
+                  role="status"
+                  accessibilityLiveRegion="polite"
+                  style={resendStatus.ok ? styles.resendOk : styles.resendError}
+                  testID="auth-resend-status"
+                >
+                  {resendStatus.text}
+                </Text>
+              )}
+            </View>
+          )}
+
           {!isLogin && (
             // Round 3 (Lumen P1): the sign-up names the terms and the privacy notice, with links.
             <Text variant="bodySmall" style={styles.consent} testID="auth-consent">
@@ -319,6 +391,8 @@ export function AuthScreen() {
               setIsLogin(!isLogin);
               setEmailError(null);
               setPasswordError(null);
+              setUnconfirmed(false);
+              setResendStatus(null);
             }}
             style={styles.switchButton}
             contentStyle={styles.textButtonContent}
@@ -358,6 +432,27 @@ const styles = StyleSheet.create({
   },
   noticeTitle: {
     fontWeight: 'bold',
+  },
+  // the unconfirmed-account note: the amber of a warning, text AA on its background (#5D4037 on #FFF8E1)
+  unconfirmed: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: '#FFF8E1',
+  },
+  unconfirmedText: {
+    color: '#5D4037',
+  },
+  resendButton: {
+    marginTop: 10,
+  },
+  resendOk: {
+    marginTop: 8,
+    color: '#1B5E20',
+  },
+  resendError: {
+    marginTop: 8,
+    color: '#B71C1C',
   },
   link: {
     color: '#1565C0',
