@@ -470,7 +470,7 @@ describe('AuthScreen', () => {
   // promise has to change this test too, on purpose (the app does not submit anything, it has no deadline reminder).
   // UX round 2026-12-03 (Marveen 10147, Stratéga v3): new copy, changed here on purpose.
   it('the promise lines are exactly these, and the text and icons are readable', () => {
-    const { AUTH_PROMISE_LINES, authPromiseLines, AUTH_TAGLINE, WEEKLY_EMAIL_LIVE, WEEKLY_EMAIL_SENTENCE } = require('./AuthScreen');
+    const { authPromiseLines, AUTH_TAGLINE, WEEKLY_EMAIL_LIVE, WEEKLY_EMAIL_SENTENCE } = require('./AuthScreen');
     const { contrastRatio, textColor } = require('../test-utils/contrast');
     const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
     expect(lines('android')).toEqual([
