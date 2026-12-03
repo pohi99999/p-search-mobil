@@ -479,7 +479,8 @@ describe('AuthScreen', () => {
     const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
     expect(lines('android')).toEqual([
       'Percek alatt indulsz. Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
-      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és jelezzük, ami 14 napon belül lejár.',
+      // Marveen 10249: no number and no notification promise (the code marks days < 14 with a colour, it sends nothing)
+      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és kiemeljük a hamarosan lejárókat.',
       'Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
     ]);
     // the web has no store packages: Pro is named as the mobile app's

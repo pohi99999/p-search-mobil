@@ -19,9 +19,21 @@ interface Props {
   searching?: boolean;
 }
 
-/** "5 találat" or, with a filter on, "2 találat a 5 közül". */
+/**
+ * The Hungarian article before a number written in digits: "az" when the number is read with a vowel first (1 egy,
+ * 5 öt, 50 ötven, 500, 1000 ezer, 1 000 000 egymillió), "a" otherwise (2, 10 tíz, 100 száz, 2000 kétezer).
+ * Ellenőr 10165 (b): "a 5 közül" was wrong.
+ */
+export function huArticleForNumber(n: number): 'a' | 'az' {
+  const s = String(Math.abs(Math.trunc(n)));
+  if (s[0] === '5') return 'az';
+  if (s[0] === '1' && s.length % 3 === 1) return 'az';
+  return 'a';
+}
+
+/** "5 találat" or, with a filter on, "2 találat a 4 közül" / "2 találat az 5 közül". */
 export function matchCountText(shown: number, total: number): string {
-  return shown === total ? `${total} találat` : `${shown} találat a ${total} közül`;
+  return shown === total ? `${total} találat` : `${shown} találat ${huArticleForNumber(total)} ${total} közül`;
 }
 
 /**
@@ -132,8 +144,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  // 46, not 44: the pressable inside Paper's Chip is the box minus its 1 px border (measured 42 at 44, Ellenőr 10165 (a)).
   chip: {
-    minHeight: 44,
+    minHeight: 46,
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
