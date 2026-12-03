@@ -544,7 +544,7 @@ describe('PaywallScreen, the 14-day trial', () => {
     expect(has(c, 'paywall-active-pro')).toBe(false);
     expect(has(c, 'paywall-trial-running')).toBe(true);
     const text = JSON.stringify(c.toJSON());
-    expect(text).toContain('Próba: 2026. 12. 17-ig. ');
+    expect(text).toContain('Próba: 2026. 12. 17. 12:00-ig. ');
     expect(text).toContain('Előfizetés indítása');
     expect(has(c, 'paywall-trial-offer')).toBe(false);
   });
