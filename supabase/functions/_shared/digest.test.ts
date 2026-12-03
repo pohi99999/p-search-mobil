@@ -141,7 +141,7 @@ Deno.test("the text: greeting, both parts, the official-call note, why you get i
   const out = renderDigest({ companyName: "Teszt Kft.", items, appUrl: "https://app.example", unsubscribeUrl: "https://x/unsub?u=a&t=b" });
   assertEquals(out.subject, "P-Search: 1 új, a cégedhez illő pályázat");
   for (const part of [out.text, out.html]) {
-    assert(part.includes("Kedves Teszt Kft.!"));
+    assert(part.includes("Kedves Teszt Kft. csapata!"));
     assert(part.includes("egyezés: 72%"));
     assert(part.includes("Közelgő határidők"));
     assert(part.includes("a hivatalos kiírás a mérvadó"));
@@ -158,5 +158,6 @@ Deno.test("the text: greeting, both parts, the official-call note, why you get i
 Deno.test("the subject without new matches names the deadlines", () => {
   const out = renderDigest({ companyName: null, items: { newMatches: [], deadlines: [grant("f1", { deadline: day(2) })] }, appUrl: "a", unsubscribeUrl: "u" });
   assertEquals(out.subject, "P-Search: közelgő pályázati határidők");
-  assert(out.text.startsWith("Kedves Felhasználó!"));
+  assert(out.text.startsWith("Szia!"));
+  assert(!out.text.includes("Kedves Felhasználó"));
 });

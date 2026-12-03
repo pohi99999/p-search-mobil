@@ -229,7 +229,8 @@ function deadlineLine(g: DigestGrant): string {
 
 export function renderDigest(input: RenderInput): { subject: string; text: string; html: string } {
   const { companyName, items, appUrl, unsubscribeUrl } = input;
-  const greeting = companyName ? `Kedves ${companyName}!` : 'Kedves Felhasználó!';
+  // Marveen 10152: "Kedves <cégnév> csapata!", without a company "Szia!" (the app also says te)
+  const greeting = companyName ? `Kedves ${companyName} csapata!` : 'Szia!';
   const subject = digestSubject(items);
 
   const textParts: string[] = [greeting, ''];
