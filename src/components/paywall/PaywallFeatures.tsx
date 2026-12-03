@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { Card, List } from 'react-native-paper';
 
 /** The feature titles' blue (#1565C0, 5.75:1 on white). */
@@ -29,6 +29,14 @@ export const PAYWALL_FEATURES: { icon: string; title: string; description: strin
   },
 ];
 
+/**
+ * The features shown on this platform. "Hirdetésmentesség" only where the free plan has ads, i.e. Android
+ * (AdBanner.tsx, useInterstitialAd.ts): on the web and iOS a free user sees none (Ellenőr 10173, Marveen 10249).
+ */
+export function paywallFeatures(platform: string = Platform.OS) {
+  return PAYWALL_FEATURES.filter((f) => f.icon !== 'advertisements-off' || platform === 'android');
+}
+
 export const PaywallFeatures = () => {
   return (
     <Card style={styles.featureCard} mode="outlined">
@@ -40,7 +48,7 @@ export const PaywallFeatures = () => {
             free finds, Pro keeps you on time and gets you to the submission; unlimited search is not the lead.
             The numbers are the server's caps (entitlement.ts, Kenshin's vc23 PR). No deadline reminder here
             until it ships. */}
-        {PAYWALL_FEATURES.map((f) => (
+        {paywallFeatures().map((f) => (
           <List.Item
             key={f.title}
             title={f.title}

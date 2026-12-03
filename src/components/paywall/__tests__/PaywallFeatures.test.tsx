@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { PaywallFeatures } from '../PaywallFeatures';
+import { PAYWALL_FEATURES, PaywallFeatures, paywallFeatures } from '../PaywallFeatures';
 
 jest.mock('react-native-paper', () => {
   const React = require('react');
@@ -43,11 +43,11 @@ describe('PaywallFeatures', () => {
     const titles = items.map((n) => n.props.title as string);
     // vc23 (Lumen L7): icons instead of emoji; Péter's free/Pro line (17591): the plan and document lead,
     // daily watching second, unlimited search is not the main argument; no reminder until it ships.
+    // jest's react-native preset is iOS: no ads there, so no "Hirdetésmentesség" (Android only, Marveen 10249)
     expect(titles).toEqual([
       'Akcióterv és pályázati dokumentum',
       'Napi automatikus figyelés',
       'Korlátlan keresés és Copilot',
-      'Hirdetésmentesség',
     ]);
     const text = items.map((n) => `${n.props.title} ${n.props.description}`).join(' ');
     expect(text).not.toMatch(/DOCX|Hitel|OCR/);
@@ -80,5 +80,15 @@ describe('PaywallFeatures', () => {
     const items = component!.root.findAll((n) => n.props['data-testID'] === 'list-item' && typeof n.props.title === 'string');
     expect(items.length).toBeGreaterThan(0);
     for (const n of items) expect(n.props.titleNumberOfLines).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// Ellenőr 10173 / Marveen 10249: "Hirdetésmentesség" only where the free plan has ads (Android).
+describe('PaywallFeatures per platform', () => {
+  it('Android lists all four approved features, the web and iOS the first three', () => {
+    expect(paywallFeatures('android').map((f) => f.title)).toEqual(PAYWALL_FEATURES.map((f) => f.title));
+    expect(paywallFeatures('android').map((f) => f.title)).toContain('Hirdetésmentesség');
+    for (const os of ['web', 'ios']) expect(paywallFeatures(os).map((f) => f.title)).not.toContain('Hirdetésmentesség');
+    expect(paywallFeatures('web')).toHaveLength(3);
   });
 });

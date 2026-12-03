@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { packageLabel, PRO_BRAND } from '../../lib/packageLabel';
@@ -27,9 +27,11 @@ export function proPriceText(packages: PurchasesPackage[], loading = false): str
 /**
  * The rows, each from a source: the caps from planLimits (= the server), the rest from the owner-approved paywall
  * text (PaywallFeatures: daily watching for Pro, weekly free; plan and document; no ads). No new promise here.
+ * Ellenőr 10173: (a) ads show only on Android (AdBanner.tsx, useInterstitialAd.ts), so the ads row is there only;
+ * (b) with no store package the card under the table already says so, so the price row is left out (once loaded).
  */
-export function comparisonRows(packages: PurchasesPackage[], loading = false): ComparisonRow[] {
-  return [
+export function comparisonRows(packages: PurchasesPackage[], loading = false, platform: string = Platform.OS): ComparisonRow[] {
+  const rows: ComparisonRow[] = [
     { key: 'price', label: 'Ár', free: { text: '0 Ft' }, pro: { text: proPriceText(packages, loading) } },
     { key: 'search', label: 'AI-keresés', free: { text: `Naponta ${FREE_DAILY_SEARCHES}` }, pro: { text: 'Korlátlan' } },
     { key: 'copilot', label: 'Copilot-üzenet', free: { text: `Naponta ${FREE_DAILY_COPILOT_MESSAGES}` }, pro: { text: 'Korlátlan' } },
@@ -38,6 +40,11 @@ export function comparisonRows(packages: PurchasesPackage[], loading = false): C
     { key: 'plan', label: 'Akcióterv és dokumentum', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
     { key: 'ads', label: 'Hirdetések', free: { text: 'Vannak' }, pro: { text: 'Nincsenek' } },
   ];
+  return rows.filter((r) => {
+    if (r.key === 'ads') return platform === 'android';
+    if (r.key === 'price') return loading || packages.length > 0;
+    return true;
+  });
 }
 
 const CellView = ({ cell, pro, testID }: { cell: Cell; pro: boolean; testID: string }) => (
