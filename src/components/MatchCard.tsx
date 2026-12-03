@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Card, Text, Button, TouchableRipple } from 'react-native-paper';
+import { Card, Icon, Text, Button, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { grantKindLabel } from '../lib/grantKind';
@@ -8,7 +8,6 @@ import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { formatDeadline } from '../lib/deadline';
 import { GrantKindBadge } from './GrantKindBadge';
 import { MatchFeedback } from './MatchFeedback';
-import { BRAND_BLUE } from '../config/brand';
 
 // The round search button floats over the list's right edge: 56 px wide with a 16 px margin, and the card itself has
 // a 16 px margin. The actions keep out of that column at any scroll position, on any screen width (P2-3).
@@ -33,6 +32,16 @@ interface MatchCardProps {
  * 4.79:1 (MatchCard test). The text says it is an older result ("Korábbi keresés találata"), the outline marks the card.
  */
 export const STALE_CARD_BG = '#F4F6F9';
+
+/**
+ * UX round 2026-12-03 (Lumen #2): the match score as a label, its colour by band. Text on background: #1B5E20 on
+ * #E8F5E9 7.0:1, #0D47A1 on #E3F2FD 7.6:1, #37474F on #ECEFF1 8.35:1 (the pairs SearchSummary and HomeStatusHeader use).
+ */
+export function scorePillColors(score: number): { bg: string; fg: string } {
+  if (score >= 80) return { bg: '#E8F5E9', fg: '#1B5E20' };
+  if (score >= 60) return { bg: '#E3F2FD', fg: '#0D47A1' };
+  return { bg: '#ECEFF1', fg: '#37474F' };
+}
 
 export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps) {
   // Card 378073ce: no invented ranges (placeholder 1 Ft minimum, programme budget as maximum).
@@ -77,27 +86,52 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
             title={item.grants?.title || 'Ismeretlen pályázat'}
             titleNumberOfLines={2}
             style={hasKind || isNew ? styles.titleAfterKind : styles.title}
-            subtitle={stale ? `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)` : `Egyezés: ${item.match_score}%`}
+            // UX round 2026-12-03: a fresh card shows the score as a label next to the deadline (below); the stale card keeps
+            // its sentence here, it says the score is an old one.
+            subtitle={stale ? `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)` : undefined}
             // Péter's test 2026-11-07: the stale line was cut at "egyezés akk...", before the number it is there for.
             subtitleNumberOfLines={3}
             subtitleStyle={stale ? styles.staleSubtitle : undefined}
           />
           <Card.Content style={styles.content}>
-            <Text
-              variant="labelLarge"
-              style={[styles.deadline, deadlineStyles[deadline.tone]]}
-              testID="match-deadline"
-            >
-              {deadline.label}
-            </Text>
-            <Text variant="bodyMedium" style={{ marginBottom: 8, color: '#444' }}>
+            {/* UX round 2026-12-03 (Lumen #2): the two things to decide on first, as labels in one row (it wraps on a
+                narrow screen). The deadline keeps its tone colours ([A]); the label gives them a background. */}
+            <View style={styles.pills}>
+              {!stale && (
+                <View
+                  style={[styles.pill, { backgroundColor: scorePillColors(item.match_score).bg }]}
+                  testID="match-score-pill"
+                >
+                  <Text variant="labelLarge" style={[styles.pillText, { color: scorePillColors(item.match_score).fg }]}>
+                    {`Egyezés: ${item.match_score}%`}
+                  </Text>
+                </View>
+              )}
+              <View style={[styles.pill, deadlinePillBg[deadline.tone]]} testID="match-deadline-pill">
+                <Icon
+                  source={deadline.tone === 'expired' ? 'calendar-remove' : 'calendar-clock'}
+                  size={16}
+                  color={(deadlineStyles[deadline.tone] as { color: string }).color}
+                />
+                <Text
+                  variant="labelLarge"
+                  style={[styles.pillText, deadlineStyles[deadline.tone]]}
+                  testID="match-deadline"
+                >
+                  {deadline.label}
+                </Text>
+              </View>
+            </View>
+            <Text variant="bodyMedium" style={{ marginBottom: 6, color: '#444' }}>
               {item.grants?.provider}
             </Text>
-            <Text variant="bodySmall">
+            {/* UX round 2026-12-03 (Lumen #2): 14 px instead of 12, at most four lines on the list (the detail view has all). */}
+            <Text variant="bodyMedium" numberOfLines={4} style={styles.reason}>
               {item.match_reasoning || item.grants?.description}
             </Text>
             {amountLine && (
-              <Text variant="labelLarge" style={{ marginTop: 8, color: BRAND_BLUE }}>
+              // Not in the link blue: the amount is information, not a link (UX round 2026-12-03, Lumen #2).
+              <Text variant="labelLarge" style={styles.amount}>
                 Összeg: {amountLine}
               </Text>
             )}
@@ -191,8 +225,33 @@ const styles = StyleSheet.create({
   staleSubtitle: {
     color: '#424242',
   },
-  deadline: {
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     marginBottom: 8,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  pillText: {
+    flexShrink: 1,
+  },
+  // #263238 on white: 15.4:1.
+  reason: {
+    color: '#263238',
+  },
+  // #1F2937 on white 14.7:1, on STALE_CARD_BG 13.6:1.
+  amount: {
+    marginTop: 8,
+    color: '#1F2937',
+    fontWeight: 'bold',
   },
   actions: {
     flexWrap: 'wrap',
@@ -217,6 +276,14 @@ const styles = StyleSheet.create({
 });
 
 // Contrast on the white card: #B71C1C 6.57:1, #A15C00 5.19:1 (amber, apart from the red), #424242 10.4:1, #616161 6.19:1.
+// UX round 2026-12-03: on the label backgrounds below each stays at least 4.5:1 (MatchCard test).
+export const DEADLINE_PILL_BG = { expired: '#FDECEA', soon: '#FFF8EC', normal: '#F1F3F5', unknown: '#F1F3F5' } as const;
+const deadlinePillBg = StyleSheet.create({
+  expired: { backgroundColor: DEADLINE_PILL_BG.expired },
+  soon: { backgroundColor: DEADLINE_PILL_BG.soon },
+  normal: { backgroundColor: DEADLINE_PILL_BG.normal },
+  unknown: { backgroundColor: DEADLINE_PILL_BG.unknown },
+});
 const deadlineStyles = StyleSheet.create({
   expired: { color: '#B71C1C', fontWeight: 'bold' },
   soon: { color: '#A15C00', fontWeight: 'bold' },

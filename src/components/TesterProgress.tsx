@@ -71,18 +71,21 @@ export const TesterProgress: React.FC = () => {
       <Text variant="bodySmall" style={styles.description}>
         {isCompleted
           ? "Köszönjük! Teljesítetted a 14 napos kötelező tesztelési fázist. 🎉"
-          : `Segíts publikálni az appot! Lépj be mindennap. Hátralévő napok száma: ${REQUIRED_DAYS - daysCount} nap.`}
+          : `Lépj be naponta: még ${REQUIRED_DAYS - daysCount} nap a tesztből.`}
       </Text>
     </Surface>
   );
 };
 
 const styles = StyleSheet.create({
+  // UX round 2026-12-03 (Lumen #4): the card took the top of the list on every visit; it is about half as tall now
+  // (one short line instead of two, less padding), and the text is 12 px instead of 11.
   container: {
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 8,
+    marginTop: 6,
+    marginBottom: 6,
     borderRadius: 12,
     backgroundColor: "#ffffff",
     borderWidth: 1,
@@ -92,7 +95,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   badge: {
     fontWeight: "bold",
@@ -111,8 +114,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: "#E8EAF6",
   },
+  // #616161 on white: 6.19:1 (#757575 was 4.6:1 at 11 px).
   description: {
-    fontSize: 11,
-    color: "#757575",
+    color: "#616161",
   },
 });
