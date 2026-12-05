@@ -259,6 +259,16 @@ Deno.test("c) a summary table that opens the section adds no steps when heading 
   assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság", "Beadás"]);
 });
 
+Deno.test("c) a step table followed by note bullets: the table rows are the steps", () => {
+  const md = [
+    "## Következő lépések", "| # | Feladat | Határidő |", "|---|---|---|", "| 1 | Jogosultság | Azonnal |", "| 2 | Beadás | Jan. 15. |",
+    "", "**Megjegyzés:**", "- A saját erőt előre igazolni kell.",
+  ].join("\n");
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság", "Beadás"]);
+  const listFirst = "## Következő lépések\n- Jogosultság\n- Beadás\n\n| Feladat | Határidő |\n|---|---|\n| Összegzés | x |";
+  assertEquals(extractNextSteps(listFirst).map((t) => t.title), ["Jogosultság", "Beadás"], "a summary table after the list adds none");
+});
+
 Deno.test("d) a note or summary heading is not a step and its bullets add none", () => {
   const md = [
     "## Következő lépések", "### 1. lépés: Jogosultság", "- Ellenőrzés.", "### 2. Megjegyzések", "- Ez nem lépés.",

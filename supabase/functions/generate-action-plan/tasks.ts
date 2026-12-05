@@ -80,7 +80,8 @@ function closeTables(lines: string[]): string[] {
   return out;
 }
 
-type Item = { head: string; sub: string[]; fromTable: boolean };
+/** Where a step came from: a table row, a list item, or a heading / "**N. Title**" line. */
+type Item = { head: string; sub: string[]; kind: "table" | "list" | "heading" };
 
 /**
  * The first MAX_TASKS steps of the "Következő lépések" section, with their sub-points as description.
@@ -91,9 +92,9 @@ type Item = { head: string; sub: string[]; fromTable: boolean };
  * all three programme types gave 0 tasks and the plan got only the fallback task). Under a markdown section title a
  * "**1. Title**" line is a step and the bullets after it are its sub-points; so is a numbered deeper heading
  * ("### 1. lépés: Title"), but not a note or summary block ("### 2. Megjegyzések"); a year heading is a group label.
- * Table rows are steps too: the task column is the title, the deadline column goes into the description; when the
- * section also has list or heading steps, those win and the table is taken for a summary (shapes seen live on 12-05,
- * edge cases from Ellenőr 10513).
+ * Table rows are steps too: the task column is the title, the deadline column goes into the description. Beside
+ * heading steps a table is a summary; beside plain list items whichever comes first holds the steps (shapes seen
+ * live on 12-05, edge cases from Ellenőr 10513).
  */
 export function extractNextSteps(markdown: string): PlanTask[] {
   const lines = closeTables(stripMarkdownFence(markdown).split("\n"));
@@ -125,7 +126,7 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       }
       if (!text) continue;
       const when = due >= 0 ? cleanInline(cells[due] ?? "") : "";
-      items.push({ head: text, sub: [text.length > TITLE_MAX ? text : "", when ? `Határidő: ${when}` : ""].filter(Boolean), fromTable: true });
+      items.push({ head: text, sub: [text.length > TITLE_MAX ? text : "", when ? `Határidő: ${when}` : ""].filter(Boolean), kind: "table" });
       current = null;
       continue;
     }
@@ -138,7 +139,7 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       skipBlock = NOTE_HEADING.test(text);
       if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
-        current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], fromTable: false };
+        current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], kind: "heading" };
         items.push(current);
         boldSteps = true;
         continue;
@@ -151,22 +152,26 @@ export function extractNextSteps(markdown: string): PlanTask[] {
     const b = line.match(BOLD_NUMBERED);
     if (b) {
       if (level === 0) break;
-      current = { head: `**${b[1]}**${b[2] ? ` ${b[2]}` : ""}`, sub: [], fromTable: false };
+      current = { head: `**${b[1]}**${b[2] ? ` ${b[2]}` : ""}`, sub: [], kind: "heading" };
       items.push(current);
       boldSteps = true;
       continue;
     }
     const m = line.match(ITEM);
     if (m && m[1].length < 2 && !boldSteps) {
-      current = { head: m[2], sub: [], fromTable: false };
+      current = { head: m[2], sub: [], kind: "list" };
       items.push(current);
     } else if (current && line.trim()) {
       current.sub.push(line.trim().replace(ITEM_MARK, ""));
     }
   }
 
-  // list or heading steps win over a table: a summary table before or after them adds no steps
-  const steps = items.some((i) => !i.fromTable) ? items.filter((i) => !i.fromTable) : items;
+  // Tables next to other steps: heading steps always win (a table beside them is a summary); between tables and
+  // plain list items the one that comes first wins (a summary table after the list, notes bullets after the table).
+  const tableWins = !items.some((i) => i.kind === "heading") && items[0]?.kind === "table";
+  const steps = items.some((i) => i.kind !== "table") && !tableWins
+    ? items.filter((i) => i.kind !== "table")
+    : items.filter((i) => i.kind === "table");
   return steps.slice(0, MAX_TASKS).map(({ head, sub }) => {
     // "**Title:** text" -> title + the text as the first line of the description
     const split = head.match(/^\*\*(.+?):?\*\*:?\s*(.*)$/);
