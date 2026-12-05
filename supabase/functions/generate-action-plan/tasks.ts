@@ -48,8 +48,13 @@ const ITEM = /^(\s*)(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 const ITEM_MARK = /^(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?/;
 /** A numbered heading text that is a step itself: "1. lépés: Title", "2. Title", "Lépés 3 - Title". */
 const STEP_HEADING = /^(?:\d+[.)]\s*(?:lépés|step)?|(?:lépés|step)\s*\d+[.)]?)\s*[:.–-]?\s*/i;
-/** A year heading ("2026. december") is a group label, like "A)": the bullets under it are steps. */
+/**
+ * Group labels, like "A)": the bullets under them are steps. A year ("2026. december"), and a numbered phase or period
+ * ("### 1. fázis – Azonnali teendők", "2. szakasz", "1. hét", "Phase 2"): Péter's own plan on 12-05 15:08 had three
+ * "### N. fázis" headings, and they became the three tasks ("fázis – Azonnali teendők") with the steps dropped.
+ */
 const YEAR_HEADING = /^\d{4}\./;
+const PERIOD_HEADING = /^(?:\d+[.)]?\s*(?:fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)\b|(?:fázis|szakasz|ütem|phase|stage)\s*\d+\b)/i;
 /** A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps. */
 const NOTE_HEADING = /^(?:\d+[.)]\s*|[A-ZÁÉÍÓÖŐÚÜŰ][.)]\s*)?(?:megjegyzés|összefoglal|ütemez|kockázat|fontos|tipp|forrás|note|summary|timeline|risk)/i;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
@@ -137,7 +142,7 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       if (level === 0 || h[1].length <= level) break;
       const text = cleanInline(line.replace(/^\s*#+\s+/, ""));
       skipBlock = NOTE_HEADING.test(text);
-      if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text)) {
+      if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text) && !PERIOD_HEADING.test(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
         current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], kind: "heading" };
         items.push(current);
@@ -176,7 +181,8 @@ export function extractNextSteps(markdown: string): PlanTask[] {
     // "**Title:** text" -> title + the text as the first line of the description
     const split = head.match(/^\*\*(.+?):?\*\*:?\s*(.*)$/);
     const title = cleanInline(split ? split[1] : head).replace(/:$/, "");
-    const rest = [split?.[2] ?? "", ...sub].map(cleanInline).filter(Boolean);
+    // "**Title**, aki ...": the rest of the sentence without its leading comma
+    const rest = [(split?.[2] ?? "").replace(/^[,;]\s*/, ""), ...sub].map(cleanInline).filter(Boolean);
     return { title: cutAtWord(title, TITLE_MAX), description: cutAtWord(rest.join("\n"), DESCRIPTION_MAX) };
   });
 }

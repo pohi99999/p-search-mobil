@@ -282,6 +282,40 @@ Deno.test("d) a year heading is a group label: the bullets under it are the step
   assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság ellenőrzése", "Ajánlatkérés", "Beadás"]);
 });
 
+// Péter's phone test 12-05 15:08 (Marveen 10532): "### N. fázis – ..." headings over "- [ ] **Step** text" bullets
+// gave the three phase headings as tasks ("fázis – Azonnali teendők") and dropped the steps.
+const PHASES = [
+  "## 3. Következő lépések (Next Steps)",
+  "",
+  "### 1. fázis – Azonnali teendők",
+  "",
+  "- [ ] **Lezárt üzleti év adatainak összegyűjtése** és a jogosultság dokumentálása.",
+  "- [ ] **Tanácsadó kiválasztása**, aki segíti a folyamatok feltérképezését.",
+  "",
+  "### 2. fázis – Projektkidolgozás a beadási határidő előtt",
+  "",
+  "- [ ] **Részletes projektleírás elkészítése**: célok, mérföldkövek.",
+  "",
+  "### 3. fázis – Benyújtás",
+  "",
+  "- [ ] **Kérelem benyújtása a beadási határidőig: 2027. 05. 04.**",
+].join("\n");
+
+Deno.test("phase headings ('### 1. fázis – ...') are groups: the bullets under them are the steps", () => {
+  assertEquals(extractNextSteps(PHASES).map((t) => [t.title, t.description]), [
+    ["Lezárt üzleti év adatainak összegyűjtése", "és a jogosultság dokumentálása."],
+    ["Tanácsadó kiválasztása", "aki segíti a folyamatok feltérképezését."],
+    ["Részletes projektleírás elkészítése", "célok, mérföldkövek."],
+    ["Kérelem benyújtása a beadási határidőig: 2027. 05. 04.", ""],
+  ]);
+  for (const h of ["### 2. szakasz: Előkészítés", "### 1. hét", "### Phase 2 – Build", "### Fázis 3"]) {
+    const md = `## Következő lépések\n${h}\n- Első lépés\n- Második lépés`;
+    assertEquals(extractNextSteps(md).map((t) => t.title), ["Első lépés", "Második lépés"], h);
+  }
+  // a numbered step heading is still a step
+  assertEquals(extractNextSteps("## Következő lépések\n### 1. lépés: Jogosultság\n- [ ] Ellenőrzés").map((t) => t.title), ["Jogosultság"]);
+});
+
 Deno.test("e) a table without the outer pipes is read like one with them", () => {
   const md = "## Következő lépések\nFeladat | Határidő\n---|---\nKapcsolatfelvétel | Azonnal\nBeadás | Jan. 15.\n\n## 4. Kockázatok\n- Nem feladat";
   assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [
