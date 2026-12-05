@@ -13,6 +13,8 @@ import type { MatchWithGrant } from '../../hooks/useHomeData';
 import { setMatchFeedback } from '../../services/events';
 import { metasOutsideWhitelist, trackCalls } from '../../test-utils/events';
 import { tokens } from '../../config/tokens';
+import { FONT } from '../../config/fonts';
+import { contrastRatio } from '../../test-utils/contrast';
 
 jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: jest.fn() }));
@@ -61,7 +63,8 @@ async function renderScreen(match: MatchWithGrant, navigation = createNavigation
       </SafeAreaProvider>,
     );
   });
-  const text = JSON.stringify(tree!.toJSON());
+  // The hero holds the amount's digit groups together with no-break spaces; the tests read them as spaces.
+  const text = JSON.stringify(tree!.toJSON()).replace(/\u00a0/g, ' ');
   const byTestId = (id: string) => tree!.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
   return { tree: tree!, text, navigation, byTestId };
 }
@@ -103,7 +106,7 @@ describe('GrantDetailScreen (card [B])', () => {
   it('shows the deadline, amount, provider, eligibility, description and the official link', async () => {
     const { text, byTestId } = await renderScreen(makeMatch());
     expect(text).toContain('KKV Digitalizációs Támogatás');
-    expect(text).toContain('Egyezés a cégeddel: 87%');
+    expect(text).toContain('"87","%"');
     expect(text).toContain('2026. 12. 15.');
     expect(text).toContain('5 000 000 Ft - 25 000 000 Ft');
     expect(text).toContain('GINOP Plusz');
@@ -127,13 +130,17 @@ describe('GrantDetailScreen (card [B])', () => {
     expect(tree.root.findAll((n) => n.props.testID === 'grant-kind-badge')).toHaveLength(0);
   });
 
-  it('round 6 (P2-7): the grant title is an 18/24 navy heading, not titleLarge\'s 22/28', async () => {
+  // "B) Idővonal" PR 3: the title opens the night-blue block in Fraunces, light on the hero colour.
+  it('the grant title is a 24/30 Fraunces heading on the hero block, readable on it', async () => {
     const { tree } = await renderScreen(makeMatch());
     const h2 = tree.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading' && n.props['aria-level'] === 2)[0];
     const style = Object.assign({}, ...[h2.props.style].flat(Infinity).filter(Boolean));
-    expect(style.fontSize).toBe(18);
-    expect(style.lineHeight).toBe(24);
-    expect(style.color).toBe(tokens.heading);
+    expect([].concat(h2.props.children).join('')).toBe('KKV Digitalizációs Támogatás');
+    expect(style.fontFamily).toBe(FONT.title);
+    expect(style.fontSize).toBe(24);
+    expect(style.lineHeight).toBe(30);
+    expect(style.color).toBe(tokens.onHero);
+    expect(contrastRatio(style.color, tokens.hero)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('the header does not call a loan a grant', async () => {
@@ -206,7 +213,8 @@ describe('GrantDetailScreen (card [B])', () => {
   it('an expired grant shows it is closed, without the Pro offer or the plan button', async () => {
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });
     const { text, byTestId } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
-    expect(text).toContain('Lejárt: 2026. 10. 01.');
+    expect(text).toContain('"Lejárt"');
+    expect(text).toContain('2026. 10. 01.');
     expect(text).toContain('Ez a kiírás lezárult');
     expect(byTestId('grant-detail-plan')).toBeUndefined();
     expect(byTestId('grant-detail-upgrade')).toBeUndefined();
@@ -237,24 +245,66 @@ describe('GrantDetailScreen order and folding (vc23 L6)', () => {
   it('reads: the labels and the official link, then the reasoning, the Pro offer, eligibility and description', async () => {
     const { text } = await renderScreen(makeMatch());
     const at = (s: string) => text.indexOf(s);
-    expect(at('Egyezés a cégeddel: 87%')).toBeGreaterThan(-1);
-    expect(at('Hivatalos kiírás')).toBeGreaterThan(at('Egyezés a cégeddel: 87%'));
+    expect(at('Egyezés')).toBeGreaterThan(-1);
+    expect(at('Hivatalos kiírás')).toBeGreaterThan(at('Egyezés'));
     expect(at('A cég létszáma és tevékenysége illik a kiíráshoz.')).toBeGreaterThan(at('Hivatalos kiírás'));
     expect(at('Készülj fel a beadásra')).toBeGreaterThan(at('A cég létszáma és tevékenysége illik a kiíráshoz.'));
     expect(at('Legalább 1 éve működő KKV.')).toBeGreaterThan(at('Készülj fel a beadásra'));
     expect(text).not.toContain('Hivatalos kiírás megnyitása');
   });
 
-  it('the top speaks the list card language: the same score and deadline labels', async () => {
-    // byTestId finds pressables only; the labels are found by their testID in the rendered JSON.
-    const { text } = await renderScreen(makeMatch());
-    expect(text).toContain('"testID":"grant-detail-score-pill"');
-    expect(text).toContain('"testID":"grant-detail-deadline-pill"');
-    expect(text).toContain('Beadás: 2026. 12. 15.');
+  // "B) Idővonal" PR 3: the days lead, as on the timeline card; the date and the exact amount beside them.
+  it('the hero leads with the days to the deadline, then the date, the exact amount and the match', async () => {
+    const { tree, text } = await renderScreen(makeMatch());
+    // Every string under the node, joined: what the node shows.
+    const allText = (n: renderer.ReactTestInstance | string): string[] => (typeof n === 'string' ? [n.replace(/\u00a0/g, ' ')] : n.children.flatMap(allText));
+    const textOf = (id: string) => JSON.stringify(allText(tree.root.findAll((n) => n.props.testID === id && typeof n.type === 'string')[0]));
+    expect(textOf('grant-hero-days')).toContain('"51"');
+    expect(textOf('grant-hero-days')).toContain('nap a beadásig');
+    expect(textOf('grant-hero-date')).toContain('2026. 12. 15.');
+    expect(textOf('grant-hero-amount')).toContain('5 000 000 Ft - 25 000 000 Ft');
+    // The number groups are held together on screen (no-break spaces): at ×1.3 the line breaks only at the dash.
+    const amountNode = tree.root.findAll((n) => n.props.testID === 'grant-hero-amount' && typeof n.type === 'string')[0];
+    expect([].concat(amountNode.props.children).join('')).toBe('5\u00A0000\u00A0000\u00A0Ft - 25\u00A0000\u00A0000\u00A0Ft');
+    expect(textOf('grant-hero-score')).toContain('"Egyezés","87","%"');
+    expect(text.indexOf('"51"')).toBeLessThan(text.indexOf('2026. 12. 15.'));
+
     const stale = await renderScreen(makeMatch({}, STALE_MATCH_STATUS));
-    expect(stale.text).not.toContain('"testID":"grant-detail-score-pill"');
-    expect(stale.text).toContain('"testID":"grant-detail-deadline-pill"');
+    expect(stale.tree.root.findAll((n) => n.props.testID === 'grant-hero-score')).toHaveLength(0);
     expect(stale.text).toContain('Korábbi keresés találata (egyezés akkor: 87%)');
+  });
+
+  // The old deadline label ran 12 px off a 360 px screen at ×1.3: the facts row now wraps instead.
+  it('the days and the facts sit in a row that wraps at a large font', async () => {
+    const { tree } = await renderScreen(makeMatch());
+    const row = tree.root.findAll((n) => n.props.testID === 'grant-hero-facts' && typeof n.type === 'string')[0];
+    expect(row.findAll((n) => n.props.testID === 'grant-hero-days').length).toBeGreaterThan(0);
+    const style = Object.assign({}, ...[row.props.style].flat(Infinity).filter(Boolean));
+    expect(style.flexDirection).toBe('row');
+    expect(style.flexWrap).toBe('wrap');
+  });
+
+  // Marveen 10667: the feedback stays, quiet; the main action is the only emphasis, in the bottom bar.
+  it('the feedback is the quiet pair, and the bottom bar holds the main action and the Copilot', async () => {
+    const { MatchFeedback } = require('../../components/MatchFeedback');
+    const free = await renderScreen(makeMatch());
+    expect(free.tree.root.findByType(MatchFeedback).props.quiet).toBe(true);
+    const bar = () => free.tree.root.findAll((n) => n.props.testID === 'grant-detail-bar')[0];
+    const inBar = (t: renderer.ReactTestInstance, id: string) => t.findAll((n) => n.props.testID === id).length > 0;
+    expect(inBar(bar(), 'grant-detail-upgrade')).toBe(true);
+    expect(inBar(bar(), 'grant-detail-copilot')).toBe(true);
+
+    (useBilling as jest.Mock).mockReturnValue({ isPro: true });
+    const pro = await renderScreen(makeMatch());
+    const proBar = pro.tree.root.findAll((n) => n.props.testID === 'grant-detail-bar')[0];
+    expect(inBar(proBar, 'grant-detail-plan')).toBe(true);
+    expect(pro.tree.root.findAll((n) => n.props.testID === 'grant-detail-offer')).toHaveLength(0);
+
+    const expired = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
+    const expiredBar = expired.tree.root.findAll((n) => n.props.testID === 'grant-detail-bar')[0];
+    expect(inBar(expiredBar, 'grant-detail-plan')).toBe(false);
+    expect(inBar(expiredBar, 'grant-detail-copilot')).toBe(true);
+    expect(JSON.stringify(expired.tree.toJSON())).toContain('Kérdezz a Copilottól');
   });
 
   it('a long description is folded to a few lines until "Teljes leírás"', async () => {

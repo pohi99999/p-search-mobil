@@ -61,6 +61,8 @@ describe('the frame around the screens', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
     const rule = html.match(/html,\s*body\s*\{([^}]*)\}/);
     expect(rule?.[1]).toContain(`background-color: ${tokens.bg};`);
+    // Ellenőr 10676 (S4): the browser's own parts (scrollbar, form controls) dark too.
+    expect(rule?.[1]).toContain('color-scheme: dark;');
     expect(html).toContain(`<meta name="theme-color" content="${tokens.bg}" />`);
   });
 });
