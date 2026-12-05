@@ -376,3 +376,31 @@ Deno.test("long titles are cut at a word boundary, not mid-word", () => {
   assertEquals(t, "Kapcsolatfelvétel a kutatóközpont illetékes munkatársaival…");
   assertEquals(cleanInline("**Cím:** `kód` és __kiemelés__"), "Cím: kód és kiemelés");
 });
+
+// Ellenőr 10543, point 7: a period word only makes a group label when it ends the label; and a phase heading with no
+// bullets under it is not lost.
+Deno.test("period words inside a step title keep it a step; a phase without bullets is the step itself", () => {
+  for (const h of ["2. Hónap végi zárás előkészítése", "2. Hét napon belül: dokumentumok", "2. Szakasz-átadás előkészítése", "2. Ütem egyeztetése a szállítóval", "2. Hétfői egyeztetés"]) {
+    const md = `## Következő lépések\n### ${h}\n- b`;
+    assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [[h.replace(/^2\.\s*/, ""), "b"]], h);
+  }
+  for (const h of ["1. fázis – Azonnali teendők", "2. szakasz: Előkészítés", "1. hét", "Phase 2: Setup", "Phase 2 – Build", "Fázis 3", "1. negyedév", "2. Stage - Pilot", "3. hónap."]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- Első lépés`).map((t) => t.title), ["Első lépés"], h);
+  }
+  // only running text under the phases: each phase heading is a step, "N. fázis" kept
+  const prose = "## Következő lépések\n### 1. fázis – Előkészítés\nA dokumentumok összegyűjtése.\n### 2. fázis – Benyújtás\nA kérelem beadása.";
+  assertEquals(extractNextSteps(prose).map((t) => [t.title, t.description]), [
+    ["1. fázis – Előkészítés", "A dokumentumok összegyűjtése."],
+    ["2. fázis – Benyújtás", "A kérelem beadása."],
+  ]);
+  // a phase with bullets next to one without: the bullets, and the bare phase in its place
+  const mixed = "## Következő lépések\n### 1. fázis – Előkészítés\n- a\n- b\n### 2. fázis – Benyújtás\nA kérelem beadása.";
+  assertEquals(extractNextSteps(mixed).map((t) => t.title), ["a", "b", "2. fázis – Benyújtás"]);
+});
+
+// Ellenőr 10543, point 9 (mutants no test caught): the whole-word note rule, and the singular "Tipp".
+Deno.test("note words only as whole words: 'Forrásigény és megtérülés' is a step; 'Tipp' is a note", () => {
+  assertEquals(extractNextSteps("## Következő lépések\n### 2. Forrásigény és megtérülés\n- számítás").map((t) => t.title), ["Forrásigény és megtérülés"]);
+  const md = "## Következő lépések\n### 1. lépés: Jogosultság\n- ellenőrzés\n### Tipp\n- nem lépés";
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság"]);
+});

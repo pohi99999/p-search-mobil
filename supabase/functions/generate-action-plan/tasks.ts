@@ -54,7 +54,10 @@ const STEP_HEADING = /^(?:\d+[.)]\s*(?:lépés|step)?|(?:lépés|step)\s*\d+[.)]
  * "### N. fázis" headings, and they became the three tasks ("fázis – Azonnali teendők") with the steps dropped.
  */
 const YEAR_HEADING = /^\d{4}\./;
-const PERIOD_HEADING = /^(?:\d+[.)]?\s*(?:fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)\b|(?:fázis|szakasz|ütem|phase|stage)\s*\d+\b)/i;
+// Only the period word ends the label: the end, ":" / "." or a spaced dash follows. "### 2. Hónap végi zárás
+// előkészítése", "### 2. Szakasz-átadás", "### 2. Ütem egyeztetése" are steps (Ellenőr 10543, point 7).
+const PERIOD_HEADING =
+  /^(?:\d+[.)]?\s*(?:fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)|(?:fázis|szakasz|ütem|phase|stage)\s*\d+)(?=\s*$|\s*[:.]|\s+[–—-]\s)/i;
 /**
  * A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps.
  * The first word must be the whole note word, and the heading must not name an action ("beszerzése", "felmérése"):
@@ -119,6 +122,13 @@ export function extractNextSteps(markdown: string): PlanTask[] {
   let boldSteps = false; // the steps of this group are "**N. Title**" lines or numbered headings; bullets are sub-points
   let table: { task: number; due: number } | null = null; // the table being read (its header seen)
   let skipBlock = false; // under a note/summary heading until the next heading
+  // A period heading ("### 1. fázis – Azonnali teendők") is a group; when nothing step-like follows it, the heading
+  // itself is the step, whole, with its text as description (Ellenőr 10543: such a phase was lost entirely).
+  let period: { item: Item; count: number } | null = null;
+  const flushPeriod = () => {
+    if (period && items.length === period.count) items.push(period.item);
+    period = null;
+  };
   for (const line of lines.slice(start + 1)) {
     if (TABLE_ROW.test(line)) {
       if (skipBlock) continue;
@@ -146,9 +156,11 @@ export function extractNextSteps(markdown: string): PlanTask[] {
     if (RULE.test(line)) continue;
     const h = line.match(MD_HEADING);
     if (h) {
+      flushPeriod();
       if (level === 0 || h[1].length <= level) break;
       const text = cleanInline(line.replace(/^\s*#+\s+/, ""));
       skipBlock = isNoteHeading(text);
+      if (!skipBlock && PERIOD_HEADING.test(text)) period = { item: { head: text, sub: [], kind: "heading" }, count: items.length };
       if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text) && !PERIOD_HEADING.test(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
         current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], kind: "heading" };
@@ -175,8 +187,11 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       items.push(current);
     } else if (current && line.trim()) {
       current.sub.push(line.trim().replace(ITEM_MARK, ""));
+    } else if (period && line.trim()) {
+      period.item.sub.push(line.trim());
     }
   }
+  flushPeriod();
 
   // Tables next to other steps: heading steps always win (a table beside them is a summary); between tables and
   // plain list items the one that comes first wins (a summary table after the list, notes bullets after the table).
