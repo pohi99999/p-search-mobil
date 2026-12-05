@@ -60,3 +60,37 @@ Deno.test("grantDeadlineDay: the stored Budapest midnight is that Budapest day",
   assertEquals(grantDeadlineDay(null), null);
   assertEquals(grantDeadlineDay("nem dátum"), null);
 });
+
+// Ellenőr 10529 A: JS \b is ASCII-only, so a month name starting with an accented letter, or ending in one the old
+// suffix class lacked, gave no date.
+Deno.test("every month name in every shape, the accented ones included", () => {
+  const shapes = (m: string, short: string) => [`${m} 20.`, `${m[0].toUpperCase()}${m.slice(1)} 20.`, `${m} 20-ig`, `${short}. 20.`, `2027. ${m} 20.`];
+  const short = ["jan", "febr", "márc", "ápr", "máj", "jún", "júl", "aug", "szept", "okt", "nov", "dec"];
+  ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"]
+    .forEach((m, i) => {
+      const mm = String(i + 1).padStart(2, "0");
+      const yearless = i + 1 === 12 ? `2026-12-20` : `2027-${mm}-20`;
+      shapes(m, short[i]).forEach((text, k) => assertEquals(parseDueText(text, TODAY, GRANT), k === 4 ? `2027-${mm}-20` : yearless, text));
+    });
+  assertEquals(parseDueText("öt nap", TODAY, GRANT), "2026-12-10");
+  assertEquals(parseDueText("Öt héten belül", TODAY, GRANT), "2027-01-09");
+  // a word that only ends like a month or a count is not one
+  assertEquals(parseDueText("a május-tervezet 20 oldal", TODAY, GRANT), null);
+  assertEquals(parseDueText("május 20-án", TODAY, GRANT), "2027-05-20");
+  assertEquals(parseDueText("kötet 3", TODAY, GRANT), null);
+});
+
+// Ellenőr 10529 B: "a beadási határidő előtt 2 héttel" gave the grant's deadline itself, a later day than meant.
+Deno.test("an offset from the submission deadline is counted from it; working days and no deadline give none", () => {
+  assertEquals(parseDueText("a beadási határidő előtt 2 héttel", TODAY, GRANT), "2027-01-17");
+  assertEquals(parseDueText("a beadási határidő előtt 5 nappal", TODAY, GRANT), "2027-01-26");
+  assertEquals(parseDueText("a beadási határidőt megelőzően egy hónappal", TODAY, GRANT), "2026-12-31");
+  assertEquals(parseDueText("a beadási határidő után 3 hónappal", TODAY, GRANT), "2027-04-30");
+  assertEquals(parseDueText("a beadási határidőt követő két héten belül", TODAY, GRANT), "2027-02-14");
+  // the live hybrid answer: one working day before; holidays decide which day that is
+  assertEquals(parseDueText("a beadási határidő előtt, lehetőleg a határidőt megelőzően egy teljes munkanappal", TODAY, GRANT), null);
+  assertEquals(parseDueText("a beadási határidő előtt 2 héttel", TODAY, null), null, "not two weeks from today");
+  // unchanged: no offset is the deadline itself; an explicit date still wins
+  assertEquals(parseDueText("a beadási határidő előtt", TODAY, GRANT), GRANT);
+  assertEquals(parseDueText("2027. 01. 10. (a beadási határidő előtt 3 héttel)", TODAY, GRANT), "2027-01-10");
+});

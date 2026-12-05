@@ -10,11 +10,21 @@ const NUMBER_WORDS: Record<string, number> = { egy: 1, két: 2, kettő: 2, háro
 /** The deadline line of a step description: "Határidő: x", "Határidőig: x", "Időzítés: x" (the loan answers), "Ütemezés: x". */
 const DUE_LINE = /(?:határid[őo]\w*|időzítés|ütemezés)\s*:\s*(.+)$/i;
 const YMD = /(\d{4})\s*[.-]\s*(\d{1,2})\s*[.-]\s*(\d{1,2})\b/;
-const Y_MONTH_D = new RegExp(`(\\d{4})\\.?\\s*(${MONTHS.map((m) => m.slice(0, 3)).join("|")})[a-zőúéáí]*\\.?\\s*(\\d{1,2})\\b`, "i");
-const MONTH_D = new RegExp(`\\b(${MONTHS.map((m) => m.slice(0, 3)).join("|")})[a-zőúéáí]*\\.?\\s*(\\d{1,2})\\b`, "i");
-const RELATIVE = /\b(\d+|egy|két|kettő|három|négy|öt|hat|hét|nyolc)\s*(nap|hét|het|hónap|honap)/i;
+// JS \b is ASCII-only: before "április" or "öt" it never finds a boundary, so the start is a lookbehind on letters,
+// and the month suffix takes every Hungarian vowel ("október"). Ellenőr 10529: "április 20.", "október 20." gave null.
+const NOT_AFTER_LETTER = "(?<![A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű])";
+const MONTH_SUFFIX = "[a-záéíóöőúüű]*";
+const MONTH_NAMES = MONTHS.map((m) => m.slice(0, 3)).join("|");
+const Y_MONTH_D = new RegExp(`(\\d{4})\\.?\\s*(${MONTH_NAMES})${MONTH_SUFFIX}\\.?\\s*(\\d{1,2})\\b`, "i");
+const MONTH_D = new RegExp(`${NOT_AFTER_LETTER}(${MONTH_NAMES})${MONTH_SUFFIX}\\.?\\s*(\\d{1,2})\\b`, "i");
+const COUNT = "(\\d+|egy|két|kettő|három|négy|öt|hat|hét|nyolc)";
+const RELATIVE = new RegExp(`${NOT_AFTER_LETTER}${COUNT}\\s*(nap|hét|het|hónap|honap)`, "i");
 const NOW = /\b(azonnal|haladéktalanul|ma\b|még ma)/i;
 const SUBMISSION = /beadási\s+határid/i;
+/** "a beadási határidő előtt 2 héttel", "... után 3 hónappal": an offset from the submission deadline (Ellenőr 10529). */
+const OFFSET = new RegExp(`${NOT_AFTER_LETTER}${COUNT}\\s*(?:teljes\\s+)?(munkanap|nap|hét|het|hónap|honap)`, "i");
+const BEFORE = /előtt|megelőző|korábban/i;
+const AFTER = /után|követő|később/i;
 
 /** "YYYY-MM-DD" of a calendar date in Budapest. */
 export function budapestDay(at: Date): string {
@@ -39,6 +49,15 @@ function addMonths(day: string, n: number): string {
   return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
+const countOf = (word: string): number => (/^\d+$/.test(word) ? +word : NUMBER_WORDS[word.toLowerCase()] ?? 0);
+
+/** `day` moved by n days, weeks or months (n may be negative). */
+function shift(day: string, n: number, unit: string): string {
+  if (unit === "nap") return addDays(day, n);
+  if (unit === "hét" || unit === "het") return addDays(day, 7 * n);
+  return addMonths(day, n);
+}
+
 const monthIndex = (name: string): number => MONTHS.findIndex((m) => m.startsWith(name.toLowerCase().slice(0, 3))) + 1;
 
 /**
@@ -57,16 +76,22 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
     const day = isoDay(year, monthIndex(mName[1]), +mName[2]);
     return day && day < today ? isoDay(year + 1, monthIndex(mName[1]), +mName[2]) : day;
   }
-  if (SUBMISSION.test(text) && grantDeadline) return grantDeadline;
+  if (SUBMISSION.test(text)) {
+    const off = text.match(OFFSET);
+    const sign = BEFORE.test(text) ? -1 : AFTER.test(text) ? 1 : 0;
+    if (off && sign) {
+      // working days depend on holidays, and without the grant's deadline there is nothing to count from: no date
+      const unit = off[2].toLowerCase();
+      if (!grantDeadline || unit === "munkanap") return null;
+      return shift(grantDeadline, sign * countOf(off[1]), unit);
+    }
+    if (grantDeadline) return grantDeadline;
+  }
   const rel = text.match(RELATIVE);
   if (rel) {
-    const n = /^\d+$/.test(rel[1]) ? +rel[1] : NUMBER_WORDS[rel[1].toLowerCase()];
+    const n = countOf(rel[1]);
     const unit = rel[2].toLowerCase();
-    if (n > 0 && n <= 366) {
-      if (unit === "nap") return addDays(today, n);
-      if (unit === "hét" || unit === "het") return addDays(today, 7 * n);
-      return addMonths(today, n);
-    }
+    if (n > 0 && n <= 366) return shift(today, n, unit);
   }
   if (NOW.test(text)) return today;
   return null;
