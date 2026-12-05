@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Icon, IconButton, Text } from 'react-native-paper';
+import { Button, Icon, IconButton, Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
@@ -8,15 +8,15 @@ import { useActionPlan } from '../hooks/useActionPlan';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { formatDeadline } from '../lib/deadline';
-import { MatchPills } from '../components/MatchPills';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
-import { GrantKindBadge } from '../components/GrantKindBadge';
+import { GrantHero } from '../components/detail/GrantHero';
 import { MatchFeedback } from '../components/MatchFeedback';
 import type { GrantDetailScreenProps, RootStackNavigationProp } from '../types/navigation';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { notify } from '../lib/notify';
+import { FONT } from '../config/fonts';
 import { tokens } from '../config/tokens';
 
 // Card [B] (review 2026-10-25): "Részletek" opened the action plan, so the grant itself (deadline, official
@@ -85,6 +85,28 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
     });
   };
 
+  // "B) Idővonal" PR 3: the view's one main action stays in reach at the bottom (Pro: the plan, free: the upgrade);
+  // an expired grant has none, only the Copilot.
+  const mainAction = expired
+    ? null
+    : isPro
+      ? {
+          label: hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése',
+          testID: 'grant-detail-plan',
+          onPress: () => navigation.navigate('ActionPlan', { matchId: match.id }),
+        }
+      : {
+          label: 'Pro-ra váltok',
+          testID: 'grant-detail-upgrade',
+          onPress: () =>
+            navigation.navigate('Paywall', {
+              source: 'grant_detail',
+              grantTitle: grant?.title ?? undefined,
+              deadline: grant?.deadline ?? null,
+            }),
+        };
+  const openCopilot = () => navigation.navigate('CopilotChat', { matchId: match.id });
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -92,6 +114,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         <IconButton
           icon="arrow-left"
           size={24}
+          iconColor={tokens.ink}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           accessibilityLabel="Vissza"
           testID="grant-detail-back-button"
@@ -99,78 +122,60 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           style={styles.backButton}
         />
         )}
-        <Text role="heading" aria-level={embedded ? 2 : 1} variant="titleLarge" style={[styles.headerTitle, embedded && styles.headerTitleEmbedded]}>
+        <Text role="heading" aria-level={embedded ? 2 : 1} variant="titleMedium" style={[styles.headerTitle, embedded && styles.headerTitleEmbedded]}>
           Részletek
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 32 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-scroll">
-        <Card style={styles.card} mode="elevated">
-          <Card.Content>
-            <GrantKindBadge grantType={grant?.grant_type} variant="detail" style={styles.kind} />
-            <Text role="heading" aria-level={2} variant="titleLarge" style={styles.title}>
-              {grant?.title || 'Ismeretlen pályázat'}
-            </Text>
-            {/* Feature 4 (Péter 20014, 12-05): the list card's two labels on top, so the screens speak one language. A
-                stale match says its old score in the sentence, as on the card. */}
-            {stale ? (
-              <Text variant="bodyMedium" style={styles.staleText}>
-                {`Korábbi keresés találata (egyezés akkor: ${match.match_score}%)`}
-              </Text>
-            ) : null}
-            <MatchPills
-              score={match.match_score}
-              stale={stale}
-              deadline={deadline}
-              idPrefix="grant-detail"
-              scoreText={(score) => `Egyezés a cégeddel: ${score}%`}
-              style={styles.pills}
+      <ScrollView contentContainerStyle={styles.scrollContent} testID="grant-detail-scroll">
+        <GrantHero
+          title={grant?.title || 'Ismeretlen pályázat'}
+          grantType={grant?.grant_type}
+          provider={grant?.provider}
+          deadline={deadline}
+          amount={amount}
+          score={match.match_score}
+          stale={stale}
+          titleLevel={embedded ? 3 : 2}
+        />
+
+        {/* Feature 4: the official listing next to "Követem": it is the source of trust, checked before deciding. Two
+            buttons in one row; on a narrow phone or at a large font they wrap under each other. */}
+        {profile?.user_id || sourceUrl ? (
+          <View style={styles.actions}>
+            {/* Round 11-21 (#5): follow the grant; it goes on "Saját pályázataim" with its deadline. */}
+            <FollowButton
+              match={match}
+              userId={profile?.user_id}
+              isPro={isPro}
+              onOpenPaywall={() => navigation.navigate('Paywall', { source: 'grant_detail' })}
             />
-            {/* Feature 4: the official listing next to "Követem", not at the bottom: it is the source of trust, and the
-                user checks it before deciding. Two buttons in one row; on a narrow phone they wrap under each other. */}
-            {profile?.user_id || sourceUrl ? (
-            <View style={styles.actions}>
-              {/* Round 11-21 (#5): follow the grant; it goes on "Saját pályázataim" with its deadline. */}
-              <FollowButton
-                match={match}
-                userId={profile?.user_id}
-                isPro={isPro}
-                onOpenPaywall={() => navigation.navigate('Paywall', { source: 'grant_detail' })}
-              />
-              {sourceUrl ? (
-                <Button
-                  mode="outlined"
-                  icon="open-in-new"
-                  onPress={openSource}
-                  contentStyle={styles.target44}
-                  accessibilityLabel="A hivatalos kiírás megnyitása a böngészőben"
-                  testID="grant-detail-source"
-                >
-                  Hivatalos kiírás
-                </Button>
-              ) : null}
-            </View>
+            {sourceUrl ? (
+              <Button
+                mode="outlined"
+                icon="open-in-new"
+                onPress={openSource}
+                contentStyle={styles.target44}
+                accessibilityLabel="A hivatalos kiírás megnyitása a böngészőben"
+                testID="grant-detail-source"
+              >
+                Hivatalos kiírás
+              </Button>
             ) : null}
+          </View>
+        ) : null}
 
-            <Field label="Összeg">
-              <Text variant="bodyLarge" style={amount ? styles.value : styles.missing}>
-                {amount ?? 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.'}
-              </Text>
-            </Field>
-
-            {grant?.provider ? (
-              <Field label="Kiíró">
-                <Text variant="bodyLarge" style={styles.value}>{grant.provider}</Text>
-              </Field>
-            ) : null}
-
-            {match.match_reasoning ? (
-              <Field label="Miért ajánljuk">
-                <Text variant="bodyMedium" style={styles.body}>{match.match_reasoning}</Text>
-              </Field>
-            ) : null}
-
-            {/* [G2]: the feedback answer under the reasoning, where the user has just read why it was recommended. */}
+        {/* [G2]: the feedback answer under the reasoning, where the user has just read why it was recommended. Quiet
+            here too (Marveen 10667): the chosen answer is a grey step, the main action is the only emphasis. */}
+        <View style={styles.panel} testID="grant-detail-why">
+          {match.match_reasoning ? (
+            <>
+              <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Miért ajánljuk</Text>
+              <Text variant="bodyLarge" style={styles.body}>{match.match_reasoning}</Text>
+            </>
+          ) : null}
+          <View style={styles.feedbackRow}>
+            <Text variant="bodyMedium" style={styles.feedbackLabel}>Hasznos volt?</Text>
             <MatchFeedback
               matchId={match.id}
               grantId={match.grant_id}
@@ -178,111 +183,107 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               rank={rank ?? 0}
               initial={match.feedback ?? null}
               style={styles.feedback}
+              quiet
             />
+          </View>
+        </View>
 
-          </Card.Content>
-        </Card>
+        {expired ? (
+          <View style={styles.panel} testID="grant-detail-offer">
+            <Text variant="bodyMedium" style={styles.body}>
+              Ez a kiírás lezárult, beadni már nem lehet. A hasonló, nyitott lehetőségeket a kezdőlapon találod.
+            </Text>
+          </View>
+        ) : isPro ? null : (
+          <View style={styles.panel} testID="grant-detail-offer">
+            <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Készülj fel a beadásra</Text>
+            <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>
+            <OfferLine icon="file-document-edit-outline">Dokumentum-vázlat a cégprofilod alapján, PDF-ben</OfferLine>
+            <Text variant="bodySmall" style={styles.offerNote}>
+              Az árat és a feltételeket a következő képernyőn látod.
+            </Text>
+          </View>
+        )}
 
-        <Card style={styles.card} mode="elevated" testID="grant-detail-offer">
-          <Card.Content>
-            {expired ? (
-              <Text variant="bodyMedium" style={styles.body}>
-                Ez a kiírás lezárult, beadni már nem lehet. A hasonló, nyitott lehetőségeket a kezdőlapon találod.
+        <View style={styles.panel} testID="grant-detail-more">
+          <Field label="Kinek szól" first>
+            <Text variant="bodyMedium" style={grant?.eligibility_criteria ? styles.body : styles.missing}>
+              {grant?.eligibility_criteria || 'A jogosultsági feltételeket a hivatalos kiírás tartalmazza.'}
+            </Text>
+          </Field>
+
+          {description ? (
+            <Field label="Leírás">
+              <Text
+                variant="bodyMedium"
+                style={styles.body}
+                numberOfLines={foldable && !descriptionOpen ? DESCRIPTION_FOLDED_LINES : undefined}
+                testID="grant-detail-description"
+              >
+                {description}
               </Text>
-            ) : (
-              <>
-                <Text variant="titleMedium" style={styles.offerTitle}>Készülj fel a beadásra</Text>
-                {isPro ? (
-                  <Button
-                    mode="contained"
-                    onPress={() => navigation.navigate('ActionPlan', { matchId: match.id })}
-                    style={styles.primaryButton}
-                    contentStyle={styles.target44}
-                    testID="grant-detail-plan"
-                  >
-                    {hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése'}
-                  </Button>
-                ) : (
-                  <>
-                    <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>
-                    <OfferLine icon="file-document-edit-outline">Dokumentum-vázlat a cégprofilod alapján, PDF-ben</OfferLine>
-                    <Button
-                      mode="contained"
-                      onPress={() =>
-                        navigation.navigate('Paywall', {
-                          source: 'grant_detail',
-                          grantTitle: grant?.title ?? undefined,
-                          deadline: grant?.deadline ?? null,
-                        })
-                      }
-                      style={styles.primaryButton}
-                      contentStyle={styles.target44}
-                      testID="grant-detail-upgrade"
-                    >
-                      Pro-ra váltok
-                    </Button>
-                    <Text variant="bodySmall" style={styles.offerNote}>
-                      Az árat és a feltételeket a következő képernyőn látod.
-                    </Text>
-                  </>
-                )}
-              </>
-            )}
+              {foldable ? (
+                <Button
+                  mode="text"
+                  compact
+                  icon={descriptionOpen ? 'chevron-up' : 'chevron-down'}
+                  contentStyle={styles.foldContent}
+                  style={styles.foldButton}
+                  onPress={() => setDescriptionOpen(!descriptionOpen)}
+                  accessibilityState={{ expanded: descriptionOpen }}
+                  testID="grant-detail-description-toggle"
+                >
+                  {descriptionOpen ? 'Kevesebb' : 'Teljes leírás'}
+                </Button>
+              ) : null}
+            </Field>
+          ) : null}
+
+          <Text variant="bodySmall" style={styles.disclaimer}>
+            A P-Search összefoglalja a kiírás adatait, de a beadás előtt mindig a hivatalos kiírás a mérvadó.
+          </Text>
+        </View>
+      </ScrollView>
+
+      {/* The bottom bar: the main action and the Copilot, always in reach (board B). */}
+      <View style={[styles.bottomBar, { paddingBottom: 12 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-bar">
+        {mainAction ? (
+          <>
             <Button
-              mode="text"
-              icon="robot-outline"
-              onPress={() => navigation.navigate('CopilotChat', { matchId: match.id })}
-              style={styles.copilotButton}
-              contentStyle={styles.target44}
+              mode="contained"
+              onPress={mainAction.onPress}
+              style={styles.mainButton}
+              contentStyle={styles.mainButtonContent}
+              labelStyle={styles.mainButtonLabel}
+              testID={mainAction.testID}
+            >
+              {mainAction.label}
+            </Button>
+            <IconButton
+              icon="message-text-outline"
+              mode="outlined"
+              size={24}
+              iconColor={tokens.ink}
+              onPress={openCopilot}
+              style={styles.copilotIcon}
               accessibilityLabel="Kérdezz a Copilottól erről a találatról"
               testID="grant-detail-copilot"
-            >
-              {/* The longer label was cut at 360 px; the full sentence stays in the accessibility label. */}
-              Kérdezz a Copilottól
-            </Button>
-          </Card.Content>
-        </Card>
-        <Card style={styles.card} mode="elevated" testID="grant-detail-more">
-          <Card.Content>
-            <Field label="Kinek szól" first>
-              <Text variant="bodyMedium" style={grant?.eligibility_criteria ? styles.body : styles.missing}>
-                {grant?.eligibility_criteria || 'A jogosultsági feltételeket a hivatalos kiírás tartalmazza.'}
-              </Text>
-            </Field>
-
-            {description ? (
-              <Field label="Leírás">
-                <Text
-                  variant="bodyMedium"
-                  style={styles.body}
-                  numberOfLines={foldable && !descriptionOpen ? DESCRIPTION_FOLDED_LINES : undefined}
-                  testID="grant-detail-description"
-                >
-                  {description}
-                </Text>
-                {foldable ? (
-                  <Button
-                    mode="text"
-                    compact
-                    icon={descriptionOpen ? 'chevron-up' : 'chevron-down'}
-                    contentStyle={styles.foldContent}
-                    style={styles.foldButton}
-                    onPress={() => setDescriptionOpen(!descriptionOpen)}
-                    accessibilityState={{ expanded: descriptionOpen }}
-                    testID="grant-detail-description-toggle"
-                  >
-                    {descriptionOpen ? 'Kevesebb' : 'Teljes leírás'}
-                  </Button>
-                ) : null}
-              </Field>
-            ) : null}
-
-            <Text variant="bodySmall" style={styles.disclaimer}>
-              A P-Search összefoglalja a kiírás adatait, de a beadás előtt mindig a hivatalos kiírás a mérvadó.
-            </Text>
-          </Card.Content>
-        </Card>
-      </ScrollView>
+            />
+          </>
+        ) : (
+          <Button
+            mode="outlined"
+            icon="message-text-outline"
+            onPress={openCopilot}
+            style={styles.mainButton}
+            contentStyle={styles.mainButtonContent}
+            accessibilityLabel="Kérdezz a Copilottól erről a találatról"
+            testID="grant-detail-copilot"
+          >
+            Kérdezz a Copilottól
+          </Button>
+        )}
+      </View>
     </View>
   );
 }
@@ -313,53 +314,59 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.bg,
   },
+  // Board B: no bar across the top, the back arrow and a quiet page name on the page colour.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: tokens.surface,
-    elevation: 2,
-    marginBottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: tokens.bg,
   },
   headerTitle: {
     flex: 1,
-    fontWeight: 'bold',
-    color: tokens.heading,
+    color: tokens.ink2,
   },
-  // Without the back button the title keeps the card's left edge.
+  // Without the back button the title keeps the panels' left edge.
   headerTitleEmbedded: {
     paddingLeft: 8,
   },
   scrollContent: {
     padding: 16,
-  },
-  card: {
-    marginBottom: 16,
-    backgroundColor: tokens.surface,
-  },
-  kind: {
-    marginBottom: 8,
-  },
-  // Round 6 (Lumen P2-7): titleLarge (22/28) made a long title seven lines at 390 px, most of the first screen.
-  // 18/24 keeps it the heading of the page and gives the deadline and the amount back their place.
-  title: {
-    fontWeight: 'bold',
-    color: tokens.heading,
-    marginBottom: 4,
-    fontSize: 18,
-    lineHeight: 24,
-  },
-  pills: {
-    marginTop: 12,
+    paddingTop: 4,
+    gap: 16,
   },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 16,
   },
-  staleText: {
-    color: tokens.ink3,
+  panel: {
+    backgroundColor: tokens.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: tokens.line,
+    padding: 16,
+  },
+  panelTitle: {
+    fontFamily: FONT.title,
+    fontWeight: 'normal',
+    fontSize: 20,
+    lineHeight: 26,
+    color: tokens.heading,
+    marginBottom: 8,
+  },
+  feedbackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 8,
+    marginTop: 8,
+  },
+  feedbackLabel: {
+    color: tokens.ink2,
+  },
+  feedback: {
+    marginTop: 0,
   },
   field: {
     marginTop: 16,
@@ -384,19 +391,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     minHeight: 44,
   },
-  feedback: {
-    marginTop: 12,
-  },
   label: {
     color: tokens.ink3,
     marginBottom: 2,
   },
-  value: {
-    color: tokens.ink,
-  },
   body: {
     color: tokens.ink2,
-    lineHeight: 20,
   },
   missing: {
     color: tokens.ink3,
@@ -405,11 +405,6 @@ const styles = StyleSheet.create({
   disclaimer: {
     color: tokens.ink3,
     marginTop: 12,
-  },
-  offerTitle: {
-    fontWeight: 'bold',
-    color: tokens.heading,
-    marginBottom: 8,
   },
   offerRow: {
     flexDirection: 'row',
@@ -421,17 +416,38 @@ const styles = StyleSheet.create({
     flex: 1,
     color: tokens.ink2,
   },
-  primaryButton: {
-    marginTop: 12,
-    borderRadius: 8,
-    backgroundColor: tokens.fill,
-  },
   offerNote: {
     color: tokens.ink3,
     marginTop: 8,
-    textAlign: 'center',
   },
-  copilotButton: {
-    marginTop: 8,
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: tokens.line,
+    backgroundColor: tokens.bg,
+  },
+  mainButton: {
+    flex: 1,
+    borderRadius: 14,
+  },
+  // 52 px: the screen's one main action; the label may take two lines at a large font instead of being cut.
+  mainButtonContent: {
+    minHeight: 52,
+  },
+  mainButtonLabel: {
+    fontFamily: FONT.semibold,
+    fontWeight: 'normal',
+    fontSize: 16,
+  },
+  copilotIcon: {
+    width: 56,
+    height: 52,
+    margin: 0,
+    borderRadius: 14,
+    borderColor: tokens.lineStrong,
   },
 });
