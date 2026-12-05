@@ -16,6 +16,8 @@ export type RootStackParamList = {
   ActionPlan: {
     matchId: string;
     businessProfileId?: string;
+    // "B) Idővonal" PR 4: the grant's deadline from the detail view; the plan data has none.
+    deadline?: string | null;
   };
   CopilotChat: { matchId?: string } | undefined;
   // Card [B]: the match as the home list loaded it (grants(*) included), so the view needs no query.

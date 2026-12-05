@@ -148,14 +148,14 @@ describe('ActionPlanScreen', () => {
 
     const root = component!.root;
 
-    // Find the Elkezd button which starts the task
-    const button = root.find(el => el.props.children === 'Elkezd');
+    // "B) Idővonal" PR 4: the first open step is the current one; its "Kész" marks it done.
+    const button = root.findAll(el => el.props.testID === 'task-done-task-1' && typeof el.props.onPress === 'function')[0];
 
     await renderer.act(async () => {
       await button.props.onPress();
     });
 
-    expect(mockUpdateTaskStatus).toHaveBeenCalledWith('task-1', 'plan-1', 'in_progress');
+    expect(mockUpdateTaskStatus).toHaveBeenCalledWith('task-1', 'plan-1', 'done');
     expect(mockAlert).toHaveBeenCalledWith('Hiba', 'Nem sikerült frissíteni a feladat állapotát.');
 
     // Cleanup to prevent open handles/timers
@@ -183,7 +183,7 @@ describe('ActionPlanScreen', () => {
         </SafeAreaProvider>
       );
     });
-    const button = component!.root.findByProps({ testID: 'ask-copilot-button' });
+    const button = component!.root.findAll((n) => n.props.testID === 'ask-copilot-button' && typeof n.props.onPress === 'function')[0];
     await renderer.act(async () => { button.props.onPress(); });
     expect(mockNavigate).toHaveBeenCalledWith('CopilotChat', { matchId: 'match-1' });
     await renderer.act(async () => { component!.unmount(); });

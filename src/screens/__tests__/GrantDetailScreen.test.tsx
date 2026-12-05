@@ -203,7 +203,7 @@ describe('GrantDetailScreen (card [B])', () => {
     const first = await renderScreen(makeMatch());
     expect(first.text).toContain('Akcióterv készítése');
     await act(async () => { first.byTestId('grant-detail-plan').props.onPress(); });
-    expect(first.navigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: 'match-1' });
+    expect(first.navigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: 'match-1', deadline: new Date(2026, 11, 15, 12).toISOString() });
 
     (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
     const again = await renderScreen(makeMatch());

@@ -93,7 +93,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
       ? {
           label: hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése',
           testID: 'grant-detail-plan',
-          onPress: () => navigation.navigate('ActionPlan', { matchId: match.id }),
+          onPress: () => navigation.navigate('ActionPlan', { matchId: match.id, deadline: grant?.deadline ?? null }),
         }
       : {
           label: 'Pro-ra váltok',

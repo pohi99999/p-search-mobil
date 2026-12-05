@@ -1,10 +1,13 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import type { DeadlineInfo } from '../../lib/deadline';
+import { heroDays, type DeadlineInfo } from '../../lib/deadline';
 import { GrantKindBadge } from '../GrantKindBadge';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
+
+// Moved to lib/deadline (the action plan's head uses it too); re-exported for the existing imports.
+export { heroDays };
 
 interface GrantHeroProps {
   title: string;
@@ -18,14 +21,6 @@ interface GrantHeroProps {
   stale: boolean;
   /** The grant title's heading level: 2 under the screen's own heading. */
   titleLevel?: number;
-}
-
-/** What the big part of the deadline says, and the line under it. */
-export function heroDays(info: DeadlineInfo): { big: string; small: string } | null {
-  if (info.tone === 'expired') return { big: 'Lejárt', small: info.date ?? '' };
-  if (info.daysLeft === undefined) return null;
-  if (info.daysLeft === 0) return { big: 'ma', small: 'jár le' };
-  return { big: String(info.daysLeft), small: 'nap a beadásig' };
 }
 
 /** The amount with its digit groups and "Ft" held together: at a large font it breaks only at the dash. */
