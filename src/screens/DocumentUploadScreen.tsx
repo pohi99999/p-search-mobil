@@ -258,6 +258,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
               loading={uploading}
               disabled={uploading || !profile}
               style={styles.primaryButton}
+              contentStyle={styles.target44}
               accessibilityLabel="Pénzügyi dokumentum kiválasztása és feltöltése"
             >
               Dokumentum kiválasztása
@@ -318,6 +319,10 @@ function ResultRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: the Paper button was 38-40 px tall here).
+  target44: {
+    minHeight: 44,
+  },
   // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
   iconTarget44: {
     width: 44,

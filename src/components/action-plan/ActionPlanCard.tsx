@@ -99,6 +99,7 @@ export function ActionPlanCard({
               }
             }}
             style={[styles.pdfButton, { marginRight: 8 }]}
+            contentStyle={styles.target44}
           >
             Mentett PDF
           </Button>
@@ -164,6 +165,7 @@ export function ActionPlanCard({
             }));
           }}
           style={styles.pdfButton}
+          contentStyle={styles.target44}
         >
           {pdfLoading ? 'Generálás...' : plan.ai_context?.generated_document_html ? 'Újragenerálás' : 'PDF készítése'}
         </Button>
@@ -174,6 +176,10 @@ export function ActionPlanCard({
 }
 
 const styles = StyleSheet.create({
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: these were 38-40 px tall on the web).
+  target44: {
+    minHeight: 44,
+  },
   card: {
     marginHorizontal: 16,
     marginVertical: 10,

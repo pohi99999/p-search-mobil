@@ -115,7 +115,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           accessibilityLabel="Vissza"
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: tokens.heading }}>Pályázati felkészülés</Text>
-        <Button mode="text" onPress={refetch} compact>Frissítés</Button>
+        <Button mode="text" onPress={refetch} compact contentStyle={styles.target44} testID="action-plan-refresh">Frissítés</Button>
       </View>
 
       {/* Card 269fdd5f: the Copilot chat had no entry point since 9bd7505 (2026-08-17). From here it opens
@@ -128,6 +128,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
             onPress={() => navigation.navigate('CopilotChat', { matchId })}
             testID="ask-copilot-button"
             style={styles.copilotButton}
+            contentStyle={styles.target44}
           >
             Kérdezz a Copilottól
           </Button>
@@ -241,6 +242,10 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
 
 
 const styles = StyleSheet.create({
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: these were 38-40 px tall on the web).
+  target44: {
+    minHeight: 44,
+  },
   // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
   iconTarget44: {
     width: 44,
