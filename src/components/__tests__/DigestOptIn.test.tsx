@@ -85,6 +85,16 @@ describe('DigestSwitch (Settings)', () => {
     const r = await render(<DigestSwitch />);
     expect(r.sw().props.accessibilityLabel).toMatch(/^Heti e-mail összefoglaló: /);
   });
+
+  // Round 12-09 (proposal 2): the reminders go on the same opt-in, so what the user agrees to must name them.
+  it('the consent names the reminders too, in the switch and in the one-time question', () => {
+    const { DIGEST_COPY } = jest.requireActual('../../lib/digestPreference');
+    for (const text of [DIGEST_COPY.description, DIGEST_COPY.question]) {
+      expect(text).toMatch(/emlékeztető/);
+      expect(text).toMatch(/határidej/);
+    }
+    expect(DIGEST_COPY.description).toMatch(/Pro-próba vége/);
+  });
 });
 
 describe('DigestOptInCard (Home)', () => {
