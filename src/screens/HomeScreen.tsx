@@ -21,6 +21,8 @@ import { HomeTopBar } from '../components/home/HomeTopBar';
 import { HomeStatusLine } from '../components/home/HomeStatusLine';
 import { MatchSummaryHero } from '../components/home/MatchSummaryHero';
 import { nearestDeadlineDays } from '../lib/homeSummary';
+import { groupHeaderFor } from '../lib/timeline';
+import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import { useHomeStatus } from '../hooks/useHomeStatus';
 import { isNewMatch } from '../lib/seenMatches';
@@ -68,7 +70,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const [staleOpen, setStaleOpen] = useState<boolean | null>(null);
 
   // UX round 2026-12-03 (Lumen #3): the order and the kind filter of the fresh matches, on the device.
-  const [sort, setSort] = useState<MatchSort>('recommended');
+  // "B) Idővonal" (Péter 20098): the deadline order is the timeline, so it is the default now.
+  const [sort, setSort] = useState<MatchSort>('deadline');
   const [kind, setKind] = useState<GrantKind | null>(null);
   // Feature 6 (12-05): on a wide web window the details of the picked card show beside the list.
   const [picked, setPicked] = useState<{ id: string; rank: number } | null>(null);
@@ -107,19 +110,33 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     );
   }
 
-  const renderCard = (item: MatchWithGrant, index: number) => (
+  const renderCard = (item: MatchWithGrant, index: number, onTimeline = false) => (
     <MatchCard
       item={item}
       rank={index + 1}
       isNew={isNewMatch(item, previousVisit)}
       onPress={() => (split ? setPicked({ id: item.id, rank: index + 1 }) : navigation.navigate('GrantDetail', { match: item, rank: index + 1 }))}
       selected={split && item.id === shownItem?.id}
+      style={onTimeline ? styles.timelineCard : undefined}
     />
   );
+  // "B) Idővonal": in the deadline order the fresh matches stand on a timeline, with a header where a group starts
+  // (urgent within 30 days, 1-3 months, later). The list's data stays the matches; the header belongs to its first card.
+  const timeline = sort === 'deadline';
+  const renderTimelineItem = (item: MatchWithGrant, index: number) => {
+    if (!timeline) return renderCard(item, index);
+    const group = groupHeaderFor(item, index > 0 ? fresh[index - 1] : undefined);
+    return (
+      <>
+        {group ? <TimelineGroupHeader group={group} /> : null}
+        <View style={styles.timelineItem}>{renderCard(item, index, true)}</View>
+      </>
+    );
+  };
   // vc23 (Lumen L3): the first cards come in one after the other; the rest (and the stale ones) appear as they are,
   // so scrolling a long list never waits for an entrance.
   const renderItem = ({ item, index }: { item: MatchWithGrant; index: number }) =>
-    index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderCard(item, index)}</AppearIn> : renderCard(item, index);
+    index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
   const { fresh: freshAll, stale } = splitFreshAndStale(matches);
@@ -314,6 +331,15 @@ const styles = StyleSheet.create({
   },
   staleSection: {
     marginTop: 8,
+  },
+  // The timeline's line left of the cards (TIMELINE_LINE_X), the card 14 px right of it.
+  timelineItem: {
+    marginLeft: TIMELINE_LINE_X,
+    borderLeftWidth: 2,
+    borderLeftColor: tokens.line,
+  },
+  timelineCard: {
+    marginLeft: 14,
   },
   staleToggle: {
     marginHorizontal: 8,

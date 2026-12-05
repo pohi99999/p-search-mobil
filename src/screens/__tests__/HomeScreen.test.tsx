@@ -148,6 +148,20 @@ jest.mock('../../lib/supabase', () => ({
     supabase: {}
 }));
 
+/**
+ * Every element in a tree handed to the (host-mocked) FlatList that matches. renderItem wraps a card in its entrance
+ * animation and, on the timeline ("B) Idővonal"), in a fragment with the group header and the line's View.
+ */
+function findEls(el: any, pred: (e: any) => boolean, out: any[] = []): any[] {
+  if (!el || typeof el !== 'object') return out;
+  if (Array.isArray(el)) { for (const x of el) findEls(x, pred, out); return out; }
+  if (el.props && pred(el)) out.push(el);
+  if (el.props) findEls(el.props.children, pred, out);
+  return out;
+}
+/** The MatchCard element of one rendered list row. */
+const cardIn = (el: any) => findEls(el, (e) => e.props.item !== undefined && typeof e.props.onPress === 'function')[0];
+
 describe('HomeScreen', () => {
   const mockNavigation = {
     navigate: jest.fn(),
@@ -304,7 +318,7 @@ describe('HomeScreen', () => {
     const list = root.root.findByType('FlatList');
     // vc23 (Lumen L3): the first cards come wrapped in their entrance animation.
     const rendered = list.props.renderItem({ item: match, index: 0 });
-    const card = rendered.props.onPress ? rendered : rendered.props.children;
+    const card = cardIn(rendered);
     act(() => { card.props.onPress(); });
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GrantDetail', { match, rank: 1 });
     expect(mockNavigation.navigate).not.toHaveBeenCalledWith('ActionPlan', expect.anything());
@@ -790,7 +804,7 @@ describe('round 11-21: new since the previous visit', () => {
     if (list.props.data.includes(item)) {
       // vc23 (Lumen L3): the first cards come wrapped in their entrance animation.
       const rendered = list.props.renderItem({ item, index: 0 });
-      return (rendered.props.item ? rendered : rendered.props.children).props.isNew;
+      return cardIn(rendered).props.isNew;
     }
     return root.root.findAllByType('MatchCard').find((c: any) => c.props.item.id === id)?.props.isNew;
   };
@@ -820,7 +834,7 @@ describe('round 11-21: new since the previous visit', () => {
     const list = root.root.findByType('FlatList');
     const visibleLabels = () => {
       // vc23 (Lumen L3): the first cards come wrapped in their entrance animation.
-      const cardOf = (el: any) => (el.props.item ? el : el.props.children);
+      const cardOf = cardIn;
       const fresh = list.props.data.filter((item: any) => cardOf(list.props.renderItem({ item, index: 0 })).props.isNew).length;
       let footer: any;
       act(() => { footer = renderer.create(root.root.findByType('FlatList').props.ListFooterComponent); });
@@ -892,17 +906,35 @@ describe('UX round 2026-12-03', () => {
   it('the list header carries the count, the order and the kind filter; the order changes the list', () => {
     (useHomeData as jest.Mock).mockReturnValue(base);
     const root = render();
-    expect(ids(root)).toEqual(['a', 'b', 'c']);
+    // "B) Idővonal": the deadline order is the default (the timeline)
+    expect(ids(root)).toEqual(['b', 'c', 'a']);
     const c = controls(root);
+    expect(c.props.sort).toBe('deadline');
     expect(c.props.total).toBe(3);
     expect(c.props.kinds.map((k: any) => k.kind)).toEqual(['grant', 'loan']);
-    act(() => c.props.onSort('deadline'));
-    expect(ids(root)).toEqual(['b', 'c', 'a']);
+    act(() => c.props.onSort('recommended'));
+    expect(ids(root)).toEqual(['a', 'b', 'c']);
     act(() => controls(root).props.onSort('amount'));
     expect(ids(root)).toEqual(['b', 'a', 'c']);
     act(() => controls(root).props.onKind('grant'));
     expect(ids(root)).toEqual(['a', 'c']);
     expect(controls(root).props.shown).toBe(2);
+  });
+
+  // "B) Idővonal": a group header where a group starts (5 and 20 days urgent, 40 days "1-3 hónap"), only on the timeline.
+  it('the timeline: a group header where a group starts, the card beside the line; no headers in another order', () => {
+    (useHomeData as jest.Mock).mockReturnValue(base);
+    const root = render();
+    const row = (index: number) => {
+      const list = root.root.findByType('FlatList');
+      return list.props.renderItem({ item: list.props.data[index], index });
+    };
+    const groups = (el: any) => findEls(el, (e) => typeof e.props.group === 'string').map((e) => e.props.group);
+    expect([0, 1, 2].map((i) => groups(row(i)))).toEqual([['urgent'], [], ['months']]);
+    expect(cardIn(row(0)).props.style).toBeTruthy();
+    act(() => controls(root).props.onSort('recommended'));
+    expect([0, 1, 2].map((i) => groups(row(i)))).toEqual([[], [], []]);
+    expect(cardIn(row(0)).props.style).toBeUndefined();
   });
 
   it('the list header has no search button of its own (the top bar has it)', () => {
@@ -928,8 +960,7 @@ describe('UX round 2026-12-03', () => {
     const cards = (root: renderer.ReactTestRenderer) => {
       const list = root.root.findByType('FlatList' as any);
       return list.props.data.map((item: any, index: number) => {
-        const el = list.props.renderItem({ item, index });
-        return el.props.item ? el : el.props.children;
+        return cardIn(list.props.renderItem({ item, index }));
       });
     };
     const selected = (root: renderer.ReactTestRenderer) => cards(root).map((c: any) => c.props.selected);

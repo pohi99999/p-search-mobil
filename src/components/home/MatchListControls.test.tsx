@@ -9,6 +9,13 @@ const kinds = [
   { kind: 'loan' as const, label: 'Hitel', count: 1 },
 ];
 
+// The sheet (Paper's Modal) animates its close after the test's last step: every tree is unmounted after its test, so
+// the animation never updates a finished test's tree.
+const mounted: renderer.ReactTestRenderer[] = [];
+afterEach(() => {
+  act(() => { while (mounted.length) mounted.pop()!.unmount(); });
+});
+
 const render = (props: Partial<React.ComponentProps<typeof MatchListControls>> = {}) => {
   const onSort = jest.fn();
   const onKind = jest.fn();
@@ -20,7 +27,14 @@ const render = (props: Partial<React.ComponentProps<typeof MatchListControls>> =
       </PaperProvider>
     );
   });
+  mounted.push(t);
   return { t, onSort, onKind };
+};
+/** "B) Idővonal": the chips are in the sheet the "Szűrés" button opens. */
+const openSheet = (t: renderer.ReactTestRenderer) => {
+  const btn = t.root.findAll((n) => n.props.testID === 'match-list-filter' && typeof n.props.onPress === 'function')[0];
+  act(() => btn.props.onPress());
+  return t;
 };
 
 describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
@@ -37,6 +51,7 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
 
   it('three orders as chips, each a 44 px target with a spoken name; the chosen one is selected', () => {
     const { t, onSort } = render({ sort: 'deadline' });
+    openSheet(t);
     const flat = (st: any) => Object.assign({}, ...[st].flat(Infinity).filter(Boolean));
     const chips = ['recommended', 'deadline', 'amount'].map((s) => t.root.findAll((n) => n.props.testID === `match-sort-${s}` && typeof n.props.onPress === 'function')[0]);
     expect(chips.map((c) => c.props.accessibilityLabel)).toEqual(['Rendezés: Ajánlott', 'Rendezés: Határidő', 'Rendezés: Összeg']);
@@ -48,6 +63,7 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
 
   it('the chosen order chip draws its icon in onFill on the fill (was the theme blue, 1.5:1; visual review 12-05)', () => {
     const { t } = render({ sort: 'recommended' });
+    openSheet(t);
     const icons = (s: string) => {
       const chip = t.root.findAll((n) => n.props.testID === `match-sort-${s}`)[0];
       return chip.findAll((n) => n.props.source !== undefined && typeof n.props.color === 'string').map((n) => n.props.color);
@@ -57,22 +73,35 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     expect(icons('deadline')).not.toContain(tokens.onFill);
   });
 
-  it('the header search button: 44 px, starts a search, and while searching it says so and does nothing', () => {
-    const onSearch = jest.fn();
-    const { t } = render({ onSearch });
-    const btn = () => t.root.findAll((n) => n.props.testID === 'match-list-search' && typeof n.props.onPress === 'function')[0];
-    expect(btn().props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
-    act(() => btn().props.onPress());
-    expect(onSearch).toHaveBeenCalledTimes(1);
-    const busy = render({ onSearch, searching: true }).t;
-    const b2 = busy.root.findAll((n) => n.props.testID === 'match-list-search' && typeof n.props.onPress === 'function')[0];
-    expect(b2.props.accessibilityLabel).toBe('Keresés folyamatban');
-    act(() => b2.props.onPress());
-    expect(onSearch).toHaveBeenCalledTimes(1);
+  it('one line says the order and the count; the chips stay hidden until "Szűrés" opens them, "Kész" closes', () => {
+    const { t } = render({ sort: 'deadline', shown: 2, total: 3, kind: 'loan' });
+    const count = t.root.findAll((n) => n.props.testID === 'match-list-count' && typeof n.type === 'string')[0];
+    expect([count.props.children].flat().join('')).toBe('Határidő szerint · 2 találat a 3 közül · Hitel');
+    const chips = () => t.root.findAll((n) => n.props.testID === 'match-sort-deadline' && typeof n.props.onPress === 'function');
+    expect(chips()).toHaveLength(0);
+    const btn = t.root.findAll((n) => n.props.testID === 'match-list-filter' && typeof n.props.onPress === 'function')[0];
+    expect(btn.props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
+    expect(btn.props.accessibilityLabel).toBe('Szűrés és rendezés. Határidő szerint · 2 találat a 3 közül, Hitel');
+    openSheet(t);
+    expect(chips().length).toBeGreaterThan(0);
+    const done = t.root.findAll((n) => n.props.testID === 'match-filter-done' && typeof n.props.onPress === 'function')[0];
+    expect(done.props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
+    act(() => done.props.onPress());
+    expect(t.root.findAll((n) => n.props.testID === 'match-filter-sheet' && n.props.visible === true)).toHaveLength(0);
+  });
+
+  it('the sheet lists the timeline order first', () => {
+    const { t } = render();
+    openSheet(t);
+    const ids = t.root
+      .findAll((n) => typeof n.props.testID === 'string' && /^match-sort-/.test(n.props.testID) && typeof n.props.onPress === 'function')
+      .map((n) => n.props.testID);
+    expect([...new Set(ids)]).toEqual(['match-sort-deadline', 'match-sort-recommended', 'match-sort-amount']);
   });
 
   it('the kind chips: all + one per kind, 44 px tall; pressing the chosen one again clears it', () => {
     const { t, onKind } = render({ kind: 'loan' });
+    openSheet(t);
     const chip = (id: string) => t.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
     expect(chip('match-kind-all')).toBeTruthy();
     expect(chip('match-kind-grant')).toBeTruthy();
@@ -87,6 +116,7 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
 
   it('no kind chips when the list has fewer than two kinds', () => {
     const { t } = render({ kinds: [kinds[0]] });
+    openSheet(t);
     expect(t.root.findAll((n) => n.props.testID === 'match-kind-all')).toHaveLength(0);
   });
 });
