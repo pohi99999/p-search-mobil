@@ -282,6 +282,31 @@ Deno.test("d) a year heading is a group label: the bullets under it are the step
   assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság ellenőrzése", "Ajánlatkérés", "Beadás"]);
 });
 
+// Ellenőr 10534: the note rule matched on the prefix, so step headings starting with "Fontos", "Forrás...", "Ütemezés",
+// "Kockázatok", "Tippek" gave 0 tasks. A note heading is the whole note word and names no action.
+Deno.test("d2) step headings that start like a note are steps; real note headings still are not", () => {
+  const steps = [
+    "## Következő lépések",
+    "### 1. Fontos dokumentumok beszerzése",
+    "- cégkivonat",
+    "### 2. Forrásigény felmérése",
+    "- költségterv",
+    "### 3. Ütemezés egyeztetése a bankkal",
+    "- időpont",
+  ].join("\n");
+  assertEquals(extractNextSteps(steps).map((t) => [t.title, t.description]), [
+    ["Fontos dokumentumok beszerzése", "cégkivonat"],
+    ["Forrásigény felmérése", "költségterv"],
+    ["Ütemezés egyeztetése a bankkal", "időpont"],
+  ]);
+  const groups = "## Következő lépések\n### Kockázatok felmérése\n- a\n### Tippek begyűjtése\n- b";
+  assertEquals(extractNextSteps(groups).map((t) => t.title), ["a", "b"]);
+  for (const note of ["### 2. Megjegyzések", "### Összefoglaló ütemezés", "### C. Ütemezés a beadási határidőhöz", "### Fontos tudnivalók", "### Kockázatok"]) {
+    const md = `## Következő lépések\n### 1. lépés: Jogosultság\n- ellenőrzés\n${note}\n- nem lépés\n| Mi | Mikor |\n|---|---|\n| x | y |`;
+    assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [["Jogosultság", "ellenőrzés"]], note);
+  }
+});
+
 // Péter's phone test 12-05 15:08 (Marveen 10532): "### N. fázis – ..." headings over "- [ ] **Step** text" bullets
 // gave the three phase headings as tasks ("fázis – Azonnali teendők") and dropped the steps.
 const PHASES = [

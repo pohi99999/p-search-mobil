@@ -55,8 +55,15 @@ const STEP_HEADING = /^(?:\d+[.)]\s*(?:lépés|step)?|(?:lépés|step)\s*\d+[.)]
  */
 const YEAR_HEADING = /^\d{4}\./;
 const PERIOD_HEADING = /^(?:\d+[.)]?\s*(?:fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)\b|(?:fázis|szakasz|ütem|phase|stage)\s*\d+\b)/i;
-/** A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps. */
-const NOTE_HEADING = /^(?:\d+[.)]\s*|[A-ZÁÉÍÓÖŐÚÜŰ][.)]\s*)?(?:megjegyzés|összefoglal|ütemez|kockázat|fontos|tipp|forrás|note|summary|timeline|risk)/i;
+/**
+ * A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps.
+ * The first word must be the whole note word, and the heading must not name an action ("beszerzése", "felmérése"):
+ * "### 1. Fontos dokumentumok beszerzése", "### 2. Forrásigény felmérése", "### Kockázatok felmérése" are steps
+ * (Ellenőr 10534: the prefix match turned three such step headings into 0 tasks).
+ */
+const NOTE_HEADING = /^(?:\d+[.)]\s*|[A-ZÁÉÍÓÖŐÚÜŰ][.)]\s*)?(?:megjegyzés(?:ek)?|összefoglal(?:ó|ás)|ütemezés|ütemterv|kockázat(?:ok)?|fontos|tipp(?:ek)?|forrás(?:ok)?|notes?|summary|timeline|risks?)(?=$|[\s:.,;–-])/i;
+const ACTION_NOUN = /[áé]s[ae](?=$|[\s:.,;–-])/i;
+const isNoteHeading = (text: string): boolean => NOTE_HEADING.test(text) && !ACTION_NOUN.test(text);
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 /** A table delimiter row, with or without the outer pipes: "|---|:--|", "--|--". */
 const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/;
@@ -141,7 +148,7 @@ export function extractNextSteps(markdown: string): PlanTask[] {
     if (h) {
       if (level === 0 || h[1].length <= level) break;
       const text = cleanInline(line.replace(/^\s*#+\s+/, ""));
-      skipBlock = NOTE_HEADING.test(text);
+      skipBlock = isNoteHeading(text);
       if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text) && !PERIOD_HEADING.test(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
         current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], kind: "heading" };
