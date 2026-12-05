@@ -256,7 +256,7 @@ export function AuthScreen() {
           its top was cut off (web, measured). A ScrollView keeps it centred when it fits and scrollable when not. */}
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" testID="auth-scroll">
       <Surface style={styles.surface} elevation={4}>
-        <View style={styles.header}>
+        <View style={styles.header} testID="auth-header">
           <Text variant="headlineMedium" role="heading" aria-level={1} style={{ fontWeight: 'bold', color: theme.colors.primary }}>
             P-Search
           </Text>
@@ -280,7 +280,7 @@ export function AuthScreen() {
           ))}
         </View>
 
-        <View style={styles.form}>
+        <View style={styles.form} testID="auth-form">
           <TextInput
             label="E-mail cím"
             left={<TextInput.Icon icon={(props) => <MaterialCommunityIcons name="email" {...props} />} {...DECORATIVE_ICON_PROPS} testID="auth-email-icon" />}
@@ -529,23 +529,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.bg,
   },
+  // Marveen 10699 (12-05): at 360x780 the sign-in button ended at 792 px, 12 px under the first screen (measured, live
+  // too). The space comes out of the gaps above it (26 px); the side paddings stay, so no text wraps differently.
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
   surface: {
     // On a laptop the card filled the window (a 1192 px wide button at 1280, 2026-11-13).
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    // 20, not 24 (round 12-03): with the intro the sign-in button has to stay in the first screen at 360x780.
+    // 20, not 24 (round 12-03), and 16 on top (12-05): the sign-in button has to stay in the first screen at 360x780.
     padding: 20,
+    paddingTop: 16,
     borderRadius: 16,
     backgroundColor: tokens.surface,
   },
   promise: {
-    marginBottom: 12,
+    marginBottom: 10,
     gap: 6,
   },
   promiseRow: {
@@ -571,11 +575,11 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    // 14, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
-    marginBottom: 14,
+    // 10, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
+    marginBottom: 10,
   },
   form: {
-    gap: 16,
+    gap: 12,
   },
   input: {
     backgroundColor: tokens.surface,
