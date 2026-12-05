@@ -1,12 +1,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { contrastRatio } from '../../test-utils/contrast';
-import { HomeScreen, FAB_IDLE_LABEL, FAB_SEARCHING_LABEL } from '../HomeScreen';
+import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { BRAND_BLUE } from '../../config/brand';
 import { HomeHeaderActions } from '../../components/HomeHeaderActions';
-import { tokens } from '../../config/tokens';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -132,9 +129,11 @@ jest.mock('../../components/MatchCard', () => ({
 jest.mock('../GrantDetailScreen', () => ({
   GrantDetailView: 'GrantDetailView',
 }));
-jest.mock('../../components/HomeStatusHeader', () => ({
-  HomeStatusHeader: 'HomeStatusHeader',
-}));
+// "B) Idővonal": the top bar, the status line and the summary have their own tests (components/home); here only
+// what Home hands them.
+jest.mock('../../components/home/HomeTopBar', () => ({ HomeTopBar: 'HomeTopBar' }));
+jest.mock('../../components/home/HomeStatusLine', () => ({ HomeStatusLine: 'HomeStatusLine' }));
+jest.mock('../../components/home/MatchSummaryHero', () => ({ MatchSummaryHero: 'MatchSummaryHero' }));
 // Round 11-21 (#2, #4): set per test; by default a first visit and no freshness line.
 const mockHomeStatus: { previousVisit: string | null | undefined; freshness: unknown } = { previousVisit: null, freshness: null };
 jest.mock('../../hooks/useHomeStatus', () => ({
@@ -223,13 +222,14 @@ describe('HomeScreen', () => {
       (useHomeData as jest.Mock).mockReturnValue(hook);
       return { hook, root: renderScreen() };
     };
-    const fabs = (root: any) => root.root.findAll((n: any) => n.props.testID === 'new-search-fab');
+    // "B) Idővonal": the search is the top bar's button; without it the bar gets no onSearch.
+    const canSearch = (root: any) => typeof root.root.findByType('HomeTopBar').props.onSearch === 'function';
 
     it.each(['profile', 'matches'] as const)('%s: the error state, without the empty state and the search button', (kind) => {
       const { root } = failed(kind);
       expect(root.root.findByType('HomeLoadError').props.kind).toBe(kind);
       expect(root.root.findAllByType('HomeEmptyState')).toHaveLength(0);
-      expect(fabs(root)).toHaveLength(0);
+      expect(canSearch(root)).toBe(false);
     });
 
     it('Újra calls retryLoad, not the search', () => {
@@ -243,7 +243,7 @@ describe('HomeScreen', () => {
       const { root } = failed('matches', [{ id: 'm1', status: 'new', match_score: 90 }]);
       expect(root.root.findAllByType('HomeLoadError')).toHaveLength(0);
       expect(root.root.findAllByType('FlatList').length).toBeGreaterThan(0);
-      expect(fabs(root).length).toBeGreaterThan(0);
+      expect(canSearch(root)).toBe(true);
     });
 
     it('no load error: the empty state and the search button, as before', () => {
@@ -254,7 +254,7 @@ describe('HomeScreen', () => {
       const root = renderScreen();
       expect(root.root.findAllByType('HomeLoadError')).toHaveLength(0);
       expect(root.root.findByType('HomeEmptyState')).toBeTruthy();
-      expect(fabs(root).length).toBeGreaterThan(0);
+      expect(canSearch(root)).toBe(true);
     });
   });
 
@@ -310,28 +310,9 @@ describe('HomeScreen', () => {
     expect(mockNavigation.navigate).not.toHaveBeenCalledWith('ActionPlan', expect.anything());
   });
 
-  // Card [I]: the FAB label was the MD3 default #21005D on #1976D2, 3.73:1.
-  // Round 6 follow-up (Ellenőr 9241 remark 1): the button's fill is BRAND_BLUE, and a test now says so; before, the
-  // fill could go back to the old blue with every test green.
-  it('the search button label meets WCAG AA on the button blue', () => {
-    (useHomeData as jest.Mock).mockReturnValue({
-      loading: false,
-      profile: { company_name: 'Test Company' },
-      matches: [{ id: '1', grants: {} }],
-      isPro: false,
-      fetchData: jest.fn(),
-      signOut: jest.fn(),
-      handleNewSearch: jest.fn(),
-    });
-    const root = renderScreen();
-    const fab = root.root.findByProps({ testID: 'new-search-fab' });
-    const fill = Object.assign({}, ...[fab.props.style].flat(Infinity).filter(Boolean)).backgroundColor;
-    expect(fill).toBe(tokens.fill);
-    expect(contrastRatio(fab.props.color, fill)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  // Péter 10518: while searching, the FAB label stayed greyed out (Paper's disabled colours) and overflowed on web.
-  it.each([true, false])('the search button keeps a readable label and only searches when idle (searching=%s)', (searching) => {
+  // "B) Idővonal" (Péter 20098): the new search is the top bar's button; it searches only when idle (Péter 10518: a press
+  // while searching started nothing, and must keep doing so). The button's own look: HomeTopBar.test.
+  it.each([true, false])('the top bar carries the search, busy while searching (searching=%s)', (searching) => {
     const handleNewSearch = jest.fn();
     (useHomeData as jest.Mock).mockReturnValue({
       loading: false,
@@ -339,24 +320,17 @@ describe('HomeScreen', () => {
       hasSearched: true,
       profile: { company_name: 'Test Company' },
       matches: [{ id: '1', grants: {} }],
-      isPro: false,
+      isPro: true,
       fetchData: jest.fn(),
       signOut: jest.fn(),
       handleNewSearch,
     });
     const root = renderScreen();
-    const fab = root.root.findByProps({ testID: 'new-search-fab' });
-    expect(fab.props.disabled).toBeFalsy();
-    expect(contrastRatio(fab.props.color, BRAND_BLUE)).toBeGreaterThanOrEqual(4.5);
-    expect(fab.props.accessibilityState).toEqual({ busy: searching, disabled: searching });
-    act(() => { fab.props.onPress(); });
+    const bar = root.root.findByType('HomeTopBar');
+    expect(bar.props.searching).toBe(searching);
+    expect(bar.props.isPro).toBe(true);
+    act(() => { bar.props.onSearch(); });
     expect(handleNewSearch).toHaveBeenCalledTimes(searching ? 0 : 1);
-    expect(fab.props.label).toBe(searching ? FAB_SEARCHING_LABEL : FAB_IDLE_LABEL);
-  });
-
-  // Paper places a static-icon FAB label by its width; a longer searching label ran out of the button on web.
-  it('the searching label is not longer than the idle label', () => {
-    expect(FAB_SEARCHING_LABEL.length).toBeLessThanOrEqual(FAB_IDLE_LABEL.length);
   });
 
   // Owner decision 2026-10-04 (card bc8e4135): no ad inside the list, only the bottom banner.
@@ -381,10 +355,9 @@ describe('HomeScreen', () => {
     expect(root.root.findAll((n) => (n.type as unknown) === 'BannerAd')).toHaveLength(0);
   });
 
-  // Owner test 2026-10-04: the FAB sat on the banner / under the navigation bar.
-  it('wide: keeps the FAB above the navigation-bar inset, and above the banner once it is measured', () => {
-    mockLayoutMode = 'wide';
-    mockInsets.bottom = 48;
+  // Feature 5 (12-05): on a phone the tab bar under the screen takes the inset; on a wide screen the banner does.
+  it.each([['compact', false], ['wide', true]] as const)('%s: the banner adds the bottom inset: %s', (mode, inset) => {
+    mockLayoutMode = mode;
     (useHomeData as jest.Mock).mockReturnValue({
       loading: false,
       profile: { company_name: 'Test' },
@@ -395,46 +368,8 @@ describe('HomeScreen', () => {
       handleNewSearch: jest.fn(),
     });
     const root = renderScreen();
-    const fabBottom = () => {
-      const fab = root.root.find((n) => n.props.testID === 'new-search-fab' && n.props.style !== undefined);
-      return [fab.props.style].flat(3).reduce((acc: Record<string, unknown>, x: Record<string, unknown>) => ({ ...acc, ...(x || {}) }), {}).bottom;
-    };
-    expect(fabBottom()).toBe(48 + 4);
-
-    const banner = root.root.find((n) => (n.type as unknown) === 'AdBanner');
-    act(() => {
-      banner.props.onHeightChange(98);
-    });
-    expect(fabBottom()).toBe(98 + 4);
-    mockInsets.bottom = 0;
+    expect(root.root.find((n) => (n.type as unknown) === 'AdBanner').props.bottomInset).toBe(inset);
     mockLayoutMode = 'compact';
-  });
-
-  // Feature 5 (12-05): on a phone the tab bar under the screen takes the inset, so the FAB and the banner do not add it.
-  it('compact: the FAB sits just above the screen bottom or the banner, and the banner adds no inset', () => {
-    mockInsets.bottom = 48;
-    (useHomeData as jest.Mock).mockReturnValue({
-      loading: false,
-      profile: { company_name: 'Test' },
-      matches: [{ id: '1', title: 'Match 1', grants: {} }],
-      isPro: false,
-      fetchData: jest.fn(),
-      signOut: jest.fn(),
-      handleNewSearch: jest.fn(),
-    });
-    const root = renderScreen();
-    const fabBottom = () => {
-      const fab = root.root.find((n) => n.props.testID === 'new-search-fab' && n.props.style !== undefined);
-      return [fab.props.style].flat(3).reduce((acc: Record<string, unknown>, x: Record<string, unknown>) => ({ ...acc, ...(x || {}) }), {}).bottom;
-    };
-    expect(fabBottom()).toBe(4);
-    const banner = root.root.find((n) => (n.type as unknown) === 'AdBanner');
-    expect(banner.props.bottomInset).toBe(false);
-    act(() => {
-      banner.props.onHeightChange(50);
-    });
-    expect(fabBottom()).toBe(50 + 4);
-    mockInsets.bottom = 0;
   });
 
   it('compact: no icon row in the header (the bottom tab bar has those screens)', () => {
@@ -446,12 +381,13 @@ describe('HomeScreen', () => {
     expect(root.root.findAll((n) => n.props.testID === 'home-header-actions')).toHaveLength(0);
   });
 
-  // Péter's test 2026-11-07 (P2-3): the wide button sat on "Részletek" at the top of the list too.
+  // Péter's test 2026-11-07 (P2-3) and UX round 12-03 (#5): the round floating button stood on the cards' buttons.
+  // "B) Idővonal": there is none on any home state; the top bar searches.
   it.each([
-    ['a list', [{ id: '1', grants: {} }], false, false],
-    ['a list while searching', [{ id: '1', grants: {} }], true, true],
-    ['the empty screen', [], false, true],
-  ])('on %s the search button is extended: %#', (_name, matches, searching, extended) => {
+    ['a list', [{ id: '1', grants: {} }], false],
+    ['a list while searching', [{ id: '1', grants: {} }], true],
+    ['the empty screen', [], false],
+  ])('on %s there is no floating search button', (_name, matches, searching) => {
     (useHomeData as jest.Mock).mockReturnValue({
       loading: false,
       searching,
@@ -463,8 +399,8 @@ describe('HomeScreen', () => {
       handleNewSearch: jest.fn(),
     });
     const root = renderScreen();
-    const fab = root.root.find((n) => n.props.testID === 'new-search-fab' && typeof n.type === 'string');
-    expect(fab.props.extended).toBe(extended);
+    expect(root.root.findAll((n) => n.type === 'AnimatedFAB' || n.type === 'FAB')).toHaveLength(0);
+    expect(root.root.findByType('HomeTopBar').props.onSearch).toEqual(expect.any(Function));
   });
 
   // Péter's test 2026-11-07: pinned above the list, the tester card took the phone's height from the matches.
@@ -480,14 +416,14 @@ describe('HomeScreen', () => {
     });
     const root = renderScreen();
     const list = root.root.findByType('FlatList');
-    // vc23: the header is HomeListHeader: the tester card first, then the search summary, then the status lines
-    // (HomeStatusHeader, Kenshin's round 11-21 #2/#4) as its child.
+    // vc23: the header is HomeListHeader: the tester card first, then the search summary, then the status line
+    // ("B) Idővonal": HomeStatusLine, which took over Kenshin's round 11-21 #2/#4 lines) as its child.
     const { HomeListHeader } = require('../../components/HomeListHeader');
     expect(list.props.ListHeaderComponent.type).toBe(HomeListHeader);
     expect(list.props.ListHeaderComponent.props.showTester).toBe(true);
     // filter(Boolean): the trial countdown's slot is null without a trial (feature 1, 12-05).
     const headerChildren = ([].concat(list.props.ListHeaderComponent.props.children) as any[]).filter(Boolean);
-    expect(headerChildren[0]?.type).toBe('HomeStatusHeader');
+    expect(headerChildren[0]?.type).toBe('HomeStatusLine');
     expect(root.root.findAll((n) => n.type === 'TesterProgress' && n.parent?.type !== 'FlatList')).toHaveLength(0);
   });
 
@@ -580,7 +516,7 @@ describe('HomeScreen', () => {
     expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
   });
 
-  it('calls handleNewSearch on FAB press', () => {
+  it('calls handleNewSearch from the top bar', () => {
     const mockHandleNewSearch = jest.fn();
     (useHomeData as jest.Mock).mockReturnValue({
       loading: false,
@@ -593,9 +529,8 @@ describe('HomeScreen', () => {
     });
 
     const root = renderScreen();
-    const fab = root.root.find((n) => n.props.testID === 'new-search-fab' && typeof n.type === 'string');
     act(() => {
-      fab.props.onPress();
+      root.root.findByType('HomeTopBar').props.onSearch();
     });
 
     expect(mockHandleNewSearch).toHaveBeenCalled();
@@ -755,15 +690,14 @@ describe('HomeScreen', () => {
   describe('round 11-21: J3 and the missing tests', () => {
     const base = { isPro: false, fetchData: jest.fn(), retryLoad: jest.fn(), signOut: jest.fn(), handleNewSearch: jest.fn() };
 
-    // H9: the greeting is the page's level-1 heading (#264).
-    it('the greeting is a level-1 heading', () => {
+    // H9: the page has one level-1 heading (#264). "B) Idővonal": it is the top bar's "P-Search" (HomeTopBar.test),
+    // and the screen renders no other heading of its own.
+    it('one top bar, and no other level-1 heading on the screen', () => {
       (useHomeData as jest.Mock).mockReturnValue({ ...base, loading: false, profile: { company_name: 'Teszt Kft.' }, matches: [] });
       let root: any;
       act(() => { root = renderer.create(<HomeScreen navigation={{ navigate: jest.fn(), replace: jest.fn() } as any} />); });
-      const headings = root.root.findAll((n: any) => n.type === 'Text' && n.props.role === 'heading');
-      expect(headings).toHaveLength(1);
-      expect(headings[0].props['aria-level']).toBe(1);
-      expect([].concat(headings[0].props.children).join('')).toContain('Üdv, Teszt Kft.!');
+      expect(root.root.findAllByType('HomeTopBar')).toHaveLength(1);
+      expect(root.root.findAll((n: any) => n.type === 'Text' && n.props.role === 'heading')).toHaveLength(0);
     });
 
     // H10: the tester card stays in the error state too.
@@ -775,9 +709,9 @@ describe('HomeScreen', () => {
       expect(root.root.findAllByType('TesterProgress')).toHaveLength(1);
     });
 
-    // J3: the "Korábbi találatok" toggle keeps out of the round search button's column.
-    it('the stale toggle leaves the search button column free', () => {
-      const { STALE_TOGGLE_GUTTER } = require('../HomeScreen');
+    // J3: the "Korábbi találatok" toggle kept out of the round search button's column. "B) Idővonal": that button is
+    // gone, so the toggle has no right gutter any more.
+    it('the stale toggle has no gutter for a floating button', () => {
       const fresh = { id: 'f1', status: 'new', match_score: 90, created_at: '', grants: {} };
       const stale = { id: 's1', status: 'stale', match_score: 50, created_at: '', grants: {} };
       (useHomeData as jest.Mock).mockReturnValue({ ...base, loading: false, profile: { company_name: 'T' }, matches: [fresh, stale] });
@@ -786,9 +720,7 @@ describe('HomeScreen', () => {
       let footer: any;
       act(() => { footer = renderer.create(root.root.findByType('FlatList').props.ListFooterComponent); });
       const toggle = footer.root.findByProps({ testID: 'home-stale-toggle' });
-      // the round button: 56 px wide, 16 px margin
-      expect(STALE_TOGGLE_GUTTER).toBeGreaterThanOrEqual(56 + 16);
-      expect(toggle.props.style.marginRight).toBe(STALE_TOGGLE_GUTTER);
+      expect(toggle.props.style.marginRight).toBeUndefined();
     });
   });
 
@@ -850,7 +782,7 @@ describe('round 11-21: new since the previous visit', () => {
   const header = (root: any) => {
     const list = root.root.findByType('FlatList');
     const children = [].concat(list.props.ListHeaderComponent.props.children);
-    return children.find((c: any) => c && c.type === 'HomeStatusHeader') as any;
+    return children.find((c: any) => c && c.type === 'HomeStatusLine') as any;
   };
   const isNewOf = (root: any, id: string) => {
     const list = root.root.findByType('FlatList');
@@ -973,33 +905,10 @@ describe('UX round 2026-12-03', () => {
     expect(controls(root).props.shown).toBe(2);
   });
 
-  it('with a list the round button is not on the cards at rest; it shows on scrolling back up, and while searching', () => {
+  it('the list header has no search button of its own (the top bar has it)', () => {
     (useHomeData as jest.Mock).mockReturnValue(base);
     const root = render();
-    const fab = () => root.root.findByType('AnimatedFAB');
-    const scroll = (y: number) => act(() => root.root.findByType('FlatList').props.onScroll({ nativeEvent: { contentOffset: { y } } }));
-    expect(fab().props.visible).toBe(false);
-    scroll(400);
-    expect(fab().props.visible).toBe(false);
-    scroll(300);
-    expect(fab().props.visible).toBe(true);
-    scroll(500);
-    expect(fab().props.visible).toBe(false);
-    scroll(300);
-    scroll(60);
-    expect(fab().props.visible).toBe(false);
-    // the header carries the search action instead
-    expect(controls(root).props.onSearch).toEqual(expect.any(Function));
-    (useHomeData as jest.Mock).mockReturnValue({ ...base, searching: true });
-    const busy = render();
-    expect(busy.root.findByType('AnimatedFAB').props.visible).toBe(true);
-    expect(controls(busy).props.searching).toBe(true);
-  });
-
-  it('on the empty screen the search button is always there', () => {
-    (useHomeData as jest.Mock).mockReturnValue({ ...base, matches: [] });
-    const root = render();
-    expect(root.root.findByType('AnimatedFAB').props.visible).toBe(true);
+    expect(controls(root).props.onSearch).toBeUndefined();
   });
 
   // Feature 6 (Péter 20014, 12-05): from 1024 px on the web the details sit beside the list.
