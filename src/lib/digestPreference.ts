@@ -46,8 +46,9 @@ export async function saveDigestPreference(enabled: boolean, now: Date = new Dat
 
 export const DIGEST_COPY = {
   title: 'Heti e-mail összefoglaló',
-  description: 'Hétfő reggel: az új, hozzád illő kiírások és a közelgő határidők. Bármikor kikapcsolhatod.',
-  question: 'Kérsz hetente egy e-mailt az új, hozzád illő kiírásokról és a közelgő határidőkről?',
+  // Round 12-09 (proposal 2): the same opt-in covers the reminders (deadline-reminders), so the consent names them.
+  description: 'Hétfő reggel: az új, hozzád illő kiírások és a közelgő határidők, és emlékeztető a követett pályázataid határideje és a Pro-próba vége előtt. Bármikor kikapcsolhatod.',
+  question: 'Kérsz hetente egy e-mailt az új, hozzád illő kiírásokról és a közelgő határidőkről, és emlékeztetőt a követett pályázataid határideje előtt?',
   yes: 'Igen, kérem',
   no: 'Most nem',
   saveError: 'Nem sikerült menteni. Próbáld újra.',
