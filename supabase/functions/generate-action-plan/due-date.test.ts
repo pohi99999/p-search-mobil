@@ -130,5 +130,15 @@ Deno.test("an anchor word elsewhere in the text does not stop a count from today
     "a beadási határidő utáni 3. napon",
     "a beadási határidő előtt 10. napon",
     "előtte 2 héttel",
+    // Ellenőr 10626 H1, H2, H12, H13: a qualifier, a comma or an article between the anchor and the count
+    "a projekt kezdete előtt legalább 2 héttel",
+    "a szerződés aláírása előtt minimum 3 nappal",
+    "a beadási határidő előtt, a 2. héten",
+    "a beadási határidő előtt az utolsó 2. héten",
   ]) assertEquals(parseDueText(t, TODAY, GRANT), null, t);
+  // the anchor is a whole word ("utánpótlás", "követelés" are not "után", "követő"), and a comma ends the clause after
+  // an instrumental count (Ellenőr 10626 M6, M8)
+  assertEquals(parseDueText("2 héttel az utánpótlás elfogadása", TODAY, GRANT), "2026-12-19");
+  assertEquals(parseDueText("3 nappal a követelések rendezése", TODAY, GRANT), "2026-12-08");
+  assertEquals(parseDueText("3 nappal, a szerződés aláírása előtt", TODAY, GRANT), "2026-12-08");
 });

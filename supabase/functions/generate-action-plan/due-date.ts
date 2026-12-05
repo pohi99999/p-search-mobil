@@ -30,8 +30,12 @@ const ORDINAL_OFFSET = /(?<![\d.])\d{1,2}\.\s*(?:hét|het|nap|hónap|honap)/i;
  * which say nothing of the starting point.
  */
 const ANCHOR_WORD = "(?<![a-záéíóöőúüű])(?:előtt|után|megelőző|követő)(?:i|e|a|en)?(?![a-záéíóöőúüű])";
-/** The anchor word right before a count: "előtt 2 héttel", "követő 30 napon", "előtti 2. héten". */
-const ANCHOR_BEFORE = new RegExp(`${ANCHOR_WORD}\\s+(?:az?\\s+)?$`, "i");
+/**
+ * The anchor word right before a count, with at most a comma, an article and one qualifier between: "előtt 2 héttel",
+ * "követő 30 napon", "előtti 2. héten", "előtt legalább 2 héttel", "előtt, a 2. héten", "előtt az utolsó 2. héten".
+ */
+const QUALIFIER = "(?:legalább|minimum|legfeljebb|maximum|legkésőbb|kb\\.|körülbelül|mintegy|nagyjából|utolsó|első)";
+const ANCHOR_BEFORE = new RegExp(`${ANCHOR_WORD},?\\s+(?:az?\\s+)?(?:${QUALIFIER}\\s+)?$`, "i");
 /** The anchor word after an instrumental count: "2 héttel a projekt kezdete előtt". */
 const ANCHOR_AFTER = new RegExp(`^[^,;]{0,40}?${ANCHOR_WORD}`, "i");
 const INSTRUMENTAL = /^(?:nappal|héttel|hettel|hónappal|honappal)$/i;
