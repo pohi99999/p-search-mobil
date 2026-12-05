@@ -782,3 +782,27 @@ describe('AuthScreen, 44 px targets', () => {
     expect(inside.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+// Marveen 10699 (12-05): at 360x780 the sign-in button ended at 792 px, 12 px under the first screen (measured, live
+// too). 26 px came out of the gaps above it (button at 766 px, measured in the browser). A layout cannot be measured
+// here, so this keeps the vertical spacing above the button from growing back: before it was 106 px, now 80.
+describe('AuthScreen, the sign-in button in the first screen', () => {
+  const { StyleSheet } = require('react-native');
+  it('the vertical spacing above the button stays within 80 px; the side paddings are unchanged (no new wraps)', () => {
+    let c!: renderer.ReactTestRenderer;
+    act(() => { c = renderer.create(<AuthScreen />); });
+    const flat = (testID: string, prop = 'style') => StyleSheet.flatten(c.root.findAll((n) => n.props.testID === testID && n.props[prop] !== undefined)[0].props[prop]);
+    const scroll = flat('auth-scroll', 'contentContainerStyle');
+    const surface = StyleSheet.flatten(c.root.findAll((n) => typeof n.type === 'string' && n.findAll((x) => x.props.testID === 'auth-header').length > 0 && StyleSheet.flatten(n.props.style)?.maxWidth === 440)[0].props.style);
+    const header = flat('auth-header');
+    const promise = flat('auth-promise');
+    const form = flat('auth-form');
+    const button = StyleSheet.flatten(c.root.findAllByType(Button).find((b: any) => b.props.children === 'Bejelentkezés')!.props.style);
+    const top = (s: any) => s.paddingTop ?? s.paddingVertical ?? s.padding ?? 0;
+    // two gaps in the form above the button: e-mail -> password -> button
+    const above = top(scroll) + top(surface) + header.marginBottom + promise.marginBottom + 2 * form.gap + (button.marginTop ?? 0);
+    expect(above).toBeLessThanOrEqual(80);
+    expect(scroll.paddingHorizontal ?? scroll.padding).toBe(20);
+    expect(surface.padding).toBe(20);
+  });
+});
