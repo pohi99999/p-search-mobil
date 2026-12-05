@@ -12,6 +12,7 @@ import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
 import { GrantHero } from '../components/detail/GrantHero';
+import { MainActionButton } from '../components/detail/MainActionButton';
 import { MatchFeedback } from '../components/MatchFeedback';
 import type { GrantDetailScreenProps, RootStackNavigationProp } from '../types/navigation';
 import type { MatchWithGrant } from '../hooks/useHomeData';
@@ -249,16 +250,9 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
       <View style={[styles.bottomBar, { paddingBottom: 12 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-bar">
         {mainAction ? (
           <>
-            <Button
-              mode="contained"
-              onPress={mainAction.onPress}
-              style={styles.mainButton}
-              contentStyle={styles.mainButtonContent}
-              labelStyle={styles.mainButtonLabel}
-              testID={mainAction.testID}
-            >
+            <MainActionButton onPress={mainAction.onPress} style={styles.mainButton} testID={mainAction.testID}>
               {mainAction.label}
-            </Button>
+            </MainActionButton>
             <IconButton
               icon="message-text-outline"
               mode="outlined"
@@ -275,8 +269,8 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             mode="outlined"
             icon="message-text-outline"
             onPress={openCopilot}
-            style={styles.mainButton}
-            contentStyle={styles.mainButtonContent}
+            style={styles.copilotWide}
+            contentStyle={styles.copilotWideContent}
             accessibilityLabel="Kérdezz a Copilottól erről a találatról"
             testID="grant-detail-copilot"
           >
@@ -430,18 +424,17 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.line,
     backgroundColor: tokens.bg,
   },
+  // The label wraps at a large font instead of being cut (MainActionButton; Ellenőr 10682).
   mainButton: {
+    flex: 1,
+  },
+  // An expired grant: the Copilot is the only action, as wide and tall as the main one.
+  copilotWide: {
     flex: 1,
     borderRadius: 14,
   },
-  // 52 px: the screen's one main action; the label may take two lines at a large font instead of being cut.
-  mainButtonContent: {
+  copilotWideContent: {
     minHeight: 52,
-  },
-  mainButtonLabel: {
-    fontFamily: FONT.semibold,
-    fontWeight: 'normal',
-    fontSize: 16,
   },
   copilotIcon: {
     width: 56,
