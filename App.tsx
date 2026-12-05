@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { EmailConfirmationGate } from './src/components/EmailConfirmationGate';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Provider as PaperProvider } from 'react-native-paper';
@@ -53,6 +53,10 @@ const theme = appTheme;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
+  // Feature 6 (12-05): the web frame widens on the home screen only (its list and details side by side).
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const [routeName, setRouteName] = useState<string | undefined>(undefined);
+  const syncRoute = () => setRouteName(navigationRef.getCurrentRoute()?.name);
 
   useEffect(() => {
     // MobileAds SDK inicializálása biztonságosan try-catch blokkban
@@ -81,8 +85,8 @@ export default function App() {
       <ProfileProvider>
         <PaperProvider theme={theme}>
         <EmailConfirmationGate>
-        <NavigationContainer>
-          <WebFrame>
+        <NavigationContainer ref={navigationRef} onReady={syncRoute} onStateChange={syncRoute}>
+          <WebFrame wide={routeName === 'Home'}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             {session && session.user ? (
               <>

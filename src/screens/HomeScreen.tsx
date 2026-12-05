@@ -27,6 +27,7 @@ import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/m
 import type { GrantKind } from '../lib/grantKind';
 import { useLayoutMode } from '../lib/layoutMode';
 import { tokens } from '../config/tokens';
+import { GrantDetailView } from './GrantDetailScreen';
 
 /** FAB labels; the searching one must not be wider than the idle one (see the FAB below). */
 export const FAB_IDLE_LABEL = 'Új AI-keresés';
@@ -72,6 +73,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // UX round 2026-12-03 (Lumen #3): the order and the kind filter of the fresh matches, on the device.
   const [sort, setSort] = useState<MatchSort>('recommended');
   const [kind, setKind] = useState<GrantKind | null>(null);
+  // Feature 6 (12-05): on a wide web window the details of the picked card show beside the list.
+  const [picked, setPicked] = useState<{ id: string; rank: number } | null>(null);
 
   // UX round 2026-12-03 (Lumen #5): the round search button stood on the card text (measured: 2-6 text lines under it at
   // 360-412 px). With a list, the search is a button in the list header now; the round button shows only while the
@@ -121,7 +124,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       item={item}
       rank={index + 1}
       isNew={isNewMatch(item, previousVisit)}
-      onPress={() => navigation.navigate('GrantDetail', { match: item, rank: index + 1 })}
+      onPress={() => (split ? setPicked({ id: item.id, rank: index + 1 }) : navigation.navigate('GrantDetail', { match: item, rank: index + 1 }))}
+      selected={split && item.id === shownItem?.id}
     />
   );
   // vc23 (Lumen L3): the first cards come in one after the other; the rest (and the stale ones) appear as they are,
@@ -136,6 +140,23 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
   const fresh = sortMatches(filterByKind(freshAll, activeKind), sort);
   const staleExpanded = staleOpen ?? fresh.length === 0;
+  // Feature 6: list and details side by side from 1024 px (web). Until a card is picked the first one shows; a pick
+  // that left the list (a new search, a filter) falls back to the first one too.
+  const split = mode === 'wide' && !failedKind && matches.length > 0;
+  const pickedItem = picked ? [...fresh, ...stale].find((m) => m.id === picked.id) : undefined;
+  const shownItem = pickedItem ?? fresh[0] ?? stale[0];
+  const detailPane = split && shownItem ? (
+    <View style={styles.detailPane} testID="home-detail-pane">
+      <GrantDetailView
+        key={shownItem.id}
+        match={shownItem}
+        rank={pickedItem && picked ? picked.rank : 1}
+        navigation={navigation}
+        embedded
+        trackOpen={Boolean(pickedItem)}
+      />
+    </View>
+  ) : null;
   // Péter's test 2026-11-07: pinned above the list, the card took the phone's height from the matches. It scrolls away now.
   const testerProgress = showTesterProgress() ? <TesterProgress /> : null;
   const newCount = matches.filter((m) => isNewMatch(m, previousVisit)).length;
@@ -222,7 +243,9 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           </View>
         </>
       ) : (
+        <View style={split ? styles.split : styles.single}>
         <FlatList<MatchWithGrant>
+          style={split ? styles.listPane : undefined}
           data={fresh}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
@@ -235,6 +258,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           onScroll={onListScroll}
           scrollEventThrottle={32}
         />
+        {detailPane}
+        </View>
       )}
 
       {failedKind ? null : (
@@ -249,7 +274,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           icon={searching ? 'progress-clock' : 'magnify'}
           // Card [I]: the MD3 default label colour (onPrimaryContainer #21005D) on our blue was 3.73:1; white is 4.60:1.
           color="#FFFFFF"
-          style={[styles.fab, { bottom: fabBottom }]}
+          style={[styles.fab, { bottom: fabBottom }, split && styles.fabInList]}
           testID="new-search-fab"
           label={searching ? FAB_SEARCHING_LABEL : FAB_IDLE_LABEL}
           extended={matches.length === 0 || Boolean(searching)}
@@ -268,7 +293,32 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   );
 }
 
+/** Feature 6: the list column's width on a wide window; the details take the rest (up to WIDE_MAX_WIDTH in all). */
+export const LIST_PANE_WIDTH = 480;
+
 const styles = StyleSheet.create({
+  single: {
+    flex: 1,
+  },
+  split: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  listPane: {
+    width: LIST_PANE_WIDTH,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  detailPane: {
+    flex: 1,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.line,
+  },
+  // The round search button stays in the list column, so it never covers the details.
+  fabInList: {
+    right: undefined,
+    left: LIST_PANE_WIDTH - 56 - 32, // the FAB's own 16 px margin on both sides
+  },
   container: {
     flex: 1,
     backgroundColor: tokens.bg,
