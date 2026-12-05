@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { TaskItem } from '../TaskItem';
 import type { ActionTask } from '../../../types/database';
+import { tokens } from '../../../config/tokens';
 
 jest.mock('react-native-paper', () => {
   const React = require('react');
@@ -43,7 +44,7 @@ it('the title wraps at word boundaries on Android, not mid-word', () => {
 });
 
 // Round 2 (Lumen P2-7): a done task's title was #9E9E9E, 2.67:1 on white.
-it('a done task title is still readable: at least 4.5:1 on white', () => {
+it('a done task title is still readable: at least 4.5:1 on the card surface', () => {
   const { contrastRatio } = require('../../../test-utils/contrast');
   const done = { ...TASK, status: 'done' } as ActionTask;
   let root!: renderer.ReactTestRenderer;
@@ -51,5 +52,5 @@ it('a done task title is still readable: at least 4.5:1 on white', () => {
   const title = renderTitle(root.root.find((n) => (n.type as unknown) === 'List.Item'));
   const style = [title.props.style].flat(3).reduce((a: any, s: any) => ({ ...a, ...(s || {}) }), {});
   expect(style.textDecorationLine).toBe('line-through');
-  expect(contrastRatio(style.color, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(style.color, tokens.surface)).toBeGreaterThanOrEqual(4.5);
 });

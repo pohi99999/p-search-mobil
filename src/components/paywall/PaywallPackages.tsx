@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   purchaseButton: {
     width: '90%',
     borderRadius: 12,
-    backgroundColor: tokens.accentInk,
+    backgroundColor: tokens.fill,
   },
   purchaseButtonContent: {
     paddingVertical: 6,

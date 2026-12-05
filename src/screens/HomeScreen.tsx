@@ -282,7 +282,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           // and ran 38 px out). The full sentence is in the accessibility label.
           icon={searching ? 'progress-clock' : 'magnify'}
           // Card [I]: the MD3 default label colour (onPrimaryContainer #21005D) on our blue was 3.73:1; white is 4.60:1.
-          color="#FFFFFF"
+          color={tokens.onFill}
           style={[styles.fab, { bottom: fabBottom }, split && styles.fabInList]}
           testID="new-search-fab"
           label={searching ? FAB_SEARCHING_LABEL : FAB_IDLE_LABEL}
@@ -377,6 +377,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     margin: 16,
     right: 0,
-    backgroundColor: BRAND_BLUE,
+    backgroundColor: tokens.fill,
   },
 });

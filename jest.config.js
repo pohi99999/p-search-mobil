@@ -30,5 +30,7 @@ module.exports = {
   },
   moduleNameMapper: {
     '^test-renderer$': 'react-test-renderer',
+    // The Fraunces/Inter .ttf files (src/config/fonts.ts): binary, so a stub stands in for them.
+    '\\.(ttf|otf)$': '<rootDir>/src/test-utils/fontFileStub.js',
   },
 };

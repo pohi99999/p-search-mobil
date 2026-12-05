@@ -97,7 +97,7 @@ export const PaywallComparison = ({ packages, loading = false }: { packages: Pur
 
 // Colours on their backgrounds: #263238 on white 15.4:1; #1A237E on #E8EAF6 11.06:1; #1B5E20 on #E8EAF6 6.6:1;
 // #616161 on white 6.2:1 (checked in PaywallComparison.test.tsx).
-export const COMPARISON_COLORS = { text: tokens.ink, proText: tokens.heading, proBg: tokens.line, bg: '#FFFFFF' };
+export const COMPARISON_COLORS = { text: tokens.ink, proText: tokens.heading, proBg: tokens.line, bg: tokens.surface };
 
 const styles = StyleSheet.create({
   table: {

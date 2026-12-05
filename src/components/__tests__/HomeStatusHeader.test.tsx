@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { HomeStatusHeader } from '../HomeStatusHeader';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
+import { tokens } from '../../config/tokens';
 
 const texts = (tree: renderer.ReactTestRenderer) =>
   tree.root.findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string').map((n) => n.props.children as string);
@@ -48,7 +49,7 @@ describe('HomeStatusHeader (round 11-21 #2, #4)', () => {
     const tree = render({ newCount: 1, freshness });
     const newText = tree.root.findAll((n) => typeof n.type === 'string' && n.props.children === '1 új pályázat a legutóbbi látogatásod óta')[0];
     const freshText = tree.root.findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string' && n.props.children.startsWith('Pályázatlista'))[0];
-    expect(contrastRatio(textColor(newText.props.style), '#E3F2FD')).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(textColor(freshText.props.style), '#F5F5F5')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(newText.props.style), tokens.accentSoft)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(freshText.props.style), tokens.bg)).toBeGreaterThanOrEqual(4.5);
   });
 });

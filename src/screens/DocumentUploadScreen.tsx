@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
     color: tokens.heading,
   },
   primaryButton: {
-    backgroundColor: tokens.accentInk,
+    backgroundColor: tokens.fill,
   },
   missingProfileText: {
     marginTop: 12,

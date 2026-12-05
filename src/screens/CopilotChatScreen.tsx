@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
   },
   userBubble: {
-    backgroundColor: tokens.accentInk,
+    backgroundColor: tokens.fill,
     borderBottomRightRadius: 4,
   },
   aiBubble: {
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   userText: {
-    color: 'white',
+    color: tokens.onFill,
   },
   aiText: {
     color: tokens.ink,
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
   },
   userTimestamp: {
-    color: '#C5CAE9',
+    color: tokens.onFill,
   },
   aiTimestamp: {
     color: tokens.ink3,

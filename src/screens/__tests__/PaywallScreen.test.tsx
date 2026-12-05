@@ -9,6 +9,7 @@ import { Button, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { logger } from '../../utils/logger';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
+import { tokens } from '../../config/tokens';
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: jest.fn(),
@@ -126,9 +127,9 @@ describe('PaywallScreen', () => {
       (useBilling as jest.Mock).mockReturnValue({ ...mockBilling, isPro: true });
       let c!: renderer.ReactTestRenderer;
       await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
-      expect(contrastRatio(byTestID(c, 'active-pro-restore').props.textColor, '#FAFBFD')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(byTestID(c, 'active-pro-restore').props.textColor, tokens.bg)).toBeGreaterThanOrEqual(4.5);
       const note = c.root.findAll((n) => typeof n.props.children === 'string' && n.props.children.startsWith('A lemondás és a fizetési mód'))[0];
-      expect(contrastRatio(textColor(note.props.style), '#FAFBFD')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(textColor(note.props.style), tokens.bg)).toBeGreaterThanOrEqual(4.5);
     });
 
     it('a purchase made on this screen still gets the success screen', async () => {
@@ -347,7 +348,7 @@ describe('PaywallScreen', () => {
       (n) => n.type === 'Text' && typeof n.props.children === 'string' && n.props.children.startsWith('Az előfizetés automatikusan megújul'),
     )[0];
     expect(terms).toBeDefined();
-    expect(contrastRatio(textColor(terms.props.style), '#FAFBFD')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(terms.props.style), tokens.bg)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('shows an honest empty state, with no price and no purchase button, when packages is empty', async () => {

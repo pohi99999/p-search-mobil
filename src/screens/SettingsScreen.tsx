@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
     marginLeft: 16,
   },
   saveButton: {
-    backgroundColor: tokens.accentInk,
+    backgroundColor: tokens.fill,
     // The save button sat flush against the privacy card below it (review P1-8).
     marginBottom: 24,
   },

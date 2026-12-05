@@ -404,8 +404,8 @@ describe('round 11-21: the "Új" label', () => {
     expect(title.props.style.paddingTop).toBe(4);
   });
 
-  it('white on the label stays at least 4.5:1 (the stale card no longer fades it)', () => {
-    expect(contrastRatio('#FFFFFF', NEW_BADGE_BG)).toBeGreaterThanOrEqual(4.5);
+  it('the label text stays at least 4.5:1 on the label (the stale card no longer fades it)', () => {
+    expect(contrastRatio(tokens.onFill, NEW_BADGE_BG)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -485,11 +485,11 @@ describe('UX round 2026-12-03: the card labels', () => {
     expect(reason[0].props.numberOfLines).toBe(4);
   });
 
-  it('the amount is not in the link blue, and it is AA on white', async () => {
+  it('the amount is not in the link blue, and it is AA on the card surface', async () => {
     const t = await render(item());
     const amount = t.root.findAll((n) => typeof n.type === 'string' && [n.props.children].flat().join('').startsWith('Összeg:'))[0];
     const c = textColor(amount.props.style);
     expect(c.toLowerCase()).not.toBe(BRAND_BLUE.toLowerCase());
-    expect(contrastRatio(c, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(c, tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });

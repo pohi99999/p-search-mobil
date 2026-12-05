@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@expo-google-fonts/fraunces": "^0.4.1",
+    "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~56.0.14",
     "@expo/vector-icons": "^15.0.2",
     "@google/generative-ai": "^0.24.1",
@@ -17,6 +19,7 @@
     "expo-dev-client": "~56.0.20",
     "expo-document-picker": "~56.0.4",
     "expo-file-system": "~56.0.9",
+    "expo-font": "~56.0.7",
     "expo-print": "~56.0.4",
     "expo-secure-store": "~56.0.4",
     "expo-sharing": "~56.0.18",

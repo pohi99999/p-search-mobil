@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   primaryButton: {
-    backgroundColor: tokens.accentInk,
+    backgroundColor: tokens.fill,
     borderRadius: 8,
     paddingHorizontal: 8,
   },

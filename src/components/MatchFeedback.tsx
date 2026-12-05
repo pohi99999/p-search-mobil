@@ -4,7 +4,6 @@ import { Button, Text } from 'react-native-paper';
 import { scoreBand, setMatchFeedback, type MatchFeedback as Value } from '../services/events';
 import { logger } from '../utils/logger';
 import { getMatchFeedback, setStoredMatchFeedback, subscribeMatchFeedback } from '../lib/matchFeedbackStore';
-import { BRAND_BLUE } from '../config/brand';
 import { tokens } from '../config/tokens';
 
 // Card [G2]: the "Hasznos / Nem releváns" answer on a match, for the relevance metric of the closed test (Irisz M3-M5).
@@ -64,7 +63,7 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
           contentStyle={contentStyle}
           // Chosen: our blue with white text (4.60:1); not chosen: Paper's outlined (primary text on white).
           buttonColor={value === 'useful' ? SELECTED_BG : undefined}
-          textColor={value === 'useful' ? '#FFFFFF' : undefined}
+          textColor={value === 'useful' ? tokens.onFill : undefined}
           accessibilityLabel="Hasznos találat"
           icon="thumb-up-outline"
           onPress={() => choose('useful')}
@@ -80,7 +79,7 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
           contentStyle={contentStyle}
           // Chosen: our blue with white text (4.60:1); not chosen: Paper's outlined (primary text on white).
           buttonColor={value === 'not_relevant' ? SELECTED_BG : undefined}
-          textColor={value === 'not_relevant' ? '#FFFFFF' : undefined}
+          textColor={value === 'not_relevant' ? tokens.onFill : undefined}
           accessibilityLabel="Nem releváns találat"
           icon="thumb-down-outline"
           onPress={() => choose('not_relevant')}
@@ -100,7 +99,7 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
   );
 }
 
-const SELECTED_BG = BRAND_BLUE;
+const SELECTED_BG = tokens.fill;
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 8 },

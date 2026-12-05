@@ -1,6 +1,6 @@
 // The colour tokens (src/config/tokens.ts): every set fills every role, the text pairs meet WCAG AA in every set,
-// the `current` set is what the theme and the screens use today, and the active set is still `current`
-// (this step changes nothing on screen; the switch is the Wednesday round).
+// the `current` set is the earlier look kept as the rollback, and the app runs on Iránytű dark ("B) Idővonal",
+// Péter 20098, 12-05).
 import { appTheme, BRAND_BLUE, themeFor } from '../theme';
 import { ACTIVE_TOKEN_SET, TOKEN_SETS, tokens, type ColorTokens } from '../tokens';
 
@@ -33,7 +33,7 @@ const ratio = (a: RGBA, b: RGBA) => {
 
 const ROLES: (keyof ColorTokens)[] = [
   'bg', 'surface', 'surface2', 'line', 'lineStrong', 'ink', 'ink2', 'ink3', 'heading', 'accent', 'onAccent',
-  'accentInk', 'accentSoft', 'good', 'goodSoft', 'warn', 'warnSoft', 'bad', 'badSoft', 'pro',
+  'accentInk', 'accentSoft', 'good', 'goodSoft', 'warn', 'warnSoft', 'bad', 'badSoft', 'pro', 'fill', 'onFill',
 ];
 
 describe('colour tokens', () => {
@@ -57,6 +57,7 @@ describe('colour tokens', () => {
     for (const role of ['ink', 'ink2', 'ink3', 'heading', 'accentInk', 'pro'] as const)
       for (const [s, bg] of Object.entries(surfaces)) check(`${role} on ${s}`, parse(t[role]), bg);
     check('onAccent on accent', parse(t.onAccent), parse(t.accent));
+    check('onFill on fill', parse(t.onFill), parse(t.fill));
     for (const [fg, soft] of [['good', 'goodSoft'], ['warn', 'warnSoft'], ['bad', 'badSoft'], ['accentInk', 'accentSoft']] as const)
       check(`${fg} on ${soft}`, parse(t[fg]), over(t[soft], t.surface));
     for (const role of ['good', 'warn', 'bad'] as const) check(`${role} on surface`, parse(t[role]), surfaces.surface);
@@ -74,11 +75,13 @@ describe('colour tokens', () => {
     expect(c.lineStrong).toBe(th.colors.outline);
   });
 
-  it('the app runs on Iránytű light (Péter 20040), and the theme follows the tokens', () => {
-    expect(ACTIVE_TOKEN_SET).toBe('iranytuLight');
-    expect(tokens).toBe(TOKEN_SETS.iranytuLight);
+  it('the app runs on Iránytű dark (Péter 20098, "B) Idővonal"), and the theme follows the tokens', () => {
+    expect(ACTIVE_TOKEN_SET).toBe('iranytuDark');
+    expect(tokens).toBe(TOKEN_SETS.iranytuDark);
+    expect(appTheme.dark).toBe(true);
     expect(BRAND_BLUE).toBe(tokens.accentInk);
-    expect(appTheme.colors.primary).toBe(tokens.accentInk);
+    expect(appTheme.colors.primary).toBe(tokens.fill);
+    expect(appTheme.colors.onPrimary).toBe(tokens.onFill);
     expect(appTheme.colors.background).toBe(tokens.bg);
     expect(appTheme.colors.surface).toBe(tokens.surface);
     expect(appTheme.colors.onSurface).toBe(tokens.ink);
@@ -91,5 +94,19 @@ describe('colour tokens', () => {
     expect(contrast(th.colors.outline, th.colors.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(th.colors.outline, th.colors.background)).toBeGreaterThanOrEqual(3);
     for (const [k, v] of Object.entries(t)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9A-F]{6}$/i)]);
+  });
+
+  it('Iránytű dark: ink on the saffron primary, the field outline at least 3:1, no translucent colour, light theme kept', () => {
+    const t = TOKEN_SETS.iranytuDark;
+    const th = themeFor('iranytuDark');
+    expect(th.dark).toBe(true);
+    expect(th.colors.primary).toBe(t.fill);
+    expect(contrast(th.colors.onPrimary, th.colors.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(th.colors.outline, th.colors.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(th.colors.outline, th.colors.background)).toBeGreaterThanOrEqual(3);
+    for (const [k, v] of Object.entries(t)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9A-F]{6}$/i)]);
+    // the light set is still a whole theme (the rollback and the later light option)
+    expect(themeFor('iranytuLight').dark).toBe(false);
+    expect(themeFor('iranytuLight').colors.primary).toBe(TOKEN_SETS.iranytuLight.fill);
   });
 });

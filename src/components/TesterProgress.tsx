@@ -93,7 +93,7 @@ export const TesterProgress: React.FC = () => {
       <View style={styles.progressBox} testID="tester-progress-bar-box">
         <ProgressBar
           progress={progress}
-          color={isCompleted ? "#4CAF50" : BRAND_BLUE}
+          color={isCompleted ? tokens.good : BRAND_BLUE}
           style={styles.progressBar}
           accessibilityLabel={`Tesztelési napok: ${daysCount} a ${REQUIRED_DAYS}-ből`}
         />

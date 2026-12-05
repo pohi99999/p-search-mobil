@@ -46,15 +46,15 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     expect(onSort).toHaveBeenCalledWith('amount');
   });
 
-  it('the chosen order chip draws its icon white on the dark blue (was the theme blue, 1.5:1; visual review 12-05)', () => {
+  it('the chosen order chip draws its icon in onFill on the fill (was the theme blue, 1.5:1; visual review 12-05)', () => {
     const { t } = render({ sort: 'recommended' });
     const icons = (s: string) => {
       const chip = t.root.findAll((n) => n.props.testID === `match-sort-${s}`)[0];
       return chip.findAll((n) => n.props.source !== undefined && typeof n.props.color === 'string').map((n) => n.props.color);
     };
-    expect(icons('recommended')).toContain('#FFFFFF');
+    expect(icons('recommended')).toContain(tokens.onFill);
     expect(icons('deadline')).toContain(tokens.accentInk);
-    expect(icons('deadline')).not.toContain('#FFFFFF');
+    expect(icons('deadline')).not.toContain(tokens.onFill);
   });
 
   it('the header search button: 44 px, starts a search, and while searching it says so and does nothing', () => {

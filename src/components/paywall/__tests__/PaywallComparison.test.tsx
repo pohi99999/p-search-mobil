@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { COMPARISON_COLORS, PaywallComparison, comparisonRows, proPriceText } from '../PaywallComparison';
 import { contrastRatio } from '../../../test-utils/contrast';
+import { tokens } from '../../../config/tokens';
 
 const pkg = (identifier: string, packageType: string, priceString: string) =>
   ({ identifier, packageType, product: { identifier, title: identifier, priceString, introPrice: null, discounts: [] } }) as any;
@@ -63,7 +64,7 @@ describe('PaywallComparison', () => {
     for (const r of rows) expect(StyleSheet.flatten(r.props.style).minHeight).toBeGreaterThanOrEqual(44);
     expect(contrastRatio(COMPARISON_COLORS.text, COMPARISON_COLORS.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(COMPARISON_COLORS.proText, COMPARISON_COLORS.proBg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio('#1B5E20', COMPARISON_COLORS.proBg)).toBeGreaterThanOrEqual(3);
-    expect(contrastRatio('#616161', COMPARISON_COLORS.bg)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(tokens.good, COMPARISON_COLORS.proBg)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(tokens.ink3, COMPARISON_COLORS.bg)).toBeGreaterThanOrEqual(3);
   });
 });
