@@ -50,6 +50,12 @@ export interface ColorTokens {
   fill: string;
   /** Text and icons on `fill`. */
   onFill: string;
+  /** The night-blue summary block on the home screen ("55 -> 5"); `accent` (saffron) numbers sit on it too. */
+  hero: string;
+  /** Main text on `hero`. */
+  onHero: string;
+  /** Secondary text on `hero`. */
+  onHero2: string;
 }
 
 export type TokenSetName = 'current' | 'iranytuLight' | 'iranytuDark';
@@ -79,6 +85,9 @@ const current: ColorTokens = {
   pro: '#1A237E',
   fill: '#1565C0',
   onFill: '#FFFFFF',
+  hero: '#1A237E',
+  onHero: '#FFFFFF',
+  onHero2: '#C5CAE9',
 };
 
 // B) Iránytű, light: warm paper, ink, saffron as a fill with ink text, sage-green match, terracotta urgency.
@@ -109,6 +118,9 @@ const iranytuLight: ColorTokens = {
   pro: '#1F3A5F',
   fill: '#1F3A5F',
   onFill: '#FFFFFF',
+  hero: '#1F3A5F',
+  onHero: '#FFFCF6',
+  onHero2: '#C9D3E0',
 };
 
 // B) Iránytű, dark: night-blue ink as the base, paper-coloured text, saffron is the fill under ink text.
@@ -140,6 +152,9 @@ const iranytuDark: ColorTokens = {
   pro: '#F0C27A',
   fill: '#E8A33D',
   onFill: '#1B2433',
+  hero: '#1F3A5F',
+  onHero: '#F3EEE4',
+  onHero2: '#C9D3E0',
 };
 
 export const TOKEN_SETS: Record<TokenSetName, ColorTokens> = { current, iranytuLight, iranytuDark };

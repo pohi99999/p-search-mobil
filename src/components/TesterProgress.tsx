@@ -64,6 +64,9 @@ export const TesterProgress: React.FC = () => {
   const daysCount = Math.min(activeDays.length, REQUIRED_DAYS);
   const progress = daysCount / REQUIRED_DAYS;
   const isCompleted = daysCount >= REQUIRED_DAYS;
+  // "B) Idővonal" (Marveen 10667): once the 14 days are done the card leaves the home screen. Péter's phone still showed
+  // it open at 14/14, above the list, with nothing left to do.
+  if (isCompleted) return null;
 
   return (
     <Surface style={styles.container} elevation={1}>

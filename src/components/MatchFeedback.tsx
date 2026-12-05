@@ -1,6 +1,6 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Button, Text } from 'react-native-paper';
+import { Button, IconButton, Text } from 'react-native-paper';
 import { scoreBand, setMatchFeedback, type MatchFeedback as Value } from '../services/events';
 import { logger } from '../utils/logger';
 import { getMatchFeedback, setStoredMatchFeedback, subscribeMatchFeedback } from '../lib/matchFeedbackStore';
@@ -18,9 +18,9 @@ interface Props {
   /** Placement of the whole block (the card puts it in its actions row, the detail view under the reasoning). */
   style?: StyleProp<ViewStyle>;
   /**
-   * Round 6 (Lumen P2-1): on the card the "Részletek" button is the main action, so the two answers lose their
-   * border (text buttons, icon and label kept) and become 44 px tall targets. A chosen answer stays filled. The
-   * detail view keeps the outlined pair: there they are the only action.
+   * On the list card ("B) Idővonal", Marveen 10667): two 44 px icon buttons. The card itself is the main action, so a
+   * chosen answer is quiet too (a grey background and a filled icon), never filled with the main colour: Péter's phone
+   * showed a chosen "Nem releváns" as the strongest thing on the card. The detail view keeps the outlined pair.
    */
   quiet?: boolean;
 }
@@ -51,7 +51,43 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
     }
   };
 
-  const idle = quiet ? 'text' : 'outlined';
+  const error = failed ? (
+    <Text variant="bodySmall" style={styles.error} testID={`feedback-error-${matchId}`}>
+      Nem sikerült menteni, próbáld újra.
+    </Text>
+  ) : null;
+
+  if (quiet) {
+    const icon = (v: Value) => {
+      const on = value === v;
+      const base = v === 'useful' ? 'thumb-up' : 'thumb-down';
+      return (
+        <IconButton
+          key={v}
+          icon={on ? base : `${base}-outline`}
+          size={20}
+          iconColor={on ? tokens.ink : tokens.ink2}
+          containerColor={on ? QUIET_SELECTED_BG : undefined}
+          style={styles.icon}
+          onPress={() => choose(v)}
+          accessibilityLabel={v === 'useful' ? 'Hasznos találat' : 'Nem releváns találat'}
+          accessibilityState={{ selected: on, busy: saving }}
+          testID={v === 'useful' ? `feedback-useful-${matchId}` : `feedback-not-relevant-${matchId}`}
+        />
+      );
+    };
+    return (
+      <View style={[styles.wrap, style]}>
+        <View style={styles.iconRow}>
+          {icon('useful')}
+          {icon('not_relevant')}
+        </View>
+        {error}
+      </View>
+    );
+  }
+
+  const idle = 'outlined';
   // UX round 2026-12-03 (Lumen #5): the detail view's outlined pair is a 44 px target too (it was Paper's 40).
   const contentStyle = styles.quietContent;
   return (
@@ -90,22 +126,23 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
           Nem releváns
         </Button>
       </View>
-      {failed && (
-        <Text variant="bodySmall" style={styles.error} testID={`feedback-error-${matchId}`}>
-          Nem sikerült menteni, próbáld újra.
-        </Text>
-      )}
+      {error}
     </View>
   );
 }
 
 const SELECTED_BG = tokens.fill;
+/** The quiet chosen answer's background: a grey step above both card surfaces (fresh: surface, older: surface2). */
+export const QUIET_SELECTED_BG = tokens.lineStrong;
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { borderRadius: 8 },
   quietContent: { minHeight: 44 },
+  iconRow: { flexDirection: 'row', gap: 4 },
+  // 44 x 44 px targets; the IconButton's own margin would push them off the card's edge.
+  icon: { margin: 0, width: 44, height: 44, borderRadius: 12 },
   // #B3261E on white is 6.54:1 (Paper's error colour).
   error: { color: tokens.bad, marginTop: 4 },
 });

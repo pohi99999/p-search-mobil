@@ -112,7 +112,8 @@ describe('TesterProgress', () => {
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   });
 
-  it('shows completion message when required days are met', async () => {
+  // "B) Idővonal" (Marveen 10667): at 14/14 the card leaves the home screen instead of staying open with a thank-you.
+  it('renders nothing once the required days are met', async () => {
     const today = new Date().toISOString().split('T')[0];
     const existingDays = Array.from({ length: 14 }, (_, i) => `2026-06-${i+1}`);
     if (!existingDays.includes(today)) {
@@ -126,13 +127,7 @@ describe('TesterProgress', () => {
       root = renderer.create(<TesterProgress />);
     });
 
-    const completionInstances = root.root.findAll(
-      (node) =>
-        node.type === 'Text' &&
-        node.props.children === 'Köszönjük! Teljesítetted a 14 napos kötelező tesztelési fázist. 🎉'
-    );
-
-    expect(completionInstances.length).toBeGreaterThan(0);
+    expect(root.toJSON()).toBeNull();
   });
 });
 
