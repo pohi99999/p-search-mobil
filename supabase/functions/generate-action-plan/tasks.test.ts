@@ -163,6 +163,79 @@ Deno.test("under a markdown section title a '**1. Title**' line is a step and th
   ]);
 });
 
+// Two more shapes from the live re-measure of #320 (2026-12-05, v27): a grant plan with the steps in a table, and a
+// loan plan whose steps are numbered "### N. lépés: ..." headings with task-list bullets under them. Made-up wording.
+const TABLE_STEPS = [
+  "## 3. Következő lépések",
+  "",
+  "| # | Feladat | Határidő |",
+  "|---|---|---|",
+  "| 1 | A felhívás **1.1** pontjában szereplő feltételek áttekintése és a jogosultság rögzítése | Azonnal |",
+  "| 2 | Költségterv | Beadás előtt |",
+  "| 3 | A pályázat benyújtása | **2026. 11. 30.** |",
+  "",
+  "## 4. Kockázatok",
+  "| # | Feladat | Határidő |",
+  "|---|---|---|",
+  "| 1 | Nem feladat | - |",
+].join("\n");
+
+const STEP_HEADINGS = [
+  "## 3. Következő lépések",
+  "",
+  "A lépések a beadási határidőhöz igazodnak.",
+  "",
+  "### 1. lépés: Projekt- és igényfelmérés",
+  "- [ ] Döntés a telephelyről.",
+  "- [ ] A hitelösszeg meghatározása.",
+  "",
+  "### 2. lépés: Pénzügyi dokumentumok",
+  "- [ ] Beszámolók összegyűjtése.",
+  "",
+  "### 3. Fedezet biztosítása",
+  "- [ ] Értékbecslés.",
+].join("\n");
+
+Deno.test("a table that opens the section: one step per row, the task column is the title, the deadline is described", () => {
+  const tasks = extractNextSteps(TABLE_STEPS);
+  assertEquals(tasks.map((t) => t.title), [
+    "A felhívás 1.1 pontjában szereplő feltételek áttekintése és…",
+    "Költségterv",
+    "A pályázat benyújtása",
+  ]);
+  assertEquals(tasks[0].description, "A felhívás 1.1 pontjában szereplő feltételek áttekintése és a jogosultság rögzítése\nHatáridő: Azonnal");
+  assertEquals(tasks[2].description, "Határidő: 2026. 11. 30.");
+});
+
+Deno.test("in '| Lépés | Feladat |' the task column wins over the step number", () => {
+  const md = "## Következő lépések\n| Lépés | Feladat |\n|---|---|\n| 1 | Kapcsolatfelvétel |\n| 2 | Beadás |";
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Kapcsolatfelvétel", "Beadás"]);
+});
+
+Deno.test("a summary table after the steps adds no steps", () => {
+  const md = "## Következő lépések\n1. Első\n2. Második\n\n| Feladat | Határidő |\n|---|---|\n| Összefoglaló sor | x |";
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Első", "Második"]);
+});
+
+Deno.test("numbered '### N. lépés: Title' headings are the steps; the task-list bullets under them are the description", () => {
+  assertEquals(extractNextSteps(STEP_HEADINGS), [
+    { title: "Projekt- és igényfelmérés", description: "Döntés a telephelyről.\nA hitelösszeg meghatározása." },
+    { title: "Pénzügyi dokumentumok", description: "Beszámolók összegyűjtése." },
+    { title: "Fedezet biztosítása", description: "Értékbecslés." },
+  ]);
+});
+
+// Ellenőr 10509: the "## 4." and "**4." endings were covered only past MAX_TASKS, where the cut hid a leak.
+Deno.test("fewer than five steps: the next '##' section still ends the list", () => {
+  const md = "## 3. Következő lépések\n- Első\n- Második\n- Harmadik\n\n## 4. Kockázatok\n- Nem feladat";
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Első", "Második", "Harmadik"]);
+});
+
+Deno.test("a bold pseudo-heading section ends at the next '**4. ...**' line", () => {
+  const md = "**3. Következő lépések**\n- a\n- b\n**4. Összegzés**\n- Nem feladat";
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["a", "b"]);
+});
+
 Deno.test("no 'Következő lépések' section: no tasks (the caller falls back to 'Akcióterv áttekintése')", () => {
   assertEquals(extractNextSteps("## 1. Célok\n* **Cél:** valami\n* másik cél"), []);
 });
