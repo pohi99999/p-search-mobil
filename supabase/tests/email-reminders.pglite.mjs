@@ -69,6 +69,16 @@ test('the service role records a reminder; the same reminder twice is rejected',
   await as('service_role', null, `insert into public.email_reminders_sent (user_id, kind, ref) values ($1, 'deadline_3', 'g1:2026-12-19')`, [ME]);
 });
 
+// Ellenőr 10566: a key on (user_id, kind) alone would pass the test above, and then a second followed grant, or a moved
+// deadline, could never be recorded. The rows here are the same kind with different refs.
+test('two grants, or a moved deadline, are separate rows of the same kind; RLS stays on behind the revoke', async () => {
+  for (const ref of ['g2:2026-12-19', 'g3:2026-12-19', 'g2:2026-12-20']) {
+    await as('service_role', null, `insert into public.email_reminders_sent (user_id, kind, ref) values ($1, 'deadline_14', $2)`, [ME, ref]);
+  }
+  const { rows } = await db.query(`select relrowsecurity from pg_class where oid = 'public.email_reminders_sent'::regclass`);
+  assert.equal(rows[0].relrowsecurity, true);
+});
+
 test('only the known kinds', async () => {
   await assert.rejects(
     as('service_role', null, `insert into public.email_reminders_sent (user_id, kind, ref) values ($1, 'marketing', 'x')`, [ME]),
@@ -98,5 +108,5 @@ test('a deleted user takes their rows', async () => {
 test('without pg_cron the migration skips the schedule and still applies; it can be replayed', async () => {
   await db.exec(MIGRATION);
   const { rows } = await db.query(`select count(*)::int as n from public.email_reminders_sent where user_id = $1`, [ME]);
-  assert.equal(rows[0].n, 2, 'replay keeps the rows');
+  assert.equal(rows[0].n, 5, 'replay keeps the rows');
 });

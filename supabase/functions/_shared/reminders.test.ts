@@ -94,3 +94,12 @@ Deno.test('the text: subject by content, the deadline line, the trial paragraph 
   assert(out.html.includes('href="https://u.example/x?u=1&amp;t=2"'));
   assert(!/[—]/.test(out.text + out.subject), 'no em dash');
 });
+
+// Ellenőr 10566 R24: the grant title comes from a third party (the grants table), so the HTML line must be escaped.
+Deno.test('the grant title is escaped in the HTML, plain in the text', () => {
+  const [item] = deadlineReminders([grant('x', '2026-12-08', { title: '<b>"Zöld" & Társa</b>' })], new Set(), NOW);
+  const out = renderReminder({ companyName: null, items: [item], appUrl: 'https://app.example', unsubscribeUrl: 'https://u.example/x' });
+  assert(out.html.includes('&lt;b&gt;&quot;Zöld&quot; &amp; Társa&lt;/b&gt;: beadási határidő'), out.html);
+  assert(!out.html.includes('<b>'));
+  assert(out.text.includes('<b>"Zöld" & Társa</b>: beadási határidő'));
+});
