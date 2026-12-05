@@ -6,6 +6,7 @@ import { formatGrantAmount } from '../lib/grantAmount';
 import { grantKindLabel } from '../lib/grantKind';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { formatDeadline } from '../lib/deadline';
+import { DEADLINE_PILL_BG, DEADLINE_TEXT, deadlineIcon } from '../lib/deadlineColors';
 import { GrantKindBadge } from './GrantKindBadge';
 import { MatchFeedback } from './MatchFeedback';
 
@@ -109,7 +110,7 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
               )}
               <View style={[styles.pill, deadlinePillBg[deadline.tone]]} testID="match-deadline-pill">
                 <Icon
-                  source={deadline.tone === 'expired' ? 'calendar-remove' : 'calendar-clock'}
+                  source={deadlineIcon(deadline.tone)}
                   size={16}
                   color={(deadlineStyles[deadline.tone] as { color: string }).color}
                 />
@@ -275,18 +276,12 @@ const styles = StyleSheet.create({
   },
 });
 
-// Contrast on the white card: #B71C1C 6.57:1, #A15C00 5.19:1 (amber, apart from the red), #424242 10.4:1, #616161 6.19:1.
-// UX round 2026-12-03: on the label backgrounds below each stays at least 4.5:1 (MatchCard test).
-export const DEADLINE_PILL_BG = { expired: '#FDECEA', soon: '#FFF8EC', normal: '#F1F3F5', unknown: '#F1F3F5' } as const;
+// The colours live in lib/deadlineColors.ts (shared with the action-plan step's due date); re-exported for the test.
+export { DEADLINE_PILL_BG };
 const deadlinePillBg = StyleSheet.create({
   expired: { backgroundColor: DEADLINE_PILL_BG.expired },
   soon: { backgroundColor: DEADLINE_PILL_BG.soon },
   normal: { backgroundColor: DEADLINE_PILL_BG.normal },
   unknown: { backgroundColor: DEADLINE_PILL_BG.unknown },
 });
-const deadlineStyles = StyleSheet.create({
-  expired: { color: '#B71C1C', fontWeight: 'bold' },
-  soon: { color: '#A15C00', fontWeight: 'bold' },
-  normal: { color: '#424242' },
-  unknown: { color: '#616161', fontWeight: 'normal' },
-});
+const deadlineStyles = StyleSheet.create(DEADLINE_TEXT);

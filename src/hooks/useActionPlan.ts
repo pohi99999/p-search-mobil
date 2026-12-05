@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { track } from '../services/events';
 import { ActionPlan, ActionTask, ActionTaskStatus } from '../types/database';
 import { getErrorMessage } from '../utils/error';
+import { sortTasksByDue } from '../lib/taskDue';
 
 export const useActionPlan = (businessProfileId?: string) => {
   const [plans, setPlans] = useState<ActionPlan[]>([]);
@@ -30,7 +31,8 @@ export const useActionPlan = (businessProfileId?: string) => {
           (acc, planRow) => {
             const { action_tasks, ...plan } = planRow as ActionPlan & { action_tasks: ActionTask[] | null };
             acc.parsedPlans.push(plan);
-            acc.tasksMap[plan.id] = action_tasks || [];
+            // by due date first (round 12-09), then the plan's own order
+            acc.tasksMap[plan.id] = sortTasksByDue(action_tasks || []);
             return acc;
           },
           { parsedPlans: [] as ActionPlan[], tasksMap: {} as Record<string, ActionTask[]> }

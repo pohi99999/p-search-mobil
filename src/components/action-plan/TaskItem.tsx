@@ -1,10 +1,13 @@
 import React, { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { List, Checkbox, Button, Text } from 'react-native-paper';
+import { List, Checkbox, Button, Text, Icon } from 'react-native-paper';
 import { ActionTask, ActionTaskStatus } from '../../types/database';
 import { BRAND_BLUE } from '../../config/brand';
+import { DEADLINE_PILL_BG, DEADLINE_TEXT, deadlineIcon } from '../../lib/deadlineColors';
+import { formatTaskDue } from '../../lib/taskDue';
 
 export const TaskItem = memo(({ task, onStatusChange }: { task: ActionTask, onStatusChange: (task: ActionTask, currentStatus: ActionTaskStatus) => void }) => {
+  const due = formatTaskDue(task.due_date, task.status === 'done');
   return (
     // Up to 3 lines of title and 4 of description: one line cut "Részletes Pályáz..." (card a96dd8e2 #11).
     // Card 83c9d624: Android's default "highQuality" break strategy with hyphenation still split long
@@ -32,6 +35,13 @@ export const TaskItem = memo(({ task, onStatusChange }: { task: ActionTask, onSt
       // the whole row; the button goes under the description, right-aligned.
       description={() => (
         <View>
+          {/* Round 12-09 (3): the step's due date as the grant card's pill (Lumen 10526), under the title. */}
+          {due ? (
+            <View style={[styles.duePill, { backgroundColor: DEADLINE_PILL_BG[due.tone] }]} testID={`task-due-${task.id}`}>
+              <Icon source={deadlineIcon(due.tone)} size={14} color={DEADLINE_TEXT[due.tone].color} />
+              <Text variant="labelMedium" style={[styles.duePillText, DEADLINE_TEXT[due.tone]]}>{due.label}</Text>
+            </View>
+          ) : null}
           {task.description ? (
             <Text style={styles.taskDescription} numberOfLines={4}>{task.description}</Text>
           ) : null}
@@ -82,6 +92,20 @@ const styles = StyleSheet.create({
   doneTaskTitle: {
     textDecorationLine: 'line-through',
     color: '#616161',
+  },
+  duePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginTop: 4,
+    marginBottom: 2,
+  },
+  duePillText: {
+    flexShrink: 1,
   },
   taskDescription: {
     fontSize: 13,

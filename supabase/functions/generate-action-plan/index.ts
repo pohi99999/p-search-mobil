@@ -5,6 +5,7 @@ import { generateText } from '../_shared/llm.ts';
 import { getSubscriptionTier, isPro } from '../_shared/entitlement.ts';
 import { foreignMatchIds } from '../_shared/match-ownership.ts';
 import { extractNextSteps, stripMarkdownFence } from './tasks.ts';
+import { budapestDay, dueDateOf, grantDeadlineDay } from './due-date.ts';
 import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSection } from '../_shared/company-context.ts';
 import { actionPlanHint, grantKind } from '../_shared/grant-kind.ts';
 
@@ -192,6 +193,7 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         return {
           match_id: matchItem?.id || null,
           title: grantTitle,
+          grant_deadline: grantDeadlineDay(grantData?.deadline),
           // the ```markdown fence Gemini wraps the answer in is not part of the plan (card a815756f)
           markdown: stripMarkdownFence(generatedMarkdown),
         };
@@ -219,6 +221,7 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
 
     // 6. Feladatok kinyerése a Markdownból és bulk mentése action_tasks-ba
     const allTasksToInsert: any[] = [];
+    const today = budapestDay(new Date());
 
     for (let i = 0; i < aiResults.length; i++) {
       const res = aiResults[i];
@@ -231,6 +234,8 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         description: t.description || 'Az akcióterv „Következő lépések” részéből.',
         status: 'todo',
         order_index: k + 1,
+        // round 12-09 (3): the step's "Határidő:" / "Időzítés:" line as a date, null when it names none
+        due_date: dueDateOf(t.description, today, res.grant_deadline),
       }));
 
       if (extractedTasks.length > 0) {
@@ -242,14 +247,24 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
           description: 'Olvasd el a generált akciótervet.',
           status: 'todo',
           order_index: 1,
+          due_date: null,
         });
       }
     }
 
-    const { data: insertedTasks, error: tasksError } = await supabaseClient
+    let { data: insertedTasks, error: tasksError } = await supabaseClient
       .from('action_tasks')
       .insert(allTasksToInsert)
       .select();
+    // The due_date column comes with a migration the owner applies by hand: until then PostgREST answers PGRST204
+    // (column not in the schema cache), and the plan must still get its tasks, only without the dates.
+    if (tasksError?.code === 'PGRST204') {
+      console.warn('action_tasks.due_date hiányzik (migráció még nincs alkalmazva), feladatok határidő nélkül.');
+      ({ data: insertedTasks, error: tasksError } = await supabaseClient
+        .from('action_tasks')
+        .insert(allTasksToInsert.map(({ due_date: _due, ...task }) => task))
+        .select());
+    }
 
     if (tasksError) throw tasksError;
 

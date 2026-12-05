@@ -1,0 +1,89 @@
+// Due date of an action-plan step (P-Search round 12-09, proposal 3, Péter 20014): the plan times its next steps
+// to the submission deadline, but the step only carried it as a "Határidő: ..." line in the description, so the list
+// could not be sorted and nothing could remind about it. The deadline text Claude writes (live answers 12-05):
+// "2026. 11. 30.", "a beadási határidőig (2021. 07. 19.)", "A beadási határidő előtt", a table cell "1 hét".
+
+const TZ = "Europe/Budapest";
+const MONTHS = ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"];
+const NUMBER_WORDS: Record<string, number> = { egy: 1, két: 2, kettő: 2, három: 3, négy: 4, öt: 5, hat: 6, hét: 7, nyolc: 8 };
+
+/** The deadline line of a step description: "Határidő: x", "Határidőig: x", "Időzítés: x" (the loan answers), "Ütemezés: x". */
+const DUE_LINE = /(?:határid[őo]\w*|időzítés|ütemezés)\s*:\s*(.+)$/i;
+const YMD = /(\d{4})\s*[.-]\s*(\d{1,2})\s*[.-]\s*(\d{1,2})\b/;
+const Y_MONTH_D = new RegExp(`(\\d{4})\\.?\\s*(${MONTHS.map((m) => m.slice(0, 3)).join("|")})[a-zőúéáí]*\\.?\\s*(\\d{1,2})\\b`, "i");
+const MONTH_D = new RegExp(`\\b(${MONTHS.map((m) => m.slice(0, 3)).join("|")})[a-zőúéáí]*\\.?\\s*(\\d{1,2})\\b`, "i");
+const RELATIVE = /\b(\d+|egy|két|kettő|három|négy|öt|hat|hét|nyolc)\s*(nap|hét|het|hónap|honap)/i;
+const NOW = /\b(azonnal|haladéktalanul|ma\b|még ma)/i;
+const SUBMISSION = /beadási\s+határid/i;
+
+/** "YYYY-MM-DD" of a calendar date in Budapest. */
+export function budapestDay(at: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+}
+
+function isoDay(y: number, m: number, d: number): string | null {
+  const at = new Date(Date.UTC(y, m - 1, d));
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== m - 1 || at.getUTCDate() !== d) return null; // 2026. 02. 30.
+  return at.toISOString().slice(0, 10);
+}
+
+function addDays(day: string, n: number): string {
+  const at = new Date(`${day}T12:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + n);
+  return at.toISOString().slice(0, 10);
+}
+
+function addMonths(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); // 01-31 + 1 month = 02-28/29
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+const monthIndex = (name: string): number => MONTHS.findIndex((m) => m.startsWith(name.toLowerCase().slice(0, 3))) + 1;
+
+/**
+ * The due date ("YYYY-MM-DD") of one deadline text, or null when it names none.
+ * An explicit date wins; "a beadási határidőig" without one is the grant's deadline; "1 hét" / "3 nap" / "2 hónap"
+ * count from `today`; "azonnal" is today. A date without a year is its next occurrence from `today`.
+ */
+export function parseDueText(text: string, today: string, grantDeadline?: string | null): string | null {
+  const ymd = text.match(YMD);
+  if (ymd) return isoDay(+ymd[1], +ymd[2], +ymd[3]);
+  const ymName = text.match(Y_MONTH_D);
+  if (ymName) return isoDay(+ymName[1], monthIndex(ymName[2]), +ymName[3]);
+  const mName = text.match(MONTH_D);
+  if (mName) {
+    const year = +today.slice(0, 4);
+    const day = isoDay(year, monthIndex(mName[1]), +mName[2]);
+    return day && day < today ? isoDay(year + 1, monthIndex(mName[1]), +mName[2]) : day;
+  }
+  if (SUBMISSION.test(text) && grantDeadline) return grantDeadline;
+  const rel = text.match(RELATIVE);
+  if (rel) {
+    const n = /^\d+$/.test(rel[1]) ? +rel[1] : NUMBER_WORDS[rel[1].toLowerCase()];
+    const unit = rel[2].toLowerCase();
+    if (n > 0 && n <= 366) {
+      if (unit === "nap") return addDays(today, n);
+      if (unit === "hét" || unit === "het") return addDays(today, 7 * n);
+      return addMonths(today, n);
+    }
+  }
+  if (NOW.test(text)) return today;
+  return null;
+}
+
+/** The due date of a step from its description's "Határidő: ..." line (the table's deadline column lands there too). */
+export function dueDateOf(description: string, today: string, grantDeadline?: string | null): string | null {
+  for (const line of description.split("\n")) {
+    const m = line.match(DUE_LINE);
+    if (m) return parseDueText(m[1], today, grantDeadline);
+  }
+  return null;
+}
+
+/** The grant's deadline (timestamptz, stored as Budapest midnight) as a Budapest calendar day, or null. */
+export function grantDeadlineDay(deadline: string | null | undefined): string | null {
+  if (!deadline) return null;
+  const at = new Date(deadline);
+  return Number.isNaN(at.getTime()) ? null : budapestDay(at);
+}
