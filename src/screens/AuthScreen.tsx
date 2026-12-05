@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
 import { AuthIntro } from '../components/auth/AuthIntro';
 import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
+import { AuthTextButton } from '../components/auth/AuthTextButton';
 import { logger } from '../utils/logger';
 import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
@@ -420,16 +421,14 @@ export function AuthScreen() {
           )}
 
           {isLogin && (
-            <Button
-              mode="text"
+            <AuthTextButton
               onPress={sendPasswordReset}
               disabled={loading}
-              style={styles.switchButton}
-              contentStyle={styles.textButtonContent}
               accessibilityLabel="Elfelejtett jelszó, visszaállító levél kérése"
+              testID="auth-forgot-password"
             >
               Elfelejtett jelszó?
-            </Button>
+            </AuthTextButton>
           )}
 
           {isLogin && resetNotice && (
@@ -445,8 +444,8 @@ export function AuthScreen() {
             </Text>
           )}
 
-          <Button
-            mode="text"
+          {/* Wraps instead of being cut at a large font (Marveen 10693): AuthTextButton. */}
+          <AuthTextButton
             onPress={() => {
               setIsLogin(!isLogin);
               setEmailError(null);
@@ -454,11 +453,10 @@ export function AuthScreen() {
               setUnconfirmed(false);
               setResendStatus(null);
             }}
-            style={styles.switchButton}
-            contentStyle={styles.textButtonContent}
+            testID="auth-mode-switch"
           >
             {isLogin ? 'Nincs még fiókod? Regisztrálj!' : 'Már van fiókod? Lépj be!'}
-          </Button>
+          </AuthTextButton>
         </View>
       </Surface>
       <AuthTrustFooter />
@@ -585,12 +583,5 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 8,
     borderRadius: 8,
-  },
-  switchButton: {
-    marginTop: 8,
-  },
-  // The two text links were 38 px tall; 44 px is the smallest comfortable touch target.
-  textButtonContent: {
-    minHeight: 44,
   },
 });

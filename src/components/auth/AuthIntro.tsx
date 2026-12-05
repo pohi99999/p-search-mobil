@@ -24,7 +24,8 @@ export const AuthIntro = () => (
       accessibilityLabel="Minta találat: Eszközbeszerzési támogatás, egyezés 87 százalék, beadás még 45 nap"
       testID="auth-sample-card"
     >
-      <Text variant="titleSmall" style={styles.cardTitle} numberOfLines={1}>Eszközbeszerzési támogatás</Text>
+      {/* Two lines, not one: at 320 px with the phone's font at x1.3 one line cut the title (measured 12-05). */}
+      <Text variant="titleSmall" style={styles.cardTitle} numberOfLines={2} testID="auth-sample-title">Eszközbeszerzési támogatás</Text>
       <View style={styles.pills}>
         <View style={[styles.pill, styles.scorePill]}>
           <Text variant="labelMedium" style={styles.scoreText}>Egyezés: 87%</Text>
