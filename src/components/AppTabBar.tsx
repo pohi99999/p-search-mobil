@@ -4,6 +4,7 @@ import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackNavigationProp, RootStackParamList } from '../types/navigation';
+import { FONT } from '../config/fonts';
 import { tokens } from '../config/tokens';
 
 /**
@@ -26,17 +27,28 @@ type Tab = {
 export const TABS: Tab[] = [
   { route: 'Home', label: 'Találatok', icon: 'format-list-bulleted', activeIcon: 'format-list-bulleted' },
   { route: 'FollowedGrants', label: 'Követett', icon: 'bookmark-multiple-outline', activeIcon: 'bookmark-multiple' },
-  { route: 'DocumentUpload', label: 'Dokumentumok', icon: 'file-document-outline', activeIcon: 'file-document' },
+  // "B) Idővonal" (Marveen 10667): "Iratok", not "Dokumentumok": the long word was cut to "Dokumen..." on Péter's
+  // phone at a large font, and it is the shorter, everyday word for the papers the user keeps here.
+  { route: 'DocumentUpload', label: 'Iratok', icon: 'file-document-outline', activeIcon: 'file-document' },
   { route: 'Settings', label: 'Beállítások', icon: 'cog-outline', activeIcon: 'cog' },
 ];
 
 /** The bar's own height above the safe-area inset; the home FAB sits above it. */
 export const TAB_BAR_HEIGHT = 64;
 
-// #0D47A1 on #E3F2FD 7.6:1 (active), #424242 on white 10.05:1 (inactive), as the rest of the app.
-const ACTIVE = tokens.accentInk;
-const ACTIVE_BG = tokens.accentSoft;
-const INK = tokens.ink2;
+// "B) Idővonal" (board B, Marveen 10667: one emphasis per screen): the current tab is quiet, a grey pill and the main
+// text colour, not the saffron of the screen's main action. Each pair is at least 4.5:1 (AppTabBar test).
+export const TAB_ACTIVE = tokens.ink;
+export const TAB_ACTIVE_BG = tokens.lineStrong;
+export const TAB_INK = tokens.ink2;
+/**
+ * The labels grow with the phone's font size up to this factor, then stop: four tabs share the width (90 px each at
+ * 360 px), and at ×1.3 "Dokumentumok" was cut. The icons carry the meaning too, and the screens' own text has no cap.
+ */
+export const TAB_LABEL_MAX_SCALE = 1.2;
+const ACTIVE = TAB_ACTIVE;
+const ACTIVE_BG = TAB_ACTIVE_BG;
+const INK = TAB_INK;
 
 /** Pure: the stack a tab opens. Home alone, or Home under the tab's screen. */
 export function tabStack(route: TabRoute): { index: number; routes: { name: keyof RootStackParamList }[] } {
@@ -71,7 +83,12 @@ export function AppTabBar({ current, navigation }: Props) {
             <View style={[styles.iconWrap, active && styles.iconWrapActive]}>
               <MaterialCommunityIcons name={active ? t.activeIcon : t.icon} size={22} color={active ? ACTIVE : INK} />
             </View>
-            <Text variant="labelMedium" style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
+            <Text
+              variant="labelMedium"
+              style={[styles.label, active && styles.labelActive]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE}
+            >
               {t.label}
             </Text>
           </Pressable>
@@ -109,14 +126,15 @@ const styles = StyleSheet.create({
   iconWrapActive: {
     backgroundColor: ACTIVE_BG,
   },
-  // No letter spacing (Paper's labelMedium has 0.5): at 360 px a tab is 90 px wide, and "Dokumentumok" was cut to
-  // "Dokumentu..." (measured 12-05).
+  // No letter spacing (Paper's labelMedium has 0.5): at 360 px a tab is 90 px wide (measured 12-05).
   label: {
     color: INK,
     letterSpacing: 0,
   },
-  // Not bold: bold "Dokumentumok" is 98 px at 360 px (a tab is 90). The colour, the filled icon and its pill mark it.
+  // SemiBold, with the filled icon and its pill: "Beállítások", the longest label, still fits a 90 px tab.
   labelActive: {
     color: ACTIVE,
+    fontFamily: FONT.semibold,
+    fontWeight: 'normal',
   },
 });

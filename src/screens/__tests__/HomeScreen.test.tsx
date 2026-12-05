@@ -597,7 +597,7 @@ describe('HomeScreen', () => {
     const flat = (n: any): string => (typeof n === 'string' ? n : Array.isArray(n) ? n.map(flat).join('') : n?.props ? flat(n.props.children) : '');
     const EXPECTED = [
       { testID: 'home-followed-button', label: 'Saját pályázataim', name: 'Saját pályázataim', route: 'FollowedGrants' },
-      { testID: 'home-document-upload-button', label: 'Dokumentumok', name: 'Pénzügyi dokumentumok feltöltése', route: 'DocumentUpload' },
+      { testID: 'home-document-upload-button', label: 'Iratok', name: 'Iratok: pénzügyi dokumentumok feltöltése', route: 'DocumentUpload' },
       { testID: 'home-settings-button', label: 'Beállítások', name: 'Beállítások megnyitása', route: 'Settings' },
     ];
 
