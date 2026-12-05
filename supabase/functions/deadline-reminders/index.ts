@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { handleReminders } from '../_shared/reminders-handler.ts';
 import type { DigestGrant } from '../_shared/digest.ts';
 import type { ReminderItem } from '../_shared/reminders.ts';

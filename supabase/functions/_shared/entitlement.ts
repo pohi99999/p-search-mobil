@@ -2,7 +2,7 @@
 // Source of truth for Pro status is profiles.subscription_tier ('free' | 'pro'),
 // written by the RevenueCat webhook, OR a running 14-day trial (profiles.trial_ends_at, effectiveTier below). The generate-* functions gate on isPro();
 // match-grants applies the free daily cap only to non-Pro users.
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3';
 
 export const PRO_TIER = 'pro';
 /**

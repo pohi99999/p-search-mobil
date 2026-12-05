@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { GoogleGenerativeAI } from 'npm:@google/generative-ai';
 import { chatJson, type Turn } from '../_shared/llm.ts';
 import {
