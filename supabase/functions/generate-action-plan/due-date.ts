@@ -25,8 +25,24 @@ const SUBMISSION = /beadási\s+határid/i;
 const OFFSET = new RegExp(`${NOT_AFTER_LETTER}${COUNT}\\s*(?:teljes\\s+)?(munkanap|nap|hét|het|hónap|honap)`, "i");
 /** "2. héten", "3. napon": an ordinal period. */
 const ORDINAL_OFFSET = /(?<![\d.])\d{1,2}\.\s*(?:hét|het|nap|hónap|honap)/i;
-/** Before/after an event ("előtt", "után"); not "legkésőbb", "korábban", which say nothing of the starting point. */
-const ANCHORED = /(?<![a-záéíóöőúüű])(?:előtt|után|megelőző|követő)/i;
+/**
+ * Before/after an event ("előtt", "után", "előtti", "utána", "követő"), as a whole word; not "legkésőbb", "korábban",
+ * which say nothing of the starting point.
+ */
+const ANCHOR_WORD = "(?<![a-záéíóöőúüű])(?:előtt|után|megelőző|követő)(?:i|e|a|en)?(?![a-záéíóöőúüű])";
+/** The anchor word right before a count: "előtt 2 héttel", "követő 30 napon", "előtti 2. héten". */
+const ANCHOR_BEFORE = new RegExp(`${ANCHOR_WORD}\\s+(?:az?\\s+)?$`, "i");
+/** The anchor word after an instrumental count: "2 héttel a projekt kezdete előtt". */
+const ANCHOR_AFTER = new RegExp(`^[^,;]{0,40}?${ANCHOR_WORD}`, "i");
+const INSTRUMENTAL = /^(?:nappal|héttel|hettel|hónappal|honappal)$/i;
+
+/** Is the count at `at`..`end` an offset from an event ("előtt 2 héttel", "2 héttel ... előtt"), not from today? */
+function anchoredAt(text: string, at: number, end: number): boolean {
+  if (ANCHOR_BEFORE.test(text.slice(0, at))) return true;
+  const word = text.slice(at, end) + (text.slice(end).match(/^[a-záéíóöőúüű]*/i)?.[0] ?? "");
+  const unit = word.replace(/^\S+\s*/, "");
+  return INSTRUMENTAL.test(unit) && ANCHOR_AFTER.test(text.slice(end));
+}
 const BEFORE = /előtt|megelőző|korábban/i;
 const AFTER = /után|követő|később/i;
 
@@ -81,8 +97,10 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
     return day && day < today ? isoDay(year + 1, monthIndex(mName[1]), +mName[2]) : day;
   }
   if (SUBMISSION.test(text)) {
-    // "a beadási határidő előtti 2. héten": an ordinal week is not a date we can name (Ellenőr 10550 point 3)
-    if (ORDINAL_OFFSET.test(text)) return null;
+    // "a beadási határidő előtti 2. héten": an ordinal week is not a date we can name (Ellenőr 10550 point 3); only
+    // when the anchor word is right before it ("előtt 2 héttel, azaz a 11. héten" and "határidőig, 1. hét" are not)
+    const ord = text.match(ORDINAL_OFFSET);
+    if (ord && ord.index !== undefined && ANCHOR_BEFORE.test(text.slice(0, ord.index))) return null;
     const off = text.match(OFFSET);
     const sign = BEFORE.test(text) ? -1 : AFTER.test(text) ? 1 : 0;
     if (off && sign) {
@@ -96,7 +114,9 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
   const rel = text.match(RELATIVE);
   // "a projekt kezdete előtt 2 héttel", "a hiánypótlás után 3 nappal": counted from an event we do not know, not from
   // today (Ellenőr 10550 point 2: these gave today + n)
-  if (rel && !ANCHORED.test(text)) {
+  // only the anchor word next to the count counts: "3 nap, utána a beadás" and "2 héten belül, még a beadás előtt"
+  // count from today (Ellenőr 10624 a)
+  if (rel && rel.index !== undefined && !anchoredAt(text, rel.index, rel.index + rel[0].length)) {
     const n = countOf(rel[1]);
     const unit = rel[2].toLowerCase();
     if (n > 0 && n <= 366) return shift(today, n, unit);

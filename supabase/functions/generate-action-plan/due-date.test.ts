@@ -111,3 +111,24 @@ Deno.test("an offset before/after an unknown event, or an ordinal week, is no da
   assertEquals(parseDueText("2 hét", TODAY, GRANT), "2026-12-19");
   assertEquals(parseDueText("a beadási határidő előtt 2 héttel", TODAY, GRANT), "2027-03-01");
 });
+
+// Ellenőr 10624: the anchor word counts only next to the count, and the ordinal rule only right after an anchor word.
+Deno.test("an anchor word elsewhere in the text does not stop a count from today; an ordinal week elsewhere does not drop the deadline", () => {
+  const TODAY = "2026-12-05", GRANT = "2027-03-15";
+  assertEquals(parseDueText("3 nap, utána a beadás", TODAY, GRANT), "2026-12-08");
+  assertEquals(parseDueText("2 héten belül, még a beadás előtt", TODAY, GRANT), "2026-12-19");
+  assertEquals(parseDueText("5 napon belül, a megállapodás megkötése előtt", TODAY, GRANT), "2026-12-10");
+  // no comma: "2 héten belül" is not "2 héttel", so the "előtt" after it is not its anchor
+  assertEquals(parseDueText("2 héten belül még a beadás előtt", TODAY, GRANT), "2026-12-19");
+  assertEquals(parseDueText("a beadási határidő előtt 2 héttel, azaz a 11. héten", TODAY, GRANT), "2027-03-01");
+  assertEquals(parseDueText("a beadási határidőig, 1. hét", TODAY, GRANT), GRANT);
+  // still no date: the anchor right before the count, or after an instrumental count ("2 héttel ... előtt")
+  for (const t of [
+    "2 héttel a projekt kezdete előtt",
+    "3 nappal a hiánypótlás után",
+    "a kezdés utáni 3. napon",
+    "a beadási határidő utáni 3. napon",
+    "a beadási határidő előtt 10. napon",
+    "előtte 2 héttel",
+  ]) assertEquals(parseDueText(t, TODAY, GRANT), null, t);
+});
