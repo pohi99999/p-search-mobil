@@ -3,7 +3,8 @@
 // chat_daily_limit: the free daily chat cap ([L]); it was recorded as 'network' before (Brunella 4790).
 export type ErrorCode = 'daily_limit' | 'chat_daily_limit' | 'pro_required' | 'gemini_quota' | 'gemini_busy' | 'network' | 'server';
 /** Where the paywall was opened from ([G2]: grant_detail is the Pro offer under the free detail view). */
-export type PaywallSource = 'home_limit' | 'action_plan' | 'settings' | 'document' | 'grant_detail' | 'other';
+/** trial_countdown: the Pro button of the trial's countdown card on the home list (feature 1, 12-05). */
+export type PaywallSource = 'home_limit' | 'action_plan' | 'settings' | 'document' | 'grant_detail' | 'trial_countdown' | 'other';
 export type ScoreBand = '40-59' | '60-79' | '80-100';
 export type MatchFeedback = 'useful' | 'not_relevant';
 

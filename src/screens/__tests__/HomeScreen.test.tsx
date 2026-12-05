@@ -484,7 +484,8 @@ describe('HomeScreen', () => {
     const { HomeListHeader } = require('../../components/HomeListHeader');
     expect(list.props.ListHeaderComponent.type).toBe(HomeListHeader);
     expect(list.props.ListHeaderComponent.props.showTester).toBe(true);
-    const headerChildren = [].concat(list.props.ListHeaderComponent.props.children) as any[];
+    // filter(Boolean): the trial countdown's slot is null without a trial (feature 1, 12-05).
+    const headerChildren = ([].concat(list.props.ListHeaderComponent.props.children) as any[]).filter(Boolean);
     expect(headerChildren[0]?.type).toBe('HomeStatusHeader');
     expect(root.root.findAll((n) => n.type === 'TesterProgress' && n.parent?.type !== 'FlatList')).toHaveLength(0);
   });

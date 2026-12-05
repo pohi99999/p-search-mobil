@@ -17,6 +17,7 @@ import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
 import { getErrorMessage } from '../utils/error';
 import { getAppVersionLabel } from '../lib/appVersion';
 import { useBilling } from '../context/BillingContext';
+import { trialSettingsLine } from '../lib/trialCountdown';
 import { clearStoredChatHistory } from '../hooks/useCopilotChat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -103,7 +104,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // (version footer) slide behind the system bar (Péter's screenshot, 1786).
   const insets = useSafeAreaInsets();
   const billing = useBilling();
-  const proDescription = billing?.isPro
+  // Feature 1 (Péter 20014): while the trial runs (no purchase), the row says how long it lasts.
+  const trialLine = billing ? trialSettingsLine(billing.trial, billing.subscribed) : null;
+  const proDescription = trialLine
+    ? trialLine
+    : billing?.isPro
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
     : 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.';
   const [loading, setLoading] = useState(true);

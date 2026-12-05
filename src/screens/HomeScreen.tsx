@@ -28,6 +28,9 @@ import type { GrantKind } from '../lib/grantKind';
 import { useLayoutMode } from '../lib/layoutMode';
 import { tokens } from '../config/tokens';
 import { GrantDetailView } from './GrantDetailScreen';
+import { useBilling } from '../context/BillingContext';
+import { trialCountdown } from '../lib/trialCountdown';
+import { TrialCountdownCard } from '../components/TrialCountdownCard';
 
 /** FAB labels; the searching one must not be wider than the idle one (see the FAB below). */
 export const FAB_IDLE_LABEL = 'Új AI-keresés';
@@ -38,6 +41,7 @@ export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
 export const STALE_TOGGLE_GUTTER = 72;
 
 export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp }) {
+  const billing = useBilling();
   const {
     loading,
     loadError,
@@ -160,9 +164,14 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // Péter's test 2026-11-07: pinned above the list, the card took the phone's height from the matches. It scrolls away now.
   const testerProgress = showTesterProgress() ? <TesterProgress /> : null;
   const newCount = matches.filter((m) => isNewMatch(m, previousVisit)).length;
+  // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
+  const countdown = trialCountdown(billing.trial, billing.subscribed);
   // vc23: one header component (Lumen L3 + Kenshin #2/#4): tester card, the last search's summary, the status lines.
   const listHeader = (
     <HomeListHeader showTester={showTesterProgress()} lastSearch={lastSearch}>
+      {countdown ? (
+        <TrialCountdownCard countdown={countdown} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
+      ) : null}
       <HomeStatusHeader newCount={newCount} freshness={freshness} />
       {freshAll.length > 0 ? (
         <MatchListControls
