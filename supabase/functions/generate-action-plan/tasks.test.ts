@@ -328,9 +328,9 @@ const PHASES = [
 
 Deno.test("phase headings ('### 1. fázis – ...') are groups: the bullets under them are the steps", () => {
   assertEquals(extractNextSteps(PHASES).map((t) => [t.title, t.description]), [
-    ["Lezárt üzleti év adatainak összegyűjtése", "és a jogosultság dokumentálása."],
-    ["Tanácsadó kiválasztása", "aki segíti a folyamatok feltérképezését."],
-    ["Részletes projektleírás elkészítése", "célok, mérföldkövek."],
+    ["Lezárt üzleti év adatainak összegyűjtése", "Lezárt üzleti év adatainak összegyűjtése és a jogosultság dokumentálása."],
+    ["Tanácsadó kiválasztása", "Tanácsadó kiválasztása, aki segíti a folyamatok feltérképezését."],
+    ["Részletes projektleírás elkészítése", "Célok, mérföldkövek."],
     ["Kérelem benyújtása a beadási határidőig: 2027. 05. 04.", ""],
   ]);
   for (const h of ["### 2. szakasz: Előkészítés", "### 1. hét", "### Phase 2 – Build", "### Fázis 3"]) {
@@ -403,4 +403,30 @@ Deno.test("note words only as whole words: 'Forrásigény és megtérülés' is 
   assertEquals(extractNextSteps("## Következő lépések\n### 2. Forrásigény és megtérülés\n- számítás").map((t) => t.title), ["Forrásigény és megtérülés"]);
   const md = "## Következő lépések\n### 1. lépés: Jogosultság\n- ellenőrzés\n### Tipp\n- nem lépés";
   assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság"]);
+});
+
+// Péter's plan 12-05 15:28 (Marveen 10562): "**Vállalkozási kategória megerősítése** a hivatalos besorolás alapján."
+// gave the description "a hivatalos besorolás alapján.", a fragment cut mid-sentence; after a colon it started lower-case.
+Deno.test("a bold title that goes on as a sentence gives the whole sentence; after a colon the text is capitalised", () => {
+  const md = [
+    "## 3. Következő lépések",
+    "### A) Jogosultság ellenőrzése",
+    "1. **Vállalkozási kategória megerősítése** a hivatalos besorolás alapján.",
+    "2. **Beruházási és költségterv összeállítása:** a megoldások beszerzési költségei.",
+    "3. **Fedezet előkészítése**: a fedezeti eszközök azonosítása.",
+    "4. **Saját erő igazolása** (bankszámlakivonattal).",
+    "5. **Üzleti terv** Ezt a bank kéri.",
+  ].join("\n");
+  assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [
+    ["Vállalkozási kategória megerősítése", "Vállalkozási kategória megerősítése a hivatalos besorolás alapján."],
+    ["Beruházási és költségterv összeállítása", "A megoldások beszerzési költségei."],
+    ["Fedezet előkészítése", "A fedezeti eszközök azonosítása."],
+    ["Saját erő igazolása", "(bankszámlakivonattal)."],
+    ["Üzleti terv", "Ezt a bank kéri."],
+  ]);
+  const numbered = "## Következő lépések\n**1. Jogosultság ellenőrzése:** a felhívás alapján\n- részletek\n**2. Pályázat összeállítása** a határidőig";
+  assertEquals(extractNextSteps(numbered).map((t) => t.description), [
+    "A felhívás alapján\nrészletek",
+    "Pályázat összeállítása a határidőig",
+  ]);
 });

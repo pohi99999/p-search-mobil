@@ -13,6 +13,10 @@ export const MAX_TASKS = 5;
 export const TITLE_MAX = 60;
 export const DESCRIPTION_MAX = 500;
 
+/** A continuation of a sentence: lower-case first letter, optionally after a comma or semicolon. */
+const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
+const capitalise = (s: string): string => (/^[a-záéíóöőúüű]/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s);
+
 /** Gemini often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
 export function stripMarkdownFence(md: string): string {
   const m = md.trim().match(/^```[a-z]*\s*\n([\s\S]*?)\n?```$/i);
@@ -41,7 +45,7 @@ export function cutAtWord(s: string, max: number): string {
 const NEXT_STEPS = /^\s*(?:#{1,6}\s*|\*\*\s*)?(?:\d+\.\s*)?(?:Következő\s+lépések|Next\s+steps)\b/i;
 const MD_HEADING = /^\s*(#{1,6})\s+\S/;
 /** "**1. Title**" / "**1. Title:** text": a pseudo-heading, or under a markdown section heading a step of its own. */
-const BOLD_NUMBERED = /^\s*\*\*\s*\d+[.)]\s*(.+?)\s*\*\*:?\s*(.*)$/;
+const BOLD_NUMBERED = /^\s*\*\*\s*\d+[.)]\s*(.+?)\s*\*\*(:?)\s*(.*)$/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 /** A list item; a task-list box ("- [ ] ") is not part of the text. */
 const ITEM = /^(\s*)(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?(.+)$/;
@@ -176,7 +180,7 @@ export function extractNextSteps(markdown: string): PlanTask[] {
     const b = line.match(BOLD_NUMBERED);
     if (b) {
       if (level === 0) break;
-      current = { head: `**${b[1]}**${b[2] ? ` ${b[2]}` : ""}`, sub: [], kind: "heading" };
+      current = { head: `**${b[1]}**${b[2]}${b[3] ? ` ${b[3]}` : ""}`, sub: [], kind: "heading" };
       items.push(current);
       boldSteps = true;
       continue;
@@ -200,11 +204,18 @@ export function extractNextSteps(markdown: string): PlanTask[] {
     ? items.filter((i) => i.kind !== "table")
     : items.filter((i) => i.kind === "table");
   return steps.slice(0, MAX_TASKS).map(({ head, sub }) => {
-    // "**Title:** text" -> title + the text as the first line of the description
-    const split = head.match(/^\*\*(.+?):?\*\*:?\s*(.*)$/);
+    // "**Title:** text" -> title + the text, capitalised, as the first line of the description
+    const split = head.match(/^\*\*(.+?)(:?)\*\*(:?)\s*(.*)$/);
     const title = cleanInline(split ? split[1] : head).replace(/:$/, "");
-    // "**Title**, aki ...": the rest of the sentence without its leading comma
-    const rest = [(split?.[2] ?? "").replace(/^[,;]\s*/, ""), ...sub].map(cleanInline).filter(Boolean);
+    let first = split?.[4] ?? "";
+    if (split && !split[2] && !split[3] && LOWER_START.test(first)) {
+      // "**Title** és a ...", "**Title**, aki ...": the bold part starts a sentence that goes on, so the description
+      // is the whole sentence, not a fragment starting mid-sentence
+      first = `${split[1]}${/^[,;]/.test(first) ? "" : " "}${first}`;
+    } else if (split) {
+      first = capitalise(first);
+    }
+    const rest = [first, ...sub].map(cleanInline).filter(Boolean);
     return { title: cutAtWord(title, TITLE_MAX), description: cutAtWord(rest.join("\n"), DESCRIPTION_MAX) };
   });
 }
