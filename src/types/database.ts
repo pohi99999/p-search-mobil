@@ -69,6 +69,8 @@ export interface ActionTask {
   description: string | null;
   status: ActionTaskStatus;
   order_index: number;
+  /** "YYYY-MM-DD" from the step's "Határidő:" line (round 12-09); absent before the migration, null when none. */
+  due_date?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -6,7 +6,48 @@ import type { ActionTask } from '../../../types/database';
 jest.mock('react-native-paper', () => {
   const React = require('react');
   const mk = (name: string) => { const C = (p: any) => React.createElement(name, p, p.children); C.displayName = name; return C; };
-  return { List: { Item: mk('List.Item') }, Checkbox: mk('Checkbox'), Button: mk('Button'), Text: mk('Text') };
+  return { List: { Item: mk('List.Item') }, Checkbox: mk('Checkbox'), Button: mk('Button'), Text: mk('Text'), Icon: mk('Icon') };
+});
+
+// Round 12-09 (3): the step's due date as the grant card's pill, under the title, with the shared colours.
+describe('due date pill', () => {
+  const { DEADLINE_PILL_BG, DEADLINE_TEXT } = require('../../../lib/deadlineColors');
+  const renderDescription = (task: ActionTask) => {
+    let root!: renderer.ReactTestRenderer;
+    act(() => { root = renderer.create(<TaskItem task={task} onStatusChange={jest.fn()} />); });
+    const item = root.root.find((n) => (n.type as unknown) === 'List.Item');
+    let desc!: renderer.ReactTestRenderer;
+    act(() => { desc = renderer.create(item.props.description({})); });
+    return desc;
+  };
+  const pillOf = (desc: renderer.ReactTestRenderer, id: string) => desc.root.findAll((n) => n.props.testID === `task-due-${id}`);
+
+  beforeAll(() => { jest.useFakeTimers({ now: new Date(2026, 11, 5, 12, 0) }); });
+  afterAll(() => { jest.useRealTimers(); });
+
+  it('no pill without a due date', () => {
+    expect(pillOf(renderDescription({ ...TASK, due_date: null } as ActionTask), 't1')).toHaveLength(0);
+    expect(pillOf(renderDescription(TASK), 't1')).toHaveLength(0);
+  });
+
+  it('a close due date: amber pill with the date and the days left, before the description', () => {
+    const desc = renderDescription({ ...TASK, due_date: '2026-12-10' } as ActionTask);
+    const [pill] = pillOf(desc, 't1');
+    expect(pill.props.style).toEqual(expect.arrayContaining([{ backgroundColor: DEADLINE_PILL_BG.soon }]));
+    const label = pill.findAll((n) => (n.type as unknown) === 'Text')[0];
+    expect(label.props.children).toBe('Határidő: 2026. 12. 10. (még 5 nap)');
+    expect(label.props.style).toEqual(expect.arrayContaining([DEADLINE_TEXT.soon]));
+    expect(pill.findAll((n) => (n.type as unknown) === 'Icon')[0].props.source).toBe('calendar-clock');
+  });
+
+  it('a passed due date on an open step: red, crossed calendar; on a done step: neutral', () => {
+    const open = pillOf(renderDescription({ ...TASK, due_date: '2026-11-30' } as ActionTask), 't1')[0];
+    expect(open.props.style).toEqual(expect.arrayContaining([{ backgroundColor: DEADLINE_PILL_BG.expired }]));
+    expect(open.findAll((n) => (n.type as unknown) === 'Icon')[0].props.source).toBe('calendar-remove');
+    const done = pillOf(renderDescription({ ...TASK, status: 'done', due_date: '2026-11-30' } as ActionTask), 't1')[0];
+    expect(done.props.style).toEqual(expect.arrayContaining([{ backgroundColor: DEADLINE_PILL_BG.normal }]));
+    expect(done.findAll((n) => (n.type as unknown) === 'Text')[0].props.children).toBe('Határidő: 2026. 11. 30.');
+  });
 });
 
 // Card a96dd8e2 #11 (common test 2026-10-07): the task titles showed on one line ("Részletes Pályáz...").

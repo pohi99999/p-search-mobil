@@ -389,6 +389,34 @@ describe('useActionPlan', () => {
     });
   });
 
+  // Round 12-09 (3): the steps of a plan by due date, the undated ones after them in the plan's order.
+  it('orders each plan\'s tasks by due date, undated last', async () => {
+    const planRow = {
+      id: 'plan-1',
+      action_tasks: [
+        { id: 'task-1', status: 'todo', order_index: 1, due_date: null },
+        { id: 'task-2', status: 'todo', order_index: 2, due_date: '2026-12-20' },
+        { id: 'task-3', status: 'todo', order_index: 3, due_date: '2026-12-10' },
+      ],
+    };
+    const mockFrom = {
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      order: jest.fn().mockReturnThis(),
+      then: jest.fn().mockImplementation((resolve) => resolve({ data: [planRow], error: null })),
+    };
+    (supabase.from as jest.Mock).mockReturnValue(mockFrom);
+
+    const { result } = renderHook(() => useActionPlan('test-business-id'));
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(result.current.tasks['plan-1'].map((t) => t.id)).toEqual(['task-3', 'task-2', 'task-1']);
+    // the query itself does not order by due_date: an app on a database before the migration must still load
+    expect(mockFrom.order.mock.calls.map((c) => c[0])).not.toContain('due_date');
+  });
+
   it('should optimistically update the local task list after a successful updateTaskStatus', async () => {
     const initialPlanRow = {
       id: 'plan-1',
