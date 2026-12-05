@@ -235,6 +235,9 @@ describe('the quiet feedback (Marveen 10667: on every card, quiet, the card stay
     expect(notRel.props['aria-busy']).toBe(false);
     expect(notRel.props.containerColor).toBe(QUIET_SELECTED_BG);
     expect(notRel.props.containerColor).not.toBe(tokens.fill);
+    // Ellenőr 10677 (M1b): the grey step must differ from the card it sits on, or only the filled icon would show it.
+    expect([tokens.surface, tokens.bg]).not.toContain(QUIET_SELECTED_BG);
+    expect(contrastRatio(QUIET_SELECTED_BG, tokens.surface)).toBeGreaterThanOrEqual(1.5);
     expect(notRel.props.icon).toBe('thumb-down');
     expect(useful.props.icon).toBe('thumb-up-outline');
     // the chosen icon is readable on its grey step (a non-text graphic needs 3:1; it meets text AA)

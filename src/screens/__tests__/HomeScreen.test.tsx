@@ -919,6 +919,9 @@ describe('UX round 2026-12-03', () => {
     act(() => controls(root).props.onKind('grant'));
     expect(ids(root)).toEqual(['a', 'c']);
     expect(controls(root).props.shown).toBe(2);
+    // Ellenőr 10677 (M19): the hero counts every fresh match, not the filtered list (3, not 2).
+    const hero = findEls(root.root.findByType('FlatList').props.ListHeaderComponent, (e) => typeof e.props.matchCount === 'number');
+    expect(hero.map((e: any) => e.props.matchCount)).toEqual([3]);
   });
 
   // "B) Idővonal": a group header where a group starts (5 and 20 days urgent, 40 days "1-3 hónap"), only on the timeline.
