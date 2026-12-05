@@ -10,6 +10,7 @@ import { Alert, Linking, Platform, TextInput as RNTextInput } from 'react-native
 import { contrastRatio, textColor } from '../test-utils/contrast';
 import { Button, HelperText, TextInput } from 'react-native-paper';
 import { tokens } from '../config/tokens';
+import { AuthTextButton } from '../components/auth/AuthTextButton';
 
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -107,7 +108,7 @@ describe('AuthScreen', () => {
       const [email, password] = component.root.findAllByType(RNTextInput).map((n: any) => n.instance);
       const focused = (): string[] => (email.focus as jest.Mock).mock.contexts.map((ctx: unknown) => (ctx === email ? 'email' : ctx === password ? 'password' : 'other'));
       const press = async (label: string) => {
-        const btn = component.root.findAllByType(Button).find((b: any) => b.props.children === label);
+        const btn = [...component.root.findAllByType(Button), ...component.root.findAllByType(AuthTextButton)].find((b: any) => b.props.children === label);
         await act(async () => { await btn.props.onPress(); });
       };
       const type = (i: number, value: string) => act(() => { component.root.findAllByType(TextInput)[i].props.onChangeText(value); });
@@ -158,7 +159,7 @@ describe('AuthScreen', () => {
 
   describe('field errors (round 6, P1-4)', () => {
     const press = async (component, label: string) => {
-      const btn = component.root.findAllByType(Button).find((b) => b.props.children === label);
+      const btn = [...component.root.findAllByType(Button), ...component.root.findAllByType(AuthTextButton)].find((b) => b.props.children === label);
       await act(async () => {
         await btn.props.onPress();
       });
@@ -250,8 +251,7 @@ describe('AuthScreen', () => {
       error: mockError,
     });
 
-    const buttons = component.root.findAllByType(Button);
-    const switchBtn = buttons.find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
 
     await act(async () => {
       switchBtn.props.onPress();
@@ -284,8 +284,7 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const buttons = component.root.findAllByType(Button);
-    const switchBtn = buttons.find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
 
     await act(async () => {
       switchBtn.props.onPress();
@@ -319,7 +318,7 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const switchBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
     await act(async () => {
       switchBtn.props.onPress();
     });
@@ -358,7 +357,7 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const switchBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
     await act(async () => {
       switchBtn.props.onPress();
     });
@@ -376,7 +375,7 @@ describe('AuthScreen', () => {
     act(() => {
       component = renderer.create(<AuthScreen />);
     });
-    const forgot = () => component.root.findAllByType(Button).find(b => b.props.children === 'Elfelejtett jelszó?');
+    const forgot = () => component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Elfelejtett jelszó?');
     expect(forgot()).toBeDefined();
 
     // empty e-mail: no request, and the e-mail field says why (round 6: under the field, no dialog)
@@ -403,7 +402,7 @@ describe('AuthScreen', () => {
     const textInputs = component.root.findAllByType(TextInput);
     act(() => { textInputs[0].props.onChangeText('user@example.com'); });
     (supabase.auth.resetPasswordForEmail as jest.Mock).mockResolvedValueOnce({ data: null, error: { message: 'email rate limit exceeded' } });
-    const forgot = component.root.findAllByType(Button).find(b => b.props.children === 'Elfelejtett jelszó?');
+    const forgot = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Elfelejtett jelszó?');
     await act(async () => { await forgot.props.onPress(); });
     expect(Alert.alert).toHaveBeenCalledWith('Nem sikerült a kérés', expect.stringContaining('Túl sok kérés'));
   });
@@ -413,9 +412,9 @@ describe('AuthScreen', () => {
     act(() => {
       component = renderer.create(<AuthScreen />);
     });
-    const switchBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
     await act(async () => { switchBtn.props.onPress(); });
-    expect(component.root.findAllByType(Button).find(b => b.props.children === 'Elfelejtett jelszó?')).toBeUndefined();
+    expect(component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Elfelejtett jelszó?')).toBeUndefined();
   });
 
   it('handles successful signUp with session', async () => {
@@ -435,8 +434,7 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const buttons = component.root.findAllByType(Button);
-    const switchBtn = buttons.find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
 
     await act(async () => {
       switchBtn.props.onPress();
@@ -466,7 +464,7 @@ describe('AuthScreen', () => {
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.title);
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
     expect(text().indexOf(AUTH_PROMISE_LINES[0].title)).toBeLessThan(text().indexOf('ceged@pelda.hu'));
-    const switchBtn = component.root.findAllByType(Button).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    const switchBtn = component.root.findAllByType(AuthTextButton).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
     await act(async () => { switchBtn.props.onPress(); });
     for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
   });
@@ -513,7 +511,7 @@ describe('AuthScreen', () => {
       return c;
     };
     const toSignUp = (c: any) => {
-      const sw = c.root.findAllByType(Button).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+      const sw = c.root.findAllByType(AuthTextButton).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
       act(() => { sw.props.onPress(); });
     };
 
@@ -602,7 +600,7 @@ describe('AuthScreen', () => {
         const c = render();
         act(() => { c.root.findAllByType(TextInput)[0].props.onChangeText('user@example.com'); });
         (supabase.auth.resetPasswordForEmail as jest.Mock).mockResolvedValueOnce({ data: {}, error: null });
-        const forgot = c.root.findAllByType(Button).find((b: any) => b.props.children === 'Elfelejtett jelszó?');
+        const forgot = c.root.findAllByType(AuthTextButton).find((b: any) => b.props.children === 'Elfelejtett jelszó?');
         await act(async () => { await forgot.props.onPress(); });
         return c;
       };
@@ -726,7 +724,7 @@ describe('AuthScreen', () => {
 
       await signIn(component);
       expect(shown(component, 'auth-unconfirmed')).toBe(true);
-      const toggle = component.root.findAllByType(Button).find((b: any) => typeof b.props.children === 'string' && /regisztr/i.test(b.props.children) && b.props.mode === 'text');
+      const toggle = component.root.findAllByType(AuthTextButton).find((b: any) => typeof b.props.children === 'string' && /regisztr/i.test(b.props.children));
       act(() => { toggle.props.onPress(); });
       expect(shown(component, 'auth-unconfirmed')).toBe(false);
     });
@@ -752,7 +750,7 @@ describe('AuthScreen, UX round 2026-12-03', () => {
     const o = order();
     expect(o.every((i) => i >= 0)).toBe(true);
     expect([...o].sort((a, b) => a - b)).toEqual(o);
-    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
+    const toSignUp = c.root.findAllByType(AuthTextButton).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
     act(() => toSignUp.props.onPress());
     const o2 = order();
     expect(o2.every((i) => i >= 0)).toBe(true);
@@ -776,7 +774,7 @@ describe('AuthScreen, 44 px targets', () => {
   it('the consent links stay inside the sentence, on a 24 px line', () => {
     let c!: renderer.ReactTestRenderer;
     act(() => { c = renderer.create(<AuthScreen />); });
-    const toSignUp = c.root.findAllByType(Button).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
+    const toSignUp = c.root.findAllByType(AuthTextButton).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
     act(() => toSignUp.props.onPress());
     const consent = c.root.findAll((n) => n.props.testID === 'auth-consent' && n.props.style)[0];
     expect(StyleSheet.flatten(consent.props.style).lineHeight).toBeGreaterThanOrEqual(24);
