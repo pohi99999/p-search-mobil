@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
   },
   successSubtitle: {
     textAlign: 'center',
-    color: '#555',
+    color: tokens.ink2,
     lineHeight: 24,
     marginBottom: 32,
     paddingHorizontal: 16,

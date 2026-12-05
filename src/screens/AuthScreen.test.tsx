@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase';
 import { Alert, Linking, Platform, TextInput as RNTextInput } from 'react-native';
 import { contrastRatio, textColor } from '../test-utils/contrast';
 import { Button, HelperText, TextInput } from 'react-native-paper';
+import { tokens } from '../config/tokens';
 
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -731,9 +732,10 @@ describe('AuthScreen', () => {
     });
 
     it('the note text is readable on its background (AA)', () => {
-      expect(contrastRatio('#5D4037', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio('#1B5E20', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio('#B71C1C', '#FFF8E1')).toBeGreaterThanOrEqual(4.5);
+      // 12-05: the note's colours are token roles now (warn, good, bad on warnSoft).
+      expect(contrastRatio(tokens.warn, tokens.warnSoft)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tokens.good, tokens.warnSoft)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tokens.bad, tokens.warnSoft)).toBeGreaterThanOrEqual(4.5);
     });
   });
 });

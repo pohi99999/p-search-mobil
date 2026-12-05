@@ -141,7 +141,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
           right={
             <TextInput.Icon
               icon="send"
-              color={inputText.trim() ? tokens.heading : '#9E9E9E'}
+              color={inputText.trim() ? tokens.heading : tokens.ink3}
               onPress={handleSend}
               disabled={!inputText.trim() || isTyping}
               accessibilityLabel="Üzenet küldése"
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
   },
   userBubble: {
-    backgroundColor: tokens.heading,
+    backgroundColor: tokens.accentInk,
     borderBottomRightRadius: 4,
   },
   aiBubble: {
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   errorBubble: {
     backgroundColor: tokens.badSoft,
     borderWidth: 1,
-    borderColor: '#FFCDD2',
+    borderColor: tokens.line,
   },
   messageText: {
     fontSize: 15,
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   errorText: {
-    color: '#D32F2F',
+    color: tokens.bad,
   },
   timestampText: {
     fontSize: 10,
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
   sourcesContainer: {
     marginTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
+    borderTopColor: tokens.line,
     paddingTop: 6,
     width: '100%',
   },

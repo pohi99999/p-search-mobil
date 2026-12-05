@@ -80,8 +80,10 @@ const iranytuLight: ColorTokens = {
   bg: '#F6F1E8',
   surface: '#FFFCF6',
   surface2: '#F1EADC',
-  line: 'rgba(27,36,51,0.10)',
-  lineStrong: 'rgba(27,36,51,0.20)',
+  // The prototype's translucent hairlines composited over `surface` (12-05): solid, so a line can also be a fill
+  // (a context block, a progress track) and the contrast tests can measure it.
+  line: '#E8E6E2',
+  lineStrong: '#D1D1CF',
   ink: '#1B2433',
   ink2: '#4E5869',
   ink3: '#5E6676',
@@ -89,7 +91,9 @@ const iranytuLight: ColorTokens = {
   accent: '#E8A33D',
   onAccent: '#1B2433',
   accentInk: '#1F3A5F',
-  accentSoft: 'rgba(31,58,95,0.08)',
+  // The prototype's rgba(31,58,95,0.08) composited over `surface` (12-05): a solid colour, the same on every surface,
+  // and measurable by the contrast tests.
+  accentSoft: '#EDECEA',
   good: '#2F6B4F',
   goodSoft: '#E3EEE6',
   warn: '#9C4A1E',
@@ -125,8 +129,12 @@ const iranytuDark: ColorTokens = {
 
 export const TOKEN_SETS: Record<TokenSetName, ColorTokens> = { current, iranytuLight, iranytuDark };
 
-/** The set the app uses. `current` until the Wednesday round; then the Iránytű pair by the system setting. */
-export const ACTIVE_TOKEN_SET: TokenSetName = 'current';
+/**
+ * The set the app uses. Iránytű light from 12-05 (Péter 20040: "ma a vizuális szebb megjelenéseket élesíthetjük").
+ * The dark set waits for its own round: the app is light-only (app.json userInterfaceStyle). `current` stays as the
+ * record of the earlier look and the rollback: one line here.
+ */
+export const ACTIVE_TOKEN_SET: TokenSetName = 'iranytuLight';
 
 export const tokens: ColorTokens = TOKEN_SETS[ACTIVE_TOKEN_SET];
 

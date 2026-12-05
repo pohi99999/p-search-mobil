@@ -83,7 +83,7 @@ export const TesterProgress: React.FC = () => {
           <Text variant="bodySmall" style={styles.daysText}>
             {daysCount}/{REQUIRED_DAYS} nap aktív
           </Text>
-          <Icon source={collapsed ? "chevron-down" : "chevron-up"} size={20} color="#3949AB" />
+          <Icon source={collapsed ? "chevron-down" : "chevron-up"} size={20} color={tokens.accentInk} />
         </View>
       </Pressable>
       {collapsed ? null : (
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   },
   daysText: {
     fontWeight: "bold",
-    color: "#5C6BC0",
+    color: tokens.accentInk,
   },
   progressBox: {
     height: 6,

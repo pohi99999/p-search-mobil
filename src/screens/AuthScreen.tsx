@@ -510,7 +510,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.warnSoft,
   },
   unconfirmedText: {
-    color: '#5D4037',
+    color: tokens.warn,
   },
   resendButton: {
     marginTop: 10,

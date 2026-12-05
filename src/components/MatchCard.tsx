@@ -33,7 +33,7 @@ interface MatchCardProps {
  * buttons' blue 3.56:1). Now the card keeps full colours on this cool grey, and every text colour on it is at least
  * 4.79:1 (MatchCard test). The text says it is an older result ("Korábbi keresés találata"), the outline marks the card.
  */
-export const STALE_CARD_BG = '#F4F6F9';
+export const STALE_CARD_BG = tokens.surface2;
 
 export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps) {
   // Card 378073ce: no invented ranges (placeholder 1 Ft minimum, programme budget as maximum).

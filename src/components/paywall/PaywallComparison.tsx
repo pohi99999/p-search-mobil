@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#CFD8DC',
+    borderBottomColor: tokens.line,
     minHeight: 44,
   },
   lastRow: {

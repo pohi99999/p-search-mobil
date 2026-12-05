@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   subtitle: {
     textAlign: 'center',
     marginBottom: 24,
-    color: '#666',
+    color: tokens.ink2,
     lineHeight: 22,
     paddingHorizontal: 12,
   },
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contextLabel: {
-    color: '#3949AB',
+    color: tokens.accentInk,
     marginBottom: 2,
   },
   contextTitle: {

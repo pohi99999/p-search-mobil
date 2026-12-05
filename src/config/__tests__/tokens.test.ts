@@ -1,7 +1,7 @@
 // The colour tokens (src/config/tokens.ts): every set fills every role, the text pairs meet WCAG AA in every set,
 // the `current` set is what the theme and the screens use today, and the active set is still `current`
 // (this step changes nothing on screen; the switch is the Wednesday round).
-import { appTheme, BRAND_BLUE } from '../theme';
+import { appTheme, BRAND_BLUE, themeFor } from '../theme';
 import { ACTIVE_TOKEN_SET, TOKEN_SETS, tokens, type ColorTokens } from '../tokens';
 
 type RGBA = [number, number, number, number];
@@ -25,6 +25,7 @@ const lum = ([r, g, b]: RGBA) => {
   };
   return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
 };
+const contrast = (a: string, b: string) => ratio(parse(a), parse(b));
 const ratio = (a: RGBA, b: RGBA) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
@@ -62,18 +63,33 @@ describe('colour tokens', () => {
     expect(fails).toEqual([]);
   });
 
-  it('the `current` set is the colours the app uses today (theme roles, brand blue)', () => {
+  it('the `current` set is the earlier look, kept as the rollback (its theme roles)', () => {
     const c = TOKEN_SETS.current;
-    expect(c.accent).toBe(BRAND_BLUE);
-    expect(c.accentInk).toBe(BRAND_BLUE);
-    expect(c.surface).toBe(appTheme.colors.surface);
-    expect(c.ink).toBe(appTheme.colors.onSurface);
-    expect(c.line).toBe(appTheme.colors.outlineVariant);
-    expect(c.lineStrong).toBe(appTheme.colors.outline);
+    const th = themeFor('current');
+    expect(c.accent).toBe('#1565C0');
+    expect(c.accentInk).toBe(th.colors.primary);
+    expect(c.surface).toBe(th.colors.surface);
+    expect(c.ink).toBe(th.colors.onSurface);
+    expect(c.line).toBe(th.colors.outlineVariant);
+    expect(c.lineStrong).toBe(th.colors.outline);
   });
 
-  it('this step changes nothing on screen: the active set is still `current`', () => {
-    expect(ACTIVE_TOKEN_SET).toBe('current');
-    expect(tokens).toBe(TOKEN_SETS.current);
+  it('the app runs on Iránytű light (Péter 20040), and the theme follows the tokens', () => {
+    expect(ACTIVE_TOKEN_SET).toBe('iranytuLight');
+    expect(tokens).toBe(TOKEN_SETS.iranytuLight);
+    expect(BRAND_BLUE).toBe(tokens.accentInk);
+    expect(appTheme.colors.primary).toBe(tokens.accentInk);
+    expect(appTheme.colors.background).toBe(tokens.bg);
+    expect(appTheme.colors.surface).toBe(tokens.surface);
+    expect(appTheme.colors.onSurface).toBe(tokens.ink);
+  });
+
+  it('Iránytű light: white on the primary, the field outline at least 3:1, the light set has no translucent colour', () => {
+    const t = TOKEN_SETS.iranytuLight;
+    const th = themeFor('iranytuLight');
+    expect(contrast(th.colors.onPrimary, th.colors.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(th.colors.outline, th.colors.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(th.colors.outline, th.colors.background)).toBeGreaterThanOrEqual(3);
+    for (const [k, v] of Object.entries(t)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9A-F]{6}$/i)]);
   });
 });

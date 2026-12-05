@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   pressed: {
-    backgroundColor: '#EEF2F7',
+    backgroundColor: tokens.surface2,
   },
   // labelMedium's 0.5 letter spacing broke "Dokumentumok" inside the word at 320 px (93 px wide); 0.1 keeps it whole.
   label: {

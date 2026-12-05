@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   overlaySubtitle: {
-    color: '#666',
+    color: tokens.ink2,
     textAlign: 'center',
   },
 });

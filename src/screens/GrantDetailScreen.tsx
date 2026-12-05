@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     marginTop: 12,
     borderRadius: 8,
-    backgroundColor: tokens.heading,
+    backgroundColor: tokens.accentInk,
   },
   offerNote: {
     color: tokens.ink3,

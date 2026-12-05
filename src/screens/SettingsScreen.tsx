@@ -628,7 +628,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   proWarningText: {
-    color: '#5D4037',
+    color: tokens.warn,
   },
   proWarningButton: {
     marginTop: 8,

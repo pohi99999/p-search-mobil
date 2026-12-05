@@ -151,7 +151,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Akcióterv generálása folyamatban...
                 </Text>
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666' }}>
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2 }}>
                   Az AI elemzi a pályázatot és a cégprofilodat. Ez eltarthat egy kis ideig.
                 </Text>
               </>
@@ -160,7 +160,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Ehhez a pályázathoz még nincs akcióterv
                 </Text>
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666', marginBottom: 24 }}>
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                   Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott felkészülési tervet!
                 </Text>
                 <Button
@@ -196,7 +196,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
               <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                 Nincs aktív akcióterved
               </Text>
-              <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666', marginBottom: 24 }}>
+              <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                 Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
               </Text>
               <Button mode="contained" style={styles.primaryButton} onPress={() => navigation.navigate('Home')}>
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   primaryButton: {
-    backgroundColor: tokens.heading,
+    backgroundColor: tokens.accentInk,
     borderRadius: 8,
     paddingHorizontal: 8,
   },

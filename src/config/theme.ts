@@ -11,12 +11,12 @@ import { ACTIVE_TOKEN_SET, TOKEN_SETS, type TokenSetName } from './tokens';
 
 export { BRAND_BLUE };
 
-/** Today's scheme, unchanged: the `current` token set's theme. */
+/** The earlier scheme, unchanged: the `current` token set's theme (the rollback, one line in tokens.ts). */
 const currentTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
-    primary: BRAND_BLUE,
+    primary: TOKEN_SETS.current.accentInk,
     onPrimary: '#FFFFFF',
     primaryContainer: '#D6E4FA',
     onPrimaryContainer: '#0B2C5A',

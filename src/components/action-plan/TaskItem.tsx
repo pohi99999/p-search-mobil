@@ -61,7 +61,7 @@ export const TaskItem = memo(({ task, onStatusChange }: { task: ActionTask, onSt
             status={task.status === 'done' ? 'checked' : task.status === 'in_progress' ? 'indeterminate' : 'unchecked'}
             onPress={() => onStatusChange(task, task.status)}
             color="#4CAF50"
-            uncheckedColor="#9E9E9E"
+            uncheckedColor={tokens.ink3}
           />
         </View>
       )}

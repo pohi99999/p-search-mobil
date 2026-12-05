@@ -45,7 +45,7 @@ export const AuthIntro = () => (
 // Colours (measured in AuthIntro.test.tsx): #546E7A on white 5.0:1; #263238 on #F7F9FC 14.6:1; #1B5E20 on #E8F5E9
 // 6.9:1; #424242 on #F1F3F5 9.2:1; #1B5E20 on white 7.9:1.
 export const AUTH_INTRO_COLORS = {
-  sampleLabel: ['#546E7A', '#FFFFFF'],
+  sampleLabel: [tokens.ink2, '#FFFFFF'],
   title: [tokens.ink, tokens.bg],
   score: [tokens.good, tokens.goodSoft],
   deadline: [tokens.ink2, tokens.surface2],
@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CFD8DC',
+    borderColor: tokens.line,
     backgroundColor: AUTH_INTRO_COLORS.title[1],
     padding: 10,
     gap: 6,

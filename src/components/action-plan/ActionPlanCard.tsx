@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   progressLabel: {
-    color: '#5C6BC0',
+    color: tokens.accentInk,
     fontWeight: '500',
   },
   progressValue: {

@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
   },
   missingProfileText: {
     marginTop: 12,
-    color: '#B00020',
+    color: tokens.bad,
   },
   resultRow: {
     flexDirection: 'row',

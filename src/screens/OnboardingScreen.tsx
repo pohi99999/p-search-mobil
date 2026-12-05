@@ -460,7 +460,7 @@ const styles = StyleSheet.create({
   subtitle: {
     textAlign: 'center',
     marginBottom: 8,
-    color: '#666',
+    color: tokens.ink2,
   },
   requiredNote: {
     textAlign: 'center',
@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   taxWarning: {
-    color: '#8A5300',
+    color: tokens.warn,
     marginTop: -14,
     marginBottom: 8,
   },
