@@ -430,3 +430,51 @@ Deno.test("a bold title that goes on as a sentence gives the whole sentence; aft
     "Pályázat összeállítása a határidőig",
   ]);
 });
+
+// Ellenőr 10558 E1: a period word followed by "(", ",", an unspaced dash or a capitalised word is still a group label.
+Deno.test("E1: '### 1. fázis (azonnal)', ', azonnal', '–Azonnali', ' Azonnali teendők' are groups; a lower-case word makes a step", () => {
+  for (const h of ["1. fázis (azonnal)", "1. fázis, azonnal", "1. fázis–Azonnali", "1. fázis Azonnali teendők", "1. fázis-Azonnali", "2. hét (december)"]) {
+    const md = `## Következő lépések\n### ${h}\n- a\n- b\n### 2. fázis (később)\n- c`;
+    assertEquals(extractNextSteps(md).map((t) => t.title), ["a", "b", "c"], h);
+  }
+  for (const h of ["2. Hónap végi zárás előkészítése", "2. Szakasz-átadás előkészítése", "2. Hétfői egyeztetés"]) {
+    const md = `## Következő lépések\n### ${h}\n- részlet`;
+    assertEquals(extractNextSteps(md).map((t) => t.title), [h.replace(/^2\.\s*/, "")], h);
+  }
+});
+
+// Ellenőr 10558 E2: a prose phase, then a phase whose steps are a table: the table rows are steps, after the phase.
+Deno.test("E2: a table that opens a phase holds its steps; a table after a phase's bullets is still a summary", () => {
+  const md = [
+    "## Következő lépések",
+    "### 1. fázis – Előkészítés",
+    "Csak szöveg az első fázisról.",
+    "### 2. fázis – Beadás",
+    "| Feladat | Határidő |",
+    "|---|---|",
+    "| Táblás A | jan. 10. |",
+    "| Táblás B | jan. 20. |",
+  ].join("\n");
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["1. fázis – Előkészítés", "Táblás A", "Táblás B"]);
+  const summary = "## Következő lépések\n### 1. fázis – Indulás\n- Első\n- Második\n\n| Feladat | Határidő |\n|---|---|\n| Összefoglaló sor | x |";
+  assertEquals(extractNextSteps(summary).map((t) => t.title), ["Első", "Második"]);
+});
+
+// Ellenőr 10574 U1 and U3/U4.
+Deno.test("U1: no leading comma before a capital or a number; U3/U4: only a plain lower-case word is capitalised", () => {
+  const md = [
+    "## Következő lépések",
+    "1. **Pénzügyi vezető**, Kovács Anna készíti elő",
+    "2. **Ügyvezető**, 2026. december 31-ig aláírja",
+    "3. **Online felület:** https://palyazat.example.hu/urlap",
+    "4. **Mail:** info@ceg.hu",
+  ].join("\n");
+  const more = "## Következő lépések\n1. **Beadás:** www.palyazat.hu\n2. **Bejelentés:** eKAER rendszerben\n3. **Keret:** kb. 5 millió\n4. **Eszköz:** iPhone a terepre\n5. **Határidő:** december 31.";
+  assertEquals(extractNextSteps(md).map((t) => t.description), [
+    "Kovács Anna készíti elő",
+    "2026. december 31-ig aláírja",
+    "https://palyazat.example.hu/urlap",
+    "info@ceg.hu",
+  ]);
+  assertEquals(extractNextSteps(more).map((t) => t.description), ["www.palyazat.hu", "eKAER rendszerben", "kb. 5 millió", "iPhone a terepre", "December 31."]);
+});

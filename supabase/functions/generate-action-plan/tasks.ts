@@ -15,7 +15,12 @@ export const DESCRIPTION_MAX = 500;
 
 /** A continuation of a sentence: lower-case first letter, optionally after a comma or semicolon. */
 const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
-const capitalise = (s: string): string => (/^[a-záéíóöőúüű]/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s);
+/**
+ * Capitalises a plain lower-case first word only: not a URL, an e-mail, "www.x.hu", "kb.", "eKAER" or "iPhone"
+ * (Ellenőr 10574 U3/U4).
+ */
+const capitalise = (s: string): string =>
+  /^[a-záéíóöőúüű]+(?:[,;:!?]?(?=\s|$))/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s;
 
 /** Gemini often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
 export function stripMarkdownFence(md: string): string {
@@ -60,8 +65,19 @@ const STEP_HEADING = /^(?:\d+[.)]\s*(?:lépés|step)?|(?:lépés|step)\s*\d+[.)]
 const YEAR_HEADING = /^\d{4}\./;
 // Only the period word ends the label: the end, ":" / "." or a spaced dash follows. "### 2. Hónap végi zárás
 // előkészítése", "### 2. Szakasz-átadás", "### 2. Ütem egyeztetése" are steps (Ellenőr 10543, point 7).
-const PERIOD_HEADING =
-  /^(?:\d+[.)]?\s*(?:fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)|(?:fázis|szakasz|ütem|phase|stage)\s*\d+)(?=\s*$|\s*[:.]|\s+[–—-]\s)/i;
+const PERIOD_PREFIX =
+  /^(?:\d+[.)]?\s*(?:fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)|(?:fázis|szakasz|ütem|phase|stage)\s*\d+)/i;
+/**
+ * What may follow the period word for the heading to be a group label, case-sensitive: the end, ":", ".", ",", "(",
+ * a dash (an en/em dash with or without spaces, a hyphen only with spaces or before a capital), or a capitalised word
+ * ("1. fázis Azonnali teendők"). A lower-case word makes it a step title ("2. Hónap végi zárás", "2. Hét napon belül",
+ * "2. Szakasz-átadás"): Ellenőr 10543 point 7, and 10558 E1 for the "(", ",", unspaced dash and capitalised forms.
+ */
+const PERIOD_REST = /^(?:\s*$|\s*[:.,(–—]|\s+-\s|(?:-|\s+)[A-ZÁÉÍÓÖŐÚÜŰ])/;
+const isPeriodHeading = (text: string): boolean => {
+  const m = text.match(PERIOD_PREFIX);
+  return !!m && PERIOD_REST.test(text.slice(m[0].length));
+};
 /**
  * A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps.
  * The first word must be the whole note word, and the heading must not name an action ("beszerzése", "felmérése"):
@@ -128,7 +144,9 @@ export function extractNextSteps(markdown: string): PlanTask[] {
   let skipBlock = false; // under a note/summary heading until the next heading
   // A period heading ("### 1. fázis – Azonnali teendők") is a group; when nothing step-like follows it, the heading
   // itself is the step, whole, with its text as description (Ellenőr 10543: such a phase was lost entirely).
-  let period: { item: Item; count: number } | null = null;
+  // A table that is the first content of a period group holds that period's steps, not a summary (Ellenőr 10558 E2: a
+  // prose phase followed by a table phase lost the table rows, since the prose phase counts as a heading step).
+  let period: { item: Item; count: number; table: boolean } | null = null;
   const flushPeriod = () => {
     if (period && items.length === period.count) items.push(period.item);
     period = null;
@@ -152,7 +170,13 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       }
       if (!text) continue;
       const when = due >= 0 ? cleanInline(cells[due] ?? "") : "";
-      items.push({ head: text, sub: [text.length > TITLE_MAX ? text : "", when ? `Határidő: ${when}` : ""].filter(Boolean), kind: "table" });
+      const phaseSteps = period !== null && (period.table || items.length === period.count);
+      if (phaseSteps && period) period.table = true;
+      items.push({
+        head: text,
+        sub: [text.length > TITLE_MAX ? text : "", when ? `Határidő: ${when}` : ""].filter(Boolean),
+        kind: phaseSteps ? "list" : "table",
+      });
       current = null;
       continue;
     }
@@ -164,8 +188,8 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       if (level === 0 || h[1].length <= level) break;
       const text = cleanInline(line.replace(/^\s*#+\s+/, ""));
       skipBlock = isNoteHeading(text);
-      if (!skipBlock && PERIOD_HEADING.test(text)) period = { item: { head: text, sub: [], kind: "heading" }, count: items.length };
-      if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text) && !PERIOD_HEADING.test(text)) {
+      if (!skipBlock && isPeriodHeading(text)) period = { item: { head: text, sub: [], kind: "heading" }, count: items.length, table: false };
+      if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text) && !isPeriodHeading(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
         current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], kind: "heading" };
         items.push(current);
@@ -213,7 +237,8 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       // is the whole sentence, not a fragment starting mid-sentence
       first = `${split[1]}${/^[,;]/.test(first) ? "" : " "}${first}`;
     } else if (split) {
-      first = capitalise(first);
+      // "**Pénzügyi vezető**, Kovács Anna ...": no leading comma (Ellenőr 10574 U1)
+      first = capitalise(first.replace(/^[,;]\s*/, ""));
     }
     const rest = [first, ...sub].map(cleanInline).filter(Boolean);
     return { title: cutAtWord(title, TITLE_MAX), description: cutAtWord(rest.join("\n"), DESCRIPTION_MAX) };
