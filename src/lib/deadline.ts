@@ -54,3 +54,14 @@ export function deadlineDetailText(info: DeadlineInfo): string {
       return info.date ?? '';
   }
 }
+
+/**
+ * "B) Idővonal": the big part of a deadline on a night-blue head (details, action plan) and the line under it:
+ * the days left, "ma / jár le" on the last day, "Lejárt" with the date after it; null without a deadline.
+ */
+export function heroDays(info: DeadlineInfo): { big: string; small: string } | null {
+  if (info.tone === 'expired') return { big: 'Lejárt', small: info.date ?? '' };
+  if (info.daysLeft === undefined) return null;
+  if (info.daysLeft === 0) return { big: 'ma', small: 'jár le' };
+  return { big: String(info.daysLeft), small: 'nap a beadásig' };
+}

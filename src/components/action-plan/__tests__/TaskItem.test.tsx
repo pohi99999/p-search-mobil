@@ -1,56 +1,100 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { TaskItem } from '../TaskItem';
 import type { ActionTask } from '../../../types/database';
+import type { StepState } from '../../../lib/planSteps';
 import { tokens } from '../../../config/tokens';
+import { contrastRatio } from '../../../test-utils/contrast';
 
-jest.mock('react-native-paper', () => {
-  const React = require('react');
-  const mk = (name: string) => { const C = (p: any) => React.createElement(name, p, p.children); C.displayName = name; return C; };
-  return { List: { Item: mk('List.Item') }, Checkbox: mk('Checkbox'), Button: mk('Button'), Text: mk('Text') };
-});
-
-// Card a96dd8e2 #11 (common test 2026-10-07): the task titles showed on one line ("Részletes Pályáz...").
-// Since PR #205 the descriptions are the step's real sub-points, so they may run longer too.
+// Card a96dd8e2 #11: the titles may be long; since PR #205 the descriptions are the step's real sub-points.
 const TASK = { id: 't1', plan_id: 'p1', title: 'Részletes Pályázati Felhívás Elemzése és jogosultsági ellenőrzés', description: 'Haladéktalanul tanulmányozza át a hivatalos felhívást.', status: 'todo', order_index: 1 } as unknown as ActionTask;
 
-it('shows the task title on more than one line, and room for the real description', () => {
+function renderStep(state: StepState, task: ActionTask = TASK, extra: { onHelp?: () => void } = {}) {
+  const onSetStatus = jest.fn();
   let root!: renderer.ReactTestRenderer;
-  act(() => { root = renderer.create(<TaskItem task={TASK} onStatusChange={jest.fn()} />); });
-  const item = root.root.find((n) => (n.type as unknown) === 'List.Item');
-  const title = renderTitle(item);
-  expect(title.props.children).toBe(TASK.title);
-  expect(title.props.numberOfLines ?? 1).toBeGreaterThanOrEqual(2);
-  expect(item.props.descriptionNumberOfLines ?? 2).toBeGreaterThanOrEqual(4);
-});
-
-// List.Item calls a function title with these props; the mock does not, so the test does.
-function renderTitle(item: renderer.ReactTestInstance) {
-  expect(typeof item.props.title).toBe('function');
-  return item.props.title({ selectable: false, ellipsizeMode: undefined, color: '#000', fontSize: 16 });
+  act(() => { root = renderer.create(<TaskItem task={task} index={2} state={state} isLast={false} onSetStatus={onSetStatus} {...extra} />); });
+  const byId = (id: string) => root.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+  const hostText = (id: string) => root.root.findAll((n) => n.props.testID === id && typeof n.type === 'string')[0];
+  return { root, onSetStatus, byId, hostText };
 }
 
-// Card 83c9d624: "Megfelelőség-viz|sgálat" - on Android the title broke in the middle of a word.
-it('the title wraps at word boundaries on Android, not mid-word', () => {
-  const long = { ...TASK, title: 'Megfelelőség-vizsgálat és jogosultsági önellenőrzés' } as ActionTask;
-  let root!: renderer.ReactTestRenderer;
-  act(() => { root = renderer.create(<TaskItem task={long} onStatusChange={jest.fn()} />); });
-  const title = renderTitle(root.root.find((n) => (n.type as unknown) === 'List.Item'));
-  expect(title.props.textBreakStrategy).toBe('simple');
-  expect(title.props.android_hyphenationFrequency).toBe('none');
-  // Not cut to one line, and the status button is not in the right slot squeezing the title column.
-  expect(title.props.numberOfLines).not.toBe(1);
-  expect(root.root.find((n) => (n.type as unknown) === 'List.Item').props.right).toBeUndefined();
-});
+describe('TaskItem: one step on the "Út a beadásig" line (B) Idővonal, PR 4)', () => {
+  afterEach(() => jest.clearAllMocks());
 
-// Round 2 (Lumen P2-7): a done task's title was #9E9E9E, 2.67:1 on white.
-it('a done task title is still readable: at least 4.5:1 on the card surface', () => {
-  const { contrastRatio } = require('../../../test-utils/contrast');
-  const done = { ...TASK, status: 'done' } as ActionTask;
-  let root!: renderer.ReactTestRenderer;
-  act(() => { root = renderer.create(<TaskItem task={done} onStatusChange={jest.fn()} />); });
-  const title = renderTitle(root.root.find((n) => (n.type as unknown) === 'List.Item'));
-  const style = [title.props.style].flat(3).reduce((a: any, s: any) => ({ ...a, ...(s || {}) }), {});
-  expect(style.textDecorationLine).toBe('line-through');
-  expect(contrastRatio(style.color, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+  it('the current step opens into a panel: the label, the title, the description, "Kész" and "Segítség"', () => {
+    const onHelp = jest.fn();
+    const { root, onSetStatus, byId } = renderStep('current', TASK, { onHelp });
+    const text = JSON.stringify(root.toJSON());
+    expect(text).toContain('MOST EZEN DOLGOZOL');
+    expect(text).toContain(TASK.title);
+    expect(text).toContain(TASK.description);
+    act(() => byId('task-done-t1').props.onPress());
+    expect(onSetStatus).toHaveBeenCalledWith(TASK, 'done');
+    act(() => byId('task-help-t1').props.onPress());
+    expect(onHelp).toHaveBeenCalled();
+  });
+
+  it('without a match there is no "Segítség" (the Copilot needs a grant)', () => {
+    const { byId } = renderStep('current');
+    expect(byId('task-help-t1')).toBeUndefined();
+    expect(byId('task-done-t1')).toBeDefined();
+  });
+
+  it('a step ahead or done shows its title only, with no buttons besides its node', () => {
+    for (const state of ['todo', 'done'] as const) {
+      const { root, byId } = renderStep(state);
+      expect(JSON.stringify(root.toJSON())).not.toContain('MOST EZEN DOLGOZOL');
+      expect(JSON.stringify(root.toJSON())).not.toContain(TASK.description);
+      expect(byId('task-done-t1')).toBeUndefined();
+    }
+  });
+
+  it('the node is the step\'s checkbox: named with its number and title; a press marks it done, or back to todo', () => {
+    const ahead = renderStep('todo');
+    const node = ahead.byId('task-node-t1');
+    expect(node.props.role).toBe('checkbox');
+    expect(node.props['aria-checked']).toBe(false);
+    expect(node.props.accessibilityLabel).toBe(`3. lépés: ${TASK.title}`);
+    act(() => node.props.onPress());
+    expect(ahead.onSetStatus).toHaveBeenCalledWith(TASK, 'done');
+
+    const done = renderStep('done', { ...TASK, status: 'done' } as ActionTask);
+    expect(done.byId('task-node-t1').props['aria-checked']).toBe(true);
+    act(() => done.byId('task-node-t1').props.onPress());
+    expect(done.onSetStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), 'todo');
+  });
+
+  // Marveen 10686: a step stored in progress (old "Elkezd") is never quietly put back to todo.
+  it('a step stored in progress is unchecked, and its node and "Kész" both mark it done', () => {
+    const started = { ...TASK, status: 'in_progress' } as ActionTask;
+    const s = renderStep('current', started);
+    expect(s.byId('task-node-t1').props['aria-checked']).toBe(false);
+    act(() => s.byId('task-node-t1').props.onPress());
+    act(() => s.byId('task-done-t1').props.onPress());
+    expect(s.onSetStatus.mock.calls.map((c) => c[1])).toEqual(['done', 'done']);
+  });
+
+  // Card 83c9d624: "Megfelelőség-viz|sgálat" - on Android the title broke in the middle of a word.
+  it('the title wraps at word boundaries on Android, and is not cut to one line', () => {
+    for (const state of ['todo', 'current'] as const) {
+      const title = renderStep(state).hostText('task-title-t1');
+      expect(title.props.textBreakStrategy).toBe('simple');
+      expect(title.props.android_hyphenationFrequency).toBe('none');
+      expect(title.props.numberOfLines).toBeUndefined();
+    }
+  });
+
+  // Round 2 (Lumen P2-7): a done title was 2.67:1. Now quieter but readable on the page, not struck through.
+  it('a done title is at least 4.5:1 on the page colour', () => {
+    const style = StyleSheet.flatten(renderStep('done').hostText('task-title-t1').props.style);
+    expect(style.textDecorationLine).toBeUndefined();
+    expect(contrastRatio(String(style.color), tokens.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the current step\'s number is readable on the saffron node, the label on the panel', () => {
+    expect(contrastRatio(tokens.onAccent, tokens.accent)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.accentInk, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.ink2, tokens.bg)).toBeGreaterThanOrEqual(4.5);
+  });
 });

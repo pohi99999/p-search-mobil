@@ -14,14 +14,10 @@ import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
 
 
-const STATUS_TRANSITION: Record<ActionTaskStatus, ActionTaskStatus> = {
-  todo: 'in_progress',
-  in_progress: 'done',
-  done: 'todo',
-};
-
 export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
   const matchId = route?.params?.matchId;
+  // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
+  const deadline = route?.params?.deadline;
   const { profile, loading: profileLoading } = useProfile();
   const [pdfLoading, setPdfLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -45,11 +41,10 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     if (error) logger.warn('Akcióterv hiba:', error);
   }, [error]);
 
-  const handleStatusChange = useCallback(async (task: ActionTask, currentStatus: ActionTaskStatus) => {
-    const newStatus = STATUS_TRANSITION[currentStatus] ?? 'todo';
-
+  // "B) Idővonal" PR 4: the step's node and its "Kész" set the status directly (done, or back to todo).
+  const setTaskStatus = useCallback(async (task: ActionTask, next: ActionTaskStatus) => {
     try {
-      await updateTaskStatus(task.id, task.plan_id, newStatus);
+      await updateTaskStatus(task.id, task.plan_id, next);
     } catch {
       notify('Hiba', 'Nem sikerült frissíteni a feladat állapotát.');
     }
@@ -109,31 +104,35 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
         <IconButton
           icon="arrow-left"
           size={24}
+          iconColor={tokens.ink}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="action-plan-back-button"
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: tokens.heading }}>Pályázati felkészülés</Text>
-        <Button mode="text" onPress={refetch} compact contentStyle={styles.target44} testID="action-plan-refresh">Frissítés</Button>
-      </View>
-
-      {/* Card 269fdd5f: the Copilot chat had no entry point since 9bd7505 (2026-08-17). From here it opens
-          on the match of this screen, so the answers refer to that grant (chat-with-gemini match_id). */}
-      {matchId ? (
-        <View style={styles.copilotRow}>
-          <Button
-            mode="outlined"
-            icon="robot-outline"
+        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>Pályázati felkészülés</Text>
+        <IconButton
+          icon="refresh"
+          size={24}
+          iconColor={tokens.ink2}
+          onPress={refetch}
+          style={styles.iconTarget44}
+          accessibilityLabel="Frissítés"
+          testID="action-plan-refresh"
+        />
+        {/* Card 269fdd5f: the Copilot opens on this screen's match, so the answers refer to that grant. */}
+        {matchId ? (
+          <IconButton
+            icon="message-text-outline"
+            size={24}
+            iconColor={tokens.ink2}
             onPress={() => navigation.navigate('CopilotChat', { matchId })}
+            style={styles.iconTarget44}
+            accessibilityLabel="Kérdezz a Copilottól"
             testID="ask-copilot-button"
-            style={styles.copilotButton}
-            contentStyle={styles.target44}
-          >
-            Kérdezz a Copilottól
-          </Button>
-        </View>
-      ) : null}
+          />
+        ) : null}
+      </View>
 
       {error && (
         <Surface style={styles.errorBanner} elevation={1}>
@@ -216,7 +215,9 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 plan={plan}
                 planTasks={planTasks}
                 planStats={planStats}
-                handleStatusChange={handleStatusChange}
+                setTaskStatus={setTaskStatus}
+                deadline={plan.match_id === matchId ? deadline : undefined}
+                onHelp={plan.match_id ? () => navigation.navigate('CopilotChat', { matchId: plan.match_id! }) : undefined}
                 profile={profile}
                 pdfLoading={pdfLoading}
                 setPdfLoading={setPdfLoading}
@@ -268,15 +269,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 32,
   },
+  // Board B: no bar across the top, the back arrow and a quiet page name on the page colour.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: tokens.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.line,
-    elevation: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: tokens.bg,
+  },
+  headerTitle: {
+    flex: 1,
+    color: tokens.ink2,
   },
   errorBanner: {
     padding: 12,
@@ -288,14 +291,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 24,
     paddingTop: 8,
-  },
-  copilotRow: {
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  copilotButton: {
-    alignSelf: 'flex-start',
-    borderRadius: 8,
   },
   primaryButton: {
     backgroundColor: tokens.fill,
