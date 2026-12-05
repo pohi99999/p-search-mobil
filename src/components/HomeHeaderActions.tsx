@@ -9,7 +9,7 @@ import { tokens } from '../config/tokens';
 // a 48 px tall target, and the three share the header's width. The bottom tab bar stays a proposal for a later round
 // (no navigator change before the Wednesday phone test).
 //
-// The visible label is part of the accessible name (WCAG 2.5.3): "Dokumentumok" is inside "Pénzügyi dokumentumok
+// The visible label is part of the accessible name (WCAG 2.5.3): "Iratok" opens "Iratok: pénzügyi dokumentumok
 // feltöltése", and so on.
 
 export type HomeHeaderAction = {

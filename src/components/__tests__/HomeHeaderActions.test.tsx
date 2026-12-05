@@ -8,7 +8,7 @@ import { tokens } from '../../config/tokens';
 
 const ACTIONS: HomeHeaderAction[] = [
   { icon: 'bookmark-multiple', label: 'Saját pályázataim', accessibilityLabel: 'Saját pályázataim', onPress: jest.fn(), testID: 'home-followed-button' },
-  { icon: 'file-document-plus', label: 'Dokumentumok', accessibilityLabel: 'Pénzügyi dokumentumok feltöltése', onPress: jest.fn(), testID: 'home-document-upload-button' },
+  { icon: 'file-document-plus', label: 'Iratok', accessibilityLabel: 'Iratok: pénzügyi dokumentumok feltöltése', onPress: jest.fn(), testID: 'home-document-upload-button' },
   { icon: 'cog', label: 'Beállítások', accessibilityLabel: 'Beállítások megnyitása', onPress: jest.fn(), testID: 'home-settings-button' },
 ];
 

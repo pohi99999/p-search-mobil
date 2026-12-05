@@ -1,7 +1,10 @@
 // Feature 5 (Péter 20014, 12-05): the bottom tab bar on a phone.
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { AppTabBar, TABS, tabStack, TAB_BAR_HEIGHT } from '../AppTabBar';
+import { StyleSheet } from 'react-native';
+import { AppTabBar, TABS, tabStack, TAB_BAR_HEIGHT, TAB_ACTIVE, TAB_ACTIVE_BG, TAB_INK, TAB_LABEL_MAX_SCALE } from '../AppTabBar';
+import { tokens } from '../../config/tokens';
+import { contrastRatio } from '../../test-utils/contrast';
 import { layoutMode, WIDE_MIN_WIDTH } from '../../lib/layoutMode';
 
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: 'MaterialCommunityIcons' }));
@@ -19,7 +22,8 @@ const render = (current: (typeof TABS)[number]['route']) => {
 
 describe('AppTabBar', () => {
   it('has the four tabs Péter approved, in this order', () => {
-    expect(TABS.map((x) => x.label)).toEqual(['Találatok', 'Követett', 'Dokumentumok', 'Beállítások']);
+    // "B) Idővonal" (Marveen 10667): "Iratok" instead of "Dokumentumok".
+    expect(TABS.map((x) => x.label)).toEqual(['Találatok', 'Követett', 'Iratok', 'Beállítások']);
   });
 
   it('each tab is a named tab with its selected state; the visible label is the name', () => {
@@ -47,6 +51,35 @@ describe('AppTabBar', () => {
     const bar = t.root.find((n) => n.props.testID === 'app-tab-bar' && n.props.style !== undefined);
     const style = [bar.props.style].flat(3).reduce((a: any, x: any) => ({ ...a, ...(x || {}) }), {});
     expect(style.paddingBottom).toBe(24);
+  });
+
+  // "B) Idővonal" (board B, Marveen 10667): one emphasis per screen, so the current tab is quiet (not the saffron fill).
+  it('the current tab is a quiet grey pill with the main text colour; every label readable on the bar', () => {
+    const { t } = render('DocumentUpload');
+    const labels = t.root.findAll((n) => typeof n.type === 'string' && n.props.maxFontSizeMultiplier !== undefined);
+    expect(labels).toHaveLength(4);
+    const colour = (n: renderer.ReactTestInstance) => String((StyleSheet.flatten(n.props.style) as { color?: string }).color);
+    const active = labels.filter((n) => colour(n) === TAB_ACTIVE);
+    expect(active.map((n) => [].concat(n.props.children).join(''))).toEqual(['Iratok']);
+    // Nothing from the saffron family: that is the screen's main action.
+    const saffron = [tokens.accent, tokens.accentSoft, tokens.accentInk, tokens.fill];
+    expect(saffron).not.toContain(TAB_ACTIVE_BG);
+    expect(saffron).not.toContain(TAB_ACTIVE);
+    expect(contrastRatio(TAB_ACTIVE, TAB_ACTIVE_BG)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(TAB_ACTIVE, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(TAB_INK, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Péter's phone at a large font cut "Dokumentumok" to "Dokumen...": the labels stop growing at TAB_LABEL_MAX_SCALE.
+  it('the labels grow with the font size only up to the cap, and stay on one line', () => {
+    const { t } = render('Home');
+    const labels = t.root.findAll((n) => typeof n.type === 'string' && n.props.maxFontSizeMultiplier !== undefined);
+    expect(TAB_LABEL_MAX_SCALE).toBeGreaterThan(1);
+    expect(TAB_LABEL_MAX_SCALE).toBeLessThanOrEqual(1.2);
+    for (const l of labels) {
+      expect(l.props.maxFontSizeMultiplier).toBe(TAB_LABEL_MAX_SCALE);
+      expect(l.props.numberOfLines).toBe(1);
+    }
   });
 });
 
