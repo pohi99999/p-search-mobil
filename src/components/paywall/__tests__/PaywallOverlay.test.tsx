@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { PaywallOverlay } from '../PaywallOverlay';
+import { tokens } from '../../../config/tokens';
 
 // Mock react-native-paper to avoid Animated/SafeAreaProvider issues in React 19 testing
 jest.mock('react-native-paper', () => ({
@@ -42,7 +43,7 @@ describe('PaywallOverlay', () => {
     const activityIndicator = root!.root.findByType('ActivityIndicator');
     expect(activityIndicator).toBeTruthy();
     expect(activityIndicator.props.size).toBe('large');
-    expect(activityIndicator.props.color).toBe('#1A237E');
+    expect(activityIndicator.props.color).toBe(tokens.heading);
 
     // Check if both text elements are rendered
     const textInstances = root!.root.findAllByType('Text');

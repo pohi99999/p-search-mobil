@@ -26,6 +26,7 @@ import { MatchListControls } from '../components/home/MatchListControls';
 import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/matchSort';
 import type { GrantKind } from '../lib/grantKind';
 import { useLayoutMode } from '../lib/layoutMode';
+import { tokens } from '../config/tokens';
 
 /** FAB labels; the searching one must not be wider than the idle one (see the FAB below). */
 export const FAB_IDLE_LABEL = 'Új AI-keresés';
@@ -270,14 +271,14 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     padding: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   loadingText: {
     marginTop: 16,
@@ -292,7 +293,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 8,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
     marginBottom: 8,
   },

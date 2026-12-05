@@ -4,6 +4,7 @@ import { Icon, Surface, Text, ProgressBar } from "react-native-paper";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logger } from "../utils/logger";
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 const STORAGE_KEY = "@beta_testing_days";
 const REQUIRED_DAYS = 14;
@@ -82,7 +83,7 @@ export const TesterProgress: React.FC = () => {
           <Text variant="bodySmall" style={styles.daysText}>
             {daysCount}/{REQUIRED_DAYS} nap aktív
           </Text>
-          <Icon source={collapsed ? "chevron-down" : "chevron-up"} size={20} color="#3949AB" />
+          <Icon source={collapsed ? "chevron-down" : "chevron-up"} size={20} color={tokens.accentInk} />
         </View>
       </Pressable>
       {collapsed ? null : (
@@ -119,9 +120,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 6,
     borderRadius: 12,
-    backgroundColor: "#ffffff",
+    backgroundColor: tokens.surface,
     borderWidth: 1,
-    borderColor: "#E8EAF6",
+    borderColor: tokens.line,
   },
   // A 44 px tall target; the card folds to this line.
   headerRow: {
@@ -137,11 +138,11 @@ const styles = StyleSheet.create({
   },
   badge: {
     fontWeight: "bold",
-    color: "#1A237E",
+    color: tokens.heading,
   },
   daysText: {
     fontWeight: "bold",
-    color: "#5C6BC0",
+    color: tokens.accentInk,
   },
   progressBox: {
     height: 6,
@@ -150,11 +151,11 @@ const styles = StyleSheet.create({
   progressBar: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#E8EAF6",
+    backgroundColor: tokens.line,
   },
   // #616161 on white: 6.19:1 (#757575 was 4.6:1 at 11 px).
   description: {
-    color: "#616161",
+    color: tokens.ink3,
     marginBottom: 8,
   },
 });

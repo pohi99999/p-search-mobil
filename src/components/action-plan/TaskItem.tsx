@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { List, Checkbox, Button, Text } from 'react-native-paper';
 import { ActionTask, ActionTaskStatus } from '../../types/database';
 import { BRAND_BLUE } from '../../config/brand';
+import { tokens } from '../../config/tokens';
 
 export const TaskItem = memo(({ task, onStatusChange }: { task: ActionTask, onStatusChange: (task: ActionTask, currentStatus: ActionTaskStatus) => void }) => {
   return (
@@ -60,7 +61,7 @@ export const TaskItem = memo(({ task, onStatusChange }: { task: ActionTask, onSt
             status={task.status === 'done' ? 'checked' : task.status === 'in_progress' ? 'indeterminate' : 'unchecked'}
             onPress={() => onStatusChange(task, task.status)}
             color="#4CAF50"
-            uncheckedColor="#9E9E9E"
+            uncheckedColor={tokens.ink3}
           />
         </View>
       )}
@@ -77,15 +78,15 @@ const styles = StyleSheet.create({
   taskTitle: {
     fontWeight: '600',
     fontSize: 15,
-    color: '#212121',
+    color: tokens.ink,
   },
   doneTaskTitle: {
     textDecorationLine: 'line-through',
-    color: '#616161',
+    color: tokens.ink3,
   },
   taskDescription: {
     fontSize: 13,
-    color: '#757575',
+    color: tokens.ink3,
     marginTop: 2,
   },
   checkboxContainer: {

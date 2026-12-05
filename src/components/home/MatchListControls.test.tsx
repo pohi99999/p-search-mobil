@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { MatchListControls, huArticleForNumber, matchCountText } from './MatchListControls';
+import { tokens } from '../../config/tokens';
 
 const kinds = [
   { kind: 'grant' as const, label: 'Támogatás', count: 2 },
@@ -52,7 +53,7 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
       return chip.findAll((n) => n.props.source !== undefined && typeof n.props.color === 'string').map((n) => n.props.color);
     };
     expect(icons('recommended')).toContain('#FFFFFF');
-    expect(icons('deadline')).toContain('#1565C0');
+    expect(icons('deadline')).toContain(tokens.accentInk);
     expect(icons('deadline')).not.toContain('#FFFFFF');
   });
 

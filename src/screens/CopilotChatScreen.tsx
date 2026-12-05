@@ -8,6 +8,7 @@ import { splitBold } from '../lib/inlineBold';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CopilotChat'>;
@@ -140,7 +141,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
           right={
             <TextInput.Icon
               icon="send"
-              color={inputText.trim() ? '#1A237E' : '#9E9E9E'}
+              color={inputText.trim() ? tokens.heading : tokens.ink3}
               onPress={handleSend}
               disabled={!inputText.trim() || isTyping}
               accessibilityLabel="Üzenet küldése"
@@ -161,16 +162,16 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: tokens.line,
     elevation: 1,
   },
   headerTextContainer: {
@@ -178,11 +179,11 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   // #4CAF50 was 2.78:1 on white; #2E7D32 keeps the green and is 5.13:1.
   headerSubtitle: {
-    color: '#2E7D32',
+    color: tokens.good,
     fontWeight: '600',
   },
   listContent: {
@@ -207,17 +208,17 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
   },
   userBubble: {
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.accentInk,
     borderBottomRightRadius: 4,
   },
   aiBubble: {
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderBottomLeftRadius: 4,
   },
   errorBubble: {
-    backgroundColor: '#FFEBEE',
+    backgroundColor: tokens.badSoft,
     borderWidth: 1,
-    borderColor: '#FFCDD2',
+    borderColor: tokens.line,
   },
   messageText: {
     fontSize: 15,
@@ -227,13 +228,13 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   aiText: {
-    color: '#212121',
+    color: tokens.ink,
   },
   boldText: {
     fontWeight: 'bold',
   },
   errorText: {
-    color: '#D32F2F',
+    color: tokens.bad,
   },
   timestampText: {
     fontSize: 10,
@@ -244,7 +245,7 @@ const styles = StyleSheet.create({
     color: '#C5CAE9',
   },
   aiTimestamp: {
-    color: '#616161',
+    color: tokens.ink3,
   },
   typingContainer: {
     flexDirection: 'row',
@@ -258,26 +259,26 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 20,
     borderBottomLeftRadius: 4,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   typingIndicator: {
     marginRight: 8,
   },
   typingText: {
     fontSize: 14,
-    color: '#757575',
+    color: tokens.ink3,
     fontStyle: 'italic',
   },
   inputContainer: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: tokens.line,
   },
   textInput: {
     maxHeight: 100,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   textInputOutline: {
     borderRadius: 24,
@@ -285,14 +286,14 @@ const styles = StyleSheet.create({
   sourcesContainer: {
     marginTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
+    borderTopColor: tokens.line,
     paddingTop: 6,
     width: '100%',
   },
   sourcesTitle: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#757575',
+    color: tokens.ink3,
     marginBottom: 4,
   },
   sourcesList: {
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
   // the tag may be at most as wide as the bubble and its text wraps.
   sourceTag: {
     maxWidth: '100%',
-    backgroundColor: '#ECEFF1',
+    backgroundColor: tokens.surface2,
     borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -313,7 +314,7 @@ const styles = StyleSheet.create({
   sourceTagText: {
     flexShrink: 1,
     fontSize: 11,
-    color: '#455A64',
+    color: tokens.ink2,
     fontWeight: '600',
   }
 });

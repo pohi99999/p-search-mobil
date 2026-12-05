@@ -24,6 +24,7 @@ import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
 export { PRIVACY_POLICY_URL };
 import type { SettingsScreenProps } from '../types/navigation';
+import { tokens } from '../config/tokens';
 
 type SearchFrequency = 'daily' | 'weekly' | 'manual';
 
@@ -247,7 +248,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={styles.loadingText}>Beállítások betöltése...</Text>
       </View>
     );
@@ -335,7 +336,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     testID={`frequency-${option.value}`}
                     left={(props) => (
                       <View aria-hidden importantForAccessibility="no-hide-descendants">
-                        <List.Icon {...props} icon={checked ? 'radiobox-marked' : 'radiobox-blank'} color={checked ? '#1976D2' : '#616161'} />
+                        <List.Icon {...props} icon={checked ? 'radiobox-marked' : 'radiobox-blank'} color={checked ? tokens.accentInk : tokens.ink3} />
                       </View>
                     )}
                   />
@@ -471,7 +472,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
               <Button
                 contentStyle={styles.target44}
                 mode="outlined"
-                textColor="#B71C1C"
+                textColor={tokens.bad}
                 onPress={() => setDeleteOpen(true)}
                 accessibilityLabel="Fiók törlésének indítása"
                 testID="delete-account-open"
@@ -509,7 +510,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                   <Button
                     contentStyle={styles.target44}
                     mode="contained"
-                    buttonColor="#B71C1C"
+                    buttonColor={tokens.bad}
                     onPress={handleDeleteAccount}
                     loading={deleting}
                     disabled={deleting || deleteWord.trim() !== DELETE_CONFIRM_WORD}
@@ -555,14 +556,14 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     padding: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   loadingText: {
     marginTop: 16,
@@ -571,14 +572,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   scrollContent: {
     padding: 16,
@@ -590,12 +591,12 @@ const styles = StyleSheet.create({
   infoSurface: {
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     marginBottom: 24,
   },
   infoTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 12,
   },
   infoRow: {
@@ -605,29 +606,29 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   infoLabel: {
-    color: '#666666',
+    color: tokens.ink2,
   },
   infoValue: {
     flex: 1,
     textAlign: 'right',
     fontWeight: '600',
-    color: '#212121',
+    color: tokens.ink,
     marginLeft: 16,
   },
   saveButton: {
-    backgroundColor: '#1976D2',
+    backgroundColor: tokens.accentInk,
     // The save button sat flush against the privacy card below it (review P1-8).
     marginBottom: 24,
   },
   // the "Pro is still billed" note in the delete card: amber of a warning, AA (#5D4037 on #FFF8E1)
   proWarning: {
-    backgroundColor: '#FFF8E1',
+    backgroundColor: tokens.warnSoft,
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
   },
   proWarningText: {
-    color: '#5D4037',
+    color: tokens.warn,
   },
   proWarningButton: {
     marginTop: 8,
@@ -635,10 +636,10 @@ const styles = StyleSheet.create({
   },
   dangerCard: {
     marginTop: 24,
-    borderColor: '#B71C1C',
+    borderColor: tokens.bad,
   },
   dangerText: {
-    color: '#B71C1C',
+    color: tokens.bad,
     marginBottom: 8,
   },
   dangerInput: {
@@ -656,7 +657,7 @@ const styles = StyleSheet.create({
   versionText: {
     textAlign: 'center',
     // Round 2 (Lumen P2-7): #888888 was 3.25:1 on the #F5F5F5 page.
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: 24,
   },
 });

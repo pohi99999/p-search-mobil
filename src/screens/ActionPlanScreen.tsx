@@ -11,6 +11,7 @@ import { logger } from '../utils/logger';
 import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
 import { useProfileGate } from '../hooks/useProfileGate';
 import { notify } from '../lib/notify';
+import { tokens } from '../config/tokens';
 
 
 const STATUS_TRANSITION: Record<ActionTaskStatus, ActionTaskStatus> = {
@@ -85,7 +86,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
   if (isLoading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={{ marginTop: 16 }}>Akciótervek betöltése...</Text>
       </View>
     );
@@ -113,7 +114,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: '#1A237E' }}>Pályázati felkészülés</Text>
+        <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: tokens.heading }}>Pályázati felkészülés</Text>
         <Button mode="text" onPress={refetch} compact>Frissítés</Button>
       </View>
 
@@ -136,7 +137,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
       {error && (
         <Surface style={styles.errorBanner} elevation={1}>
           {/* Card [J]: the raw error (often an English server text) stays in the log, not on screen. */}
-          <Text style={{ color: '#B71C1C' }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
+          <Text style={{ color: tokens.bad }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
         </Surface>
       )}
 
@@ -146,11 +147,11 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           {matchId ? (
             generating ? (
               <>
-                <ActivityIndicator size="large" color="#1A237E" style={{ marginBottom: 16 }} />
+                <ActivityIndicator size="large" color={tokens.heading} style={{ marginBottom: 16 }} />
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Akcióterv generálása folyamatban...
                 </Text>
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666' }}>
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2 }}>
                   Az AI elemzi a pályázatot és a cégprofilodat. Ez eltarthat egy kis ideig.
                 </Text>
               </>
@@ -159,7 +160,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Ehhez a pályázathoz még nincs akcióterv
                 </Text>
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666', marginBottom: 24 }}>
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                   Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott felkészülési tervet!
                 </Text>
                 <Button
@@ -195,7 +196,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
               <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                 Nincs aktív akcióterved
               </Text>
-              <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666', marginBottom: 24 }}>
+              <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                 Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
               </Text>
               <Button mode="contained" style={styles.primaryButton} onPress={() => navigation.navigate('Home')}>
@@ -247,14 +248,14 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   emptyContainer: {
     flex: 1,
@@ -267,14 +268,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: tokens.line,
     elevation: 1,
   },
   errorBanner: {
     padding: 12,
-    backgroundColor: '#FFEBEE',
+    backgroundColor: tokens.badSoft,
     marginHorizontal: 16,
     marginVertical: 8,
     borderRadius: 8,
@@ -292,7 +293,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   primaryButton: {
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.accentInk,
     borderRadius: 8,
     paddingHorizontal: 8,
   },

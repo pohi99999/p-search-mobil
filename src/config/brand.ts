@@ -3,4 +3,6 @@
 // surfaceVariant (4.84). NOT on primaryContainer (#D6E4FA): 4.47:1, under AA. No screen or component uses that
 // surface, and src/lib/__tests__/theme.test.ts keeps it that way.
 // Its own module, without react-native-paper, so components can import it where tests mock paper.
-export const BRAND_BLUE = '#1565C0';
+// 12-05: from the active token set (accentInk): #1565C0 in `current`, night blue in Iránytű.
+import { tokens } from './tokens';
+export const BRAND_BLUE = tokens.accentInk;

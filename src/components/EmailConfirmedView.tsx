@@ -3,6 +3,7 @@ import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Surface, Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { logger } from '../utils/logger';
+import { tokens } from '../config/tokens';
 
 // Round 6 (Péter, Marveen 9160 E; Lumen builds the look, Kenshin wires it): the page a new user lands on after
 // the link in the confirmation e-mail. It used to be the app's sign-in screen with no word about what had happened.
@@ -58,7 +59,7 @@ export function EmailConfirmedView({ onSignIn, showPlayButton }: Props) {
     <ScrollView contentContainerStyle={styles.scrollContent} testID="email-confirmed-scroll">
       <Surface style={styles.surface} elevation={4} testID="email-confirmed">
         <View style={styles.iconWrap} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <MaterialCommunityIcons name="check-decagram" size={56} color="#2E7D32" />
+          <MaterialCommunityIcons name="check-decagram" size={56} color={tokens.good} />
         </View>
         <Text variant="headlineSmall" role="heading" aria-level={1} style={styles.title} testID="email-confirmed-title">
           {CONFIRMED_COPY.title}
@@ -104,7 +105,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 20,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   surface: {
     width: '100%',
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     padding: 24,
     borderRadius: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     alignItems: 'center',
   },
   iconWrap: {
@@ -122,13 +123,13 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     // #1A237E on white is 13.24:1 (the detail and settings headings).
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 8,
   },
   lead: {
     textAlign: 'center',
     // #424242 on white is 10.05:1.
-    color: '#424242',
+    color: tokens.ink2,
     marginBottom: 24,
   },
   signIn: {
@@ -144,11 +145,11 @@ const styles = StyleSheet.create({
     marginTop: 24,
     paddingTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#C3C7CE',
+    borderTopColor: tokens.line,
   },
   androidLine: {
     textAlign: 'center',
-    color: '#424242',
+    color: tokens.ink2,
   },
   play: {
     alignSelf: 'stretch',

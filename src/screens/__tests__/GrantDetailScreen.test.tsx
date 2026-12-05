@@ -12,6 +12,7 @@ import type { RootStackParamList } from '../../types/navigation';
 import type { MatchWithGrant } from '../../hooks/useHomeData';
 import { setMatchFeedback } from '../../services/events';
 import { metasOutsideWhitelist, trackCalls } from '../../test-utils/events';
+import { tokens } from '../../config/tokens';
 
 jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: jest.fn() }));
@@ -132,7 +133,7 @@ describe('GrantDetailScreen (card [B])', () => {
     const style = Object.assign({}, ...[h2.props.style].flat(Infinity).filter(Boolean));
     expect(style.fontSize).toBe(18);
     expect(style.lineHeight).toBe(24);
-    expect(style.color).toBe('#1A237E');
+    expect(style.color).toBe(tokens.heading);
   });
 
   it('the header does not call a loan a grant', async () => {

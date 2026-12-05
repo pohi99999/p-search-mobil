@@ -3,6 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Card, HelperText, Switch, Text } from 'react-native-paper';
 import { DIGEST_COPY, loadDigestPreference, saveDigestPreference } from '../lib/digestPreference';
 import { logger } from '../utils/logger';
+import { tokens } from '../config/tokens';
 
 /**
  * Round 6, item A: the weekly e-mail digest switch in Settings. Off by default. While the preference cannot be read
@@ -75,5 +76,5 @@ export function DigestSwitch({ cardStyle }: { cardStyle?: StyleProp<ViewStyle> }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   text: { flex: 1 },
-  description: { color: '#555', marginTop: 2 },
+  description: { color: tokens.ink2, marginTop: 2 },
 });

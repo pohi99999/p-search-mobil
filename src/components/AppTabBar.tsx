@@ -4,6 +4,7 @@ import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackNavigationProp, RootStackParamList } from '../types/navigation';
+import { tokens } from '../config/tokens';
 
 /**
  * Feature 5 (Péter 20014, 12-05; the Iránytű prototype's phone view): the four main screens at the bottom, instead of
@@ -33,9 +34,9 @@ export const TABS: Tab[] = [
 export const TAB_BAR_HEIGHT = 64;
 
 // #0D47A1 on #E3F2FD 7.6:1 (active), #424242 on white 10.05:1 (inactive), as the rest of the app.
-const ACTIVE = '#0D47A1';
-const ACTIVE_BG = '#E3F2FD';
-const INK = '#424242';
+const ACTIVE = tokens.accentInk;
+const ACTIVE_BG = tokens.accentSoft;
+const INK = tokens.ink2;
 
 /** Pure: the stack a tab opens. Home alone, or Home under the tab's screen. */
 export function tabStack(route: TabRoute): { index: number; routes: { name: keyof RootStackParamList }[] } {
@@ -83,9 +84,9 @@ export function AppTabBar({ current, navigation }: Props) {
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: tokens.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: tokens.line,
   },
   tab: {
     flex: 1,
@@ -96,7 +97,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   pressed: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: tokens.bg,
   },
   iconWrap: {
     width: 56,

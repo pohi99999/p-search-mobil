@@ -16,6 +16,7 @@ import { GrantKindBadge } from '../components/GrantKindBadge';
 import { MatchFeedback } from '../components/MatchFeedback';
 import type { GrantDetailScreenProps } from '../types/navigation';
 import { notify } from '../lib/notify';
+import { tokens } from '../config/tokens';
 
 // Card [B] (review 2026-10-25): "Részletek" opened the action plan, so the grant itself (deadline, official
 // link, eligibility) was never on screen. Free view. Texts: Stratéga.
@@ -270,7 +271,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
 function OfferLine({ icon, children }: { icon: string; children: React.ReactNode }) {
   return (
     <View style={styles.offerRow}>
-      <Icon source={icon} size={20} color="#1A237E" />
+      <Icon source={icon} size={20} color={tokens.heading} />
       <Text variant="bodyMedium" style={styles.offerRowText}>{children}</Text>
     </View>
   );
@@ -290,27 +291,27 @@ function Field({ label, children, first }: { label: string; children: React.Reac
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   scrollContent: {
     padding: 16,
   },
   card: {
     marginBottom: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   kind: {
     marginBottom: 8,
@@ -319,7 +320,7 @@ const styles = StyleSheet.create({
   // 18/24 keeps it the heading of the page and gives the deadline and the amount back their place.
   title: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 4,
     fontSize: 18,
     lineHeight: 24,
@@ -334,7 +335,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   staleText: {
-    color: '#616161',
+    color: tokens.ink3,
   },
   field: {
     marginTop: 16,
@@ -363,27 +364,27 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   label: {
-    color: '#616161',
+    color: tokens.ink3,
     marginBottom: 2,
   },
   value: {
-    color: '#212121',
+    color: tokens.ink,
   },
   body: {
-    color: '#424242',
+    color: tokens.ink2,
     lineHeight: 20,
   },
   missing: {
-    color: '#616161',
+    color: tokens.ink3,
     fontStyle: 'italic',
   },
   disclaimer: {
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: 12,
   },
   offerTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 8,
   },
   offerRow: {
@@ -394,15 +395,15 @@ const styles = StyleSheet.create({
   },
   offerRowText: {
     flex: 1,
-    color: '#424242',
+    color: tokens.ink2,
   },
   primaryButton: {
     marginTop: 12,
     borderRadius: 8,
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.accentInk,
   },
   offerNote: {
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: 8,
     textAlign: 'center',
   },

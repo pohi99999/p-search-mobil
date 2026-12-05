@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { MatchCard, STALE_CARD_BG } from '../MatchCard';
 import { MatchWithGrant } from '../../hooks/useHomeData';
+import { tokens } from '../../config/tokens';
 
 describe('MatchCard', () => {
   beforeEach(() => {
@@ -323,7 +324,7 @@ describe('deadline line (card [A])', () => {
   it('marks an expired grant in red', async () => {
     const { text, style } = await deadlineText(new Date(2026, 9, 1, 12).toISOString());
     expect(text).toBe('Lejárt: 2026. 10. 01.');
-    expect(style).toContain('#B71C1C');
+    expect(style).toContain(tokens.bad);
   });
 
   it('says when there is no deadline', async () => {
@@ -460,10 +461,10 @@ describe('UX round 2026-12-03: the card labels', () => {
   });
 
   it.each([
-    ['expired', '#B71C1C'],
-    ['soon', '#A15C00'],
-    ['normal', '#424242'],
-    ['unknown', '#616161'],
+    ['expired', tokens.bad],
+    ['soon', tokens.warn],
+    ['normal', tokens.ink2],
+    ['unknown', tokens.ink3],
   ])('the %s deadline colour is AA on its label background', (tone, fg) => {
     expect(contrastRatio(fg as string, (DEADLINE_PILL_BG as any)[tone as string])).toBeGreaterThanOrEqual(4.5);
   });

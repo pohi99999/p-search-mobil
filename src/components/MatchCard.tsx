@@ -9,6 +9,7 @@ import { formatDeadline } from '../lib/deadline';
 import { GrantKindBadge } from './GrantKindBadge';
 import { MatchPills } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
+import { tokens } from '../config/tokens';
 
 // The round search button floats over the list's right edge: 56 px wide with a 16 px margin, and the card itself has
 // a 16 px margin. The actions keep out of that column at any scroll position, on any screen width (P2-3).
@@ -32,7 +33,7 @@ interface MatchCardProps {
  * buttons' blue 3.56:1). Now the card keeps full colours on this cool grey, and every text colour on it is at least
  * 4.79:1 (MatchCard test). The text says it is an older result ("Korábbi keresés találata"), the outline marks the card.
  */
-export const STALE_CARD_BG = '#F4F6F9';
+export const STALE_CARD_BG = tokens.surface2;
 
 export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps) {
   // Card 378073ce: no invented ranges (placeholder 1 Ft minimum, programme budget as maximum).
@@ -88,7 +89,7 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
             {/* UX round 2026-12-03 (Lumen #2): the two things to decide on first, as labels in one row (it wraps on a
                 narrow screen). The deadline keeps its tone colours ([A]); the label gives them a background. */}
             <MatchPills score={item.match_score} stale={stale} deadline={deadline} style={styles.pills} />
-            <Text variant="bodyMedium" style={{ marginBottom: 6, color: '#444' }}>
+            <Text variant="bodyMedium" style={{ marginBottom: 6, color: tokens.ink2 }}>
               {item.grants?.provider}
             </Text>
             {/* UX round 2026-12-03 (Lumen #2): 14 px instead of 12, at most four lines on the list (the detail view has all). */}
@@ -141,7 +142,7 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
     marginVertical: 8,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   // Card.Title centres its content in a fixed 72 px row; a 2-line title touched the card's top edge.
   title: {
@@ -185,23 +186,23 @@ const styles = StyleSheet.create({
   staleCard: {
     backgroundColor: STALE_CARD_BG,
     borderWidth: 1,
-    borderColor: '#C3C7CE',
+    borderColor: tokens.line,
   },
   // Round 2 (Lumen P2-7): #9E9E9E was 2.67:1. #424242 on STALE_CARD_BG is 9.28:1.
   staleSubtitle: {
-    color: '#424242',
+    color: tokens.ink2,
   },
   pills: {
     marginBottom: 8,
   },
   // #263238 on white: 15.4:1.
   reason: {
-    color: '#263238',
+    color: tokens.ink,
   },
   // #1F2937 on white 14.7:1, on STALE_CARD_BG 13.6:1.
   amount: {
     marginTop: 8,
-    color: '#1F2937',
+    color: tokens.ink,
     fontWeight: 'bold',
   },
   actions: {

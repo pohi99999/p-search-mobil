@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { DeadlineInfo } from '../lib/deadline';
+import { tokens } from '../config/tokens';
 
 /**
  * The two things to decide on first, as labels in one row (it wraps on a narrow screen): the match score and the
@@ -11,14 +12,14 @@ import type { DeadlineInfo } from '../lib/deadline';
 
 /** The score label's colours by band; each pair is at least 4.5:1 (MatchCard test). */
 export function scorePillColors(score: number): { bg: string; fg: string } {
-  if (score >= 80) return { bg: '#E8F5E9', fg: '#1B5E20' };
-  if (score >= 60) return { bg: '#E3F2FD', fg: '#0D47A1' };
-  return { bg: '#ECEFF1', fg: '#37474F' };
+  if (score >= 80) return { bg: tokens.goodSoft, fg: tokens.good };
+  if (score >= 60) return { bg: tokens.accentSoft, fg: tokens.accentInk };
+  return { bg: tokens.surface2, fg: tokens.ink };
 }
 
 // Contrast on the white card: #B71C1C 6.57:1, #A15C00 5.19:1 (amber, apart from the red), #424242 10.4:1, #616161 6.19:1.
 // UX round 2026-12-03: on the label backgrounds below each stays at least 4.5:1 (MatchCard test).
-export const DEADLINE_PILL_BG = { expired: '#FDECEA', soon: '#FFF8EC', normal: '#F1F3F5', unknown: '#F1F3F5' } as const;
+export const DEADLINE_PILL_BG = { expired: tokens.badSoft, soon: tokens.warnSoft, normal: tokens.surface2, unknown: tokens.surface2 } as const;
 const deadlinePillBg = StyleSheet.create({
   expired: { backgroundColor: DEADLINE_PILL_BG.expired },
   soon: { backgroundColor: DEADLINE_PILL_BG.soon },
@@ -26,10 +27,10 @@ const deadlinePillBg = StyleSheet.create({
   unknown: { backgroundColor: DEADLINE_PILL_BG.unknown },
 });
 export const deadlineStyles = StyleSheet.create({
-  expired: { color: '#B71C1C', fontWeight: 'bold' },
-  soon: { color: '#A15C00', fontWeight: 'bold' },
-  normal: { color: '#424242' },
-  unknown: { color: '#616161', fontWeight: 'normal' },
+  expired: { color: tokens.bad, fontWeight: 'bold' },
+  soon: { color: tokens.warn, fontWeight: 'bold' },
+  normal: { color: tokens.ink2 },
+  unknown: { color: tokens.ink3, fontWeight: 'normal' },
 });
 
 interface MatchPillsProps {

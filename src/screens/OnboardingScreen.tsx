@@ -17,6 +17,7 @@ import { logger } from '../utils/logger';
 import { profileFlags, track } from '../services/events';
 import { notify } from '../lib/notify';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { tokens } from '../config/tokens';
 
 type OnboardingScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
 
@@ -227,7 +228,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#f5f5f5' }}>
+    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
       {/* Round 2, Lumen P2-3: opened from Settings, the editor had no way back but the system back button. */}
       {editRequested ? (
         <View style={styles.header}>
@@ -429,26 +430,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
   },
   headerTitle: {
     flex: 1,
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   cancelButton: {
     marginTop: 8,
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
     padding: 16,
   },
   surface: {
     padding: 20,
     borderRadius: 12,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     marginBottom: 40,
   },
   title: {
@@ -459,15 +460,15 @@ const styles = StyleSheet.create({
   subtitle: {
     textAlign: 'center',
     marginBottom: 8,
-    color: '#666',
+    color: tokens.ink2,
   },
   requiredNote: {
     textAlign: 'center',
     marginBottom: 24,
-    color: '#616161',
+    color: tokens.ink3,
   },
   fieldNote: {
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: -8,
     marginBottom: 12,
   },
@@ -479,12 +480,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   taxWarning: {
-    color: '#8A5300',
+    color: tokens.warn,
     marginTop: -14,
     marginBottom: 8,
   },
   viesHint: {
-    color: '#2E7D32',
+    color: tokens.good,
     marginTop: -6,
     marginBottom: 10,
   },

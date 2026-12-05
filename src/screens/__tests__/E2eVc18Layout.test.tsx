@@ -4,6 +4,7 @@ import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 import { SettingsScreen } from '../SettingsScreen';
+import { tokens } from '../../config/tokens';
 
 const LONG = 'TEN-T vasúti és regionális intermodális közlekedés fejlesztése a 4 legszegényebb magyarországi régió területein';
 
@@ -47,7 +48,7 @@ describe('E2E vc 18 layout fixes', () => {
     const text = tree.root.findAll((n) => n.props.children === LONG && n.props.style)[0];
     expect(text).toBeDefined();
     expect(flat(text.props.style).flexShrink).toBe(1);
-    const tag = text.parent!.parent!.findAll((n) => n.props.style && flat(n.props.style).backgroundColor === '#ECEFF1')[0];
+    const tag = text.parent!.parent!.findAll((n) => n.props.style && flat(n.props.style).backgroundColor === tokens.surface2)[0];
     expect(flat(tag.props.style).maxWidth).toBe('100%');
   });
 

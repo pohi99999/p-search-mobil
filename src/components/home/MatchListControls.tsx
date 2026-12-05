@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Icon, Text } from 'react-native-paper';
 import { SORT_LABELS, type KindOption, type MatchSort } from '../../lib/matchSort';
 import type { GrantKind } from '../../lib/grantKind';
+import { tokens } from '../../config/tokens';
 
 interface Props {
   /** Matches shown after the filter. */
@@ -68,19 +69,19 @@ export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onK
             key={s}
             selected={sort === s}
             showSelectedCheck={false}
-            // The icon gets its colour here: Paper drew the chosen chip's icon in the theme blue on the #0D47A1 chip
-            // (1.5:1, the star was hard to see; visual review 12-05). White on #0D47A1 is 9.6:1, #1565C0 on white 5.7:1.
+            // The icon gets its colour here: Paper drew the chosen chip's icon in the theme blue on the dark chip
+            // (1.5:1, the star was hard to see; visual review 12-05). Iránytű: white on night blue 11.5:1, night blue on paper 11.2:1.
             icon={({ size }) => (
               <Icon
                 source={s === 'deadline' ? 'calendar-clock' : s === 'amount' ? 'cash' : 'star-outline'}
                 size={size}
-                color={sort === s ? '#FFFFFF' : '#1565C0'}
+                color={sort === s ? '#FFFFFF' : tokens.accentInk}
               />
             )}
             onPress={() => onSort(s)}
             style={[styles.chip, sort === s && styles.chipOn]}
             textStyle={sort === s ? styles.chipOnText : styles.chipText}
-            selectedColor={sort === s ? '#FFFFFF' : '#263238'}
+            selectedColor={sort === s ? '#FFFFFF' : tokens.ink}
             accessibilityRole="radio"
             accessibilityLabel={`Rendezés: ${SORT_LABELS[s]}`}
             accessibilityState={{ selected: sort === s }}
@@ -134,7 +135,7 @@ const styles = StyleSheet.create({
   },
   // #263238 on the list's #f5f5f5: 13.9:1.
   count: {
-    color: '#263238',
+    color: tokens.ink,
     flexShrink: 1,
   },
   topRow: {
@@ -156,19 +157,19 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: 46,
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: tokens.surface,
     borderWidth: 1,
-    borderColor: '#B0BEC5',
+    borderColor: tokens.lineStrong,
   },
-  // Selected: white on #0D47A1 (9.6:1); not selected: #263238 on white (15.4:1).
+  // Selected: white on night blue (11.5:1); not selected: ink on paper (15.2:1).
   chipOn: {
-    backgroundColor: '#0D47A1',
-    borderColor: '#0D47A1',
+    backgroundColor: tokens.accentInk,
+    borderColor: tokens.accentInk,
   },
   chipOnText: {
     color: '#FFFFFF',
   },
   chipText: {
-    color: '#263238',
+    color: tokens.ink,
   },
 });

@@ -5,6 +5,7 @@ import { scoreBand, setMatchFeedback, type MatchFeedback as Value } from '../ser
 import { logger } from '../utils/logger';
 import { getMatchFeedback, setStoredMatchFeedback, subscribeMatchFeedback } from '../lib/matchFeedbackStore';
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 // Card [G2]: the "Hasznos / Nem releváns" answer on a match, for the relevance metric of the closed test (Irisz M3-M5).
 // Pressing the chosen answer again clears it. The look is a first version; Lumen owns the final design.
@@ -107,5 +108,5 @@ const styles = StyleSheet.create({
   button: { borderRadius: 8 },
   quietContent: { minHeight: 44 },
   // #B3261E on white is 6.54:1 (Paper's error colour).
-  error: { color: '#B3261E', marginTop: 4 },
+  error: { color: tokens.bad, marginTop: 4 },
 });
