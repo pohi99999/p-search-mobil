@@ -7,7 +7,8 @@ import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
-import { deadlineDetailText, formatDeadline } from '../lib/deadline';
+import { formatDeadline } from '../lib/deadline';
+import { MatchPills } from '../components/MatchPills';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
@@ -89,25 +90,46 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
             <Text role="heading" aria-level={2} variant="titleLarge" style={styles.title}>
               {grant?.title || 'Ismeretlen pályázat'}
             </Text>
-            <Text variant="bodyMedium" style={stale ? styles.staleText : styles.matchText}>
-              {stale
-                ? `Korábbi keresés találata (egyezés akkor: ${match.match_score}%)`
-                : `Egyezés a cégeddel: ${match.match_score}%`}
-            </Text>
-
-            <Field label="Beadási határidő">
-              <Text variant="bodyLarge" style={[styles.value, deadlineStyles[deadline.tone]]} testID="grant-detail-deadline">
-                {deadlineDetailText(deadline)}
+            {/* Feature 4 (Péter 20014, 12-05): the list card's two labels on top, so the screens speak one language. A
+                stale match says its old score in the sentence, as on the card. */}
+            {stale ? (
+              <Text variant="bodyMedium" style={styles.staleText}>
+                {`Korábbi keresés találata (egyezés akkor: ${match.match_score}%)`}
               </Text>
-            </Field>
-            {/* Round 11-21 (#5): follow the grant; it goes on "Saját pályázataim" with its deadline. */}
-            <FollowButton
-              match={match}
-              userId={profile?.user_id}
-              isPro={isPro}
-              onOpenPaywall={() => navigation.navigate('Paywall', { source: 'grant_detail' })}
-              style={styles.follow}
+            ) : null}
+            <MatchPills
+              score={match.match_score}
+              stale={stale}
+              deadline={deadline}
+              idPrefix="grant-detail"
+              scoreText={(score) => `Egyezés a cégeddel: ${score}%`}
+              style={styles.pills}
             />
+            {/* Feature 4: the official listing next to "Követem", not at the bottom: it is the source of trust, and the
+                user checks it before deciding. Two buttons in one row; on a narrow phone they wrap under each other. */}
+            {profile?.user_id || sourceUrl ? (
+            <View style={styles.actions}>
+              {/* Round 11-21 (#5): follow the grant; it goes on "Saját pályázataim" with its deadline. */}
+              <FollowButton
+                match={match}
+                userId={profile?.user_id}
+                isPro={isPro}
+                onOpenPaywall={() => navigation.navigate('Paywall', { source: 'grant_detail' })}
+              />
+              {sourceUrl ? (
+                <Button
+                  mode="outlined"
+                  icon="open-in-new"
+                  onPress={openSource}
+                  contentStyle={styles.target44}
+                  accessibilityLabel="A hivatalos kiírás megnyitása a böngészőben"
+                  testID="grant-detail-source"
+                >
+                  Hivatalos kiírás
+                </Button>
+              ) : null}
+            </View>
+            ) : null}
 
             <Field label="Összeg">
               <Text variant="bodyLarge" style={amount ? styles.value : styles.missing}>
@@ -234,19 +256,6 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
               </Field>
             ) : null}
 
-            {sourceUrl ? (
-              <Button
-                mode="outlined"
-                icon="open-in-new"
-                onPress={openSource}
-                style={styles.sourceButton}
-                contentStyle={styles.target44}
-                accessibilityLabel="A hivatalos kiírás megnyitása a böngészőben"
-                testID="grant-detail-source"
-              >
-                Hivatalos kiírás megnyitása
-              </Button>
-            ) : null}
             <Text variant="bodySmall" style={styles.disclaimer}>
               A P-Search összefoglalja a kiírás adatait, de a beadás előtt mindig a hivatalos kiírás a mérvadó.
             </Text>
@@ -279,9 +288,6 @@ function Field({ label, children, first }: { label: string; children: React.Reac
 }
 
 const styles = StyleSheet.create({
-  follow: {
-    marginTop: 8,
-  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
@@ -318,8 +324,14 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
   },
-  matchText: {
-    color: '#424242',
+  pills: {
+    marginTop: 12,
+  },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 16,
   },
   staleText: {
     color: '#616161',
@@ -365,10 +377,6 @@ const styles = StyleSheet.create({
     color: '#616161',
     fontStyle: 'italic',
   },
-  sourceButton: {
-    marginTop: 20,
-    borderRadius: 8,
-  },
   disclaimer: {
     color: '#616161',
     marginTop: 12,
@@ -401,12 +409,4 @@ const styles = StyleSheet.create({
   copilotButton: {
     marginTop: 8,
   },
-});
-
-// Same colours as the card's deadline line ([A]); contrast on white 6.57 / 5.19 / 16.1 / 6.19.
-const deadlineStyles = StyleSheet.create({
-  expired: { color: '#B71C1C', fontWeight: 'bold' },
-  soon: { color: '#A15C00', fontWeight: 'bold' },
-  normal: { color: '#212121' },
-  unknown: { color: '#616161', fontStyle: 'italic' },
 });

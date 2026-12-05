@@ -1,12 +1,13 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Card, Icon, Text, Button, TouchableRipple } from 'react-native-paper';
+import { Card, Text, Button, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { grantKindLabel } from '../lib/grantKind';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { formatDeadline } from '../lib/deadline';
 import { GrantKindBadge } from './GrantKindBadge';
+import { MatchPills } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
 
 // The round search button floats over the list's right edge: 56 px wide with a 16 px margin, and the card itself has
@@ -32,16 +33,6 @@ interface MatchCardProps {
  * 4.79:1 (MatchCard test). The text says it is an older result ("Korábbi keresés találata"), the outline marks the card.
  */
 export const STALE_CARD_BG = '#F4F6F9';
-
-/**
- * UX round 2026-12-03 (Lumen #2): the match score as a label, its colour by band. Text on background: #1B5E20 on
- * #E8F5E9 7.0:1, #0D47A1 on #E3F2FD 7.6:1, #37474F on #ECEFF1 8.35:1 (the pairs SearchSummary and HomeStatusHeader use).
- */
-export function scorePillColors(score: number): { bg: string; fg: string } {
-  if (score >= 80) return { bg: '#E8F5E9', fg: '#1B5E20' };
-  if (score >= 60) return { bg: '#E3F2FD', fg: '#0D47A1' };
-  return { bg: '#ECEFF1', fg: '#37474F' };
-}
 
 export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps) {
   // Card 378073ce: no invented ranges (placeholder 1 Ft minimum, programme budget as maximum).
@@ -96,32 +87,7 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
           <Card.Content style={styles.content}>
             {/* UX round 2026-12-03 (Lumen #2): the two things to decide on first, as labels in one row (it wraps on a
                 narrow screen). The deadline keeps its tone colours ([A]); the label gives them a background. */}
-            <View style={styles.pills}>
-              {!stale && (
-                <View
-                  style={[styles.pill, { backgroundColor: scorePillColors(item.match_score).bg }]}
-                  testID="match-score-pill"
-                >
-                  <Text variant="labelLarge" style={[styles.pillText, { color: scorePillColors(item.match_score).fg }]}>
-                    {`Egyezés: ${item.match_score}%`}
-                  </Text>
-                </View>
-              )}
-              <View style={[styles.pill, deadlinePillBg[deadline.tone]]} testID="match-deadline-pill">
-                <Icon
-                  source={deadline.tone === 'expired' ? 'calendar-remove' : 'calendar-clock'}
-                  size={16}
-                  color={(deadlineStyles[deadline.tone] as { color: string }).color}
-                />
-                <Text
-                  variant="labelLarge"
-                  style={[styles.pillText, deadlineStyles[deadline.tone]]}
-                  testID="match-deadline"
-                >
-                  {deadline.label}
-                </Text>
-              </View>
-            </View>
+            <MatchPills score={item.match_score} stale={stale} deadline={deadline} style={styles.pills} />
             <Text variant="bodyMedium" style={{ marginBottom: 6, color: '#444' }}>
               {item.grants?.provider}
             </Text>
@@ -226,22 +192,7 @@ const styles = StyleSheet.create({
     color: '#424242',
   },
   pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
     marginBottom: 8,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  pillText: {
-    flexShrink: 1,
   },
   // #263238 on white: 15.4:1.
   reason: {
@@ -275,18 +226,5 @@ const styles = StyleSheet.create({
   },
 });
 
-// Contrast on the white card: #B71C1C 6.57:1, #A15C00 5.19:1 (amber, apart from the red), #424242 10.4:1, #616161 6.19:1.
-// UX round 2026-12-03: on the label backgrounds below each stays at least 4.5:1 (MatchCard test).
-export const DEADLINE_PILL_BG = { expired: '#FDECEA', soon: '#FFF8EC', normal: '#F1F3F5', unknown: '#F1F3F5' } as const;
-const deadlinePillBg = StyleSheet.create({
-  expired: { backgroundColor: DEADLINE_PILL_BG.expired },
-  soon: { backgroundColor: DEADLINE_PILL_BG.soon },
-  normal: { backgroundColor: DEADLINE_PILL_BG.normal },
-  unknown: { backgroundColor: DEADLINE_PILL_BG.unknown },
-});
-const deadlineStyles = StyleSheet.create({
-  expired: { color: '#B71C1C', fontWeight: 'bold' },
-  soon: { color: '#A15C00', fontWeight: 'bold' },
-  normal: { color: '#424242' },
-  unknown: { color: '#616161', fontWeight: 'normal' },
-});
+// Moved to MatchPills (feature 4, 12-05); re-exported for the existing imports and tests.
+export { scorePillColors, DEADLINE_PILL_BG } from './MatchPills';
