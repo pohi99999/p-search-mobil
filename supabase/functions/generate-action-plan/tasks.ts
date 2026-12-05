@@ -68,24 +68,15 @@ const YEAR_HEADING = /^\d{4}\./;
 const PERIOD_PREFIX =
   /^(?:\d+[.)]?\s*(fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)|(fázis|szakasz|ütem|phase|stage)\s*\d+)/i;
 /**
- * What may follow the period word for the heading to be a group label, case-sensitive: the end, ":", ".", ",", "(",
- * a dash (an en/em dash with or without spaces, a hyphen only with spaces or before a capital), or a capitalised word
- * ("1. fázis Azonnali teendők"). A lower-case word makes it a step title ("2. Hónap végi zárás", "2. Hét napon belül",
- * "2. Szakasz-átadás"): Ellenőr 10543 point 7, and 10558 E1 for the "(", ",", unspaced dash and capitalised forms.
+ * A numbered period word ends a group label whatever follows it, as on master: "1. fázis – Azonnali teendők",
+ * "2. hónap alapozás", "1. Hónap alapozás", "2. Hónap végi zárás". The words after it cannot tell a phase from a step
+ * named after a period ("1. Hónap alapozás" vs "2. Hónap végi zárás"), and reading a phase as a step loses the rows of
+ * a table under it, while reading a step as a phase only makes its bullets the steps (Ellenőr 10591, 10619; Marveen's
+ * rule: no regression against master). Only a longer word is not a period ("2. Hétfői egyeztetés").
  */
-const PERIOD_REST = /^(?:\s*$|\s*[:.,(–—]|\s+-\s|(?:-|\s+)[A-ZÁÉÍÓÖŐÚÜŰ])/;
 const isPeriodHeading = (text: string): boolean => {
   const m = text.match(PERIOD_PREFIX);
-  if (!m) return false;
-  // A lower-case period word is always a group ("### 1. fázis előkészítés", "### 2. hónap alapozás"): Claude writes the
-  // phase word in lower case, and these were groups on master (Ellenőr 10591). Only a capitalised one ("2. Hónap végi
-  // zárás") is read by what follows it.
-  const word = m[1] ?? m[2] ?? "";
-  if (/^[a-záéíóöőúüű]/.test(word)) return true;
-  // "Fázis" never starts a step's name, so "1. Fázis előkészítés" is a group too; "Hónap végi", "Hét napon belül",
-  // "Ütem egyeztetése", "Szakasz-átadás" can be steps
-  if (/^(?:fázis|phase|stage)$/i.test(word)) return true;
-  return PERIOD_REST.test(text.slice(m[0].length));
+  return !!m && !/^[\wáéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(text.slice(m[0].length));
 };
 /**
  * A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps.

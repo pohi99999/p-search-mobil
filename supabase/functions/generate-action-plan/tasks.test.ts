@@ -377,13 +377,13 @@ Deno.test("long titles are cut at a word boundary, not mid-word", () => {
   assertEquals(cleanInline("**Cím:** `kód` és __kiemelés__"), "Cím: kód és kiemelés");
 });
 
-// Ellenőr 10543, point 7: a period word only makes a group label when it ends the label; and a phase heading with no
-// bullets under it is not lost.
-Deno.test("period words inside a step title keep it a step; a phase without bullets is the step itself", () => {
-  for (const h of ["2. Hónap végi zárás előkészítése", "2. Hét napon belül: dokumentumok", "2. Szakasz-átadás előkészítése", "2. Ütem egyeztetése a szállítóval", "2. Hétfői egyeztetés"]) {
-    const md = `## Következő lépések\n### ${h}\n- b`;
-    assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [[h.replace(/^2\.\s*/, ""), "b"]], h);
+// A numbered period word is a group label whatever follows it, as on master (Ellenőr 10619: a step named after a period
+// cannot be told from a phase); a longer word is not a period; a phase heading with no bullets under it is not lost.
+Deno.test("a period word makes a group, 'Hétfői' does not; a phase without bullets is the step itself", () => {
+  for (const h of ["2. Hónap végi zárás előkészítése", "2. Hét napon belül: dokumentumok", "2. Szakasz-átadás előkészítése", "2. Ütem egyeztetése a szállítóval"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- b`).map((t) => t.title), ["b"], h);
   }
+  assertEquals(extractNextSteps("## Következő lépések\n### 2. Hétfői egyeztetés\n- b").map((t) => [t.title, t.description]), [["Hétfői egyeztetés", "b"]]);
   for (const h of ["1. fázis – Azonnali teendők", "2. szakasz: Előkészítés", "1. hét", "Phase 2: Setup", "Phase 2 – Build", "Fázis 3", "1. negyedév", "2. Stage - Pilot", "3. hónap."]) {
     assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- Első lépés`).map((t) => t.title), ["Első lépés"], h);
   }
@@ -432,14 +432,10 @@ Deno.test("a bold title that goes on as a sentence gives the whole sentence; aft
 });
 
 // Ellenőr 10558 E1: a period word followed by "(", ",", an unspaced dash or a capitalised word is still a group label.
-Deno.test("E1: '### 1. fázis (azonnal)', ', azonnal', '–Azonnali', ' Azonnali teendők' are groups; a lower-case word makes a step", () => {
+Deno.test("E1: '### 1. fázis (azonnal)', ', azonnal', '–Azonnali', ' Azonnali teendők' are groups", () => {
   for (const h of ["1. fázis (azonnal)", "1. fázis, azonnal", "1. fázis–Azonnali", "1. fázis Azonnali teendők", "1. fázis-Azonnali", "2. hét (december)"]) {
     const md = `## Következő lépések\n### ${h}\n- a\n- b\n### 2. fázis (később)\n- c`;
     assertEquals(extractNextSteps(md).map((t) => t.title), ["a", "b", "c"], h);
-  }
-  for (const h of ["2. Hónap végi zárás előkészítése", "2. Szakasz-átadás előkészítése", "2. Hétfői egyeztetés"]) {
-    const md = `## Következő lépések\n### ${h}\n- részlet`;
-    assertEquals(extractNextSteps(md).map((t) => t.title), [h.replace(/^2\.\s*/, "")], h);
   }
 });
 
@@ -481,7 +477,7 @@ Deno.test("U1: no leading comma before a capital or a number; U3/U4: only a plai
 
 // Ellenőr 10591 (repro331_lowercase_phase.ts): a lower-case period word followed by a lower-case word was a group on
 // master and became a single step; with a table under it the rows were lost.
-Deno.test("a lower-case period word, or any 'Fázis', is a group, with bullets or a table under it; 'Hónap végi zárás' is a step", () => {
+Deno.test("a period word in any case, followed by anything, is a group, with bullets or a table under it", () => {
   const table = "| # | Feladat | Határidő |\n|---|---|---|\n| 1 | Első | h1 |\n| 2 | Második | h2 |";
   for (const h of ["1. fázis azonnali teendők", "1. fázis előkészítés", "1. hét első teendői", "2. hónap alapozás", "1. fázis 1-2. hét"]) {
     assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).map((t) => t.title), ["a1", "a2"], h);
@@ -494,7 +490,10 @@ Deno.test("a lower-case period word, or any 'Fázis', is a group, with bullets o
   for (const h of ["2. Hét (december)", "1. Hónap: alapozás", "1. Szakasz – Indulás", "1. Szakasz–Indulás", "1. Hónap, eleje", "1. Hónap Indulás", "3. Negyedév", "1. Ütem - Indulás"]) {
     assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).map((t) => t.title), ["a1", "a2"], h);
   }
-  for (const h of ["2. Hónap végi zárás", "2. Szakasz-átadás", "2. Hét napon belül", "2. Ütem egyeztetése"]) {
-    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).length, 1, h);
+  // Ellenőr 10619: a capitalised period word with a lower-case word after it was a group on master; the rows of a table
+  // under it were lost when it became a step
+  for (const h of ["1. Hónap alapozás", "2. Hét eleje", "1. Szakasz előkészítése", "1. Ütem első fele", "3. Negyedév vége", "1. Hét teendői", "2. Month end close", "1. Week preparation", "2. Hónap végi zárás"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).map((t) => t.title), ["a1", "a2"], h);
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n${table}`).map((t) => t.title), ["Első", "Második"], `${h} + table`);
   }
 });
