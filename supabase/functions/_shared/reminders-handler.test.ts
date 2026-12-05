@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { handleReminders, sampleReminders, type ReminderDeps, type ReminderRecipient } from './reminders-handler.ts';
+import { handleReminders, SAMPLE_NOTE, sampleReminders, type ReminderDeps, type ReminderRecipient } from './reminders-handler.ts';
 import type { DigestGrant } from './digest.ts';
 import type { OutgoingEmail } from './weekly-digest-handler.ts';
 import type { ReminderItem } from './reminders.ts';
@@ -124,8 +124,9 @@ Deno.test('preview: a [MINTA] sample when nothing is due; real items win; only i
   assert(s.sentMails[0].subject.startsWith('[MINTA] P-Search: '));
   assert(s.sentMails[0].text.includes('MINTA: példa pályázat 1 (nem valódi kiírás): beadási határidő 2026. 12. 08. (még 3 nap)'));
   assert(s.sentMails[0].text.includes('A Pro-próbád 2 nap múlva lejár'));
-  assert(s.sentMails[0].text.startsWith('MINTA LEVÉL, kitalált adatokkal'), 'the body says it is a sample, not only the subject');
-  assert(s.sentMails[0].html.startsWith('<p><strong>MINTA LEVÉL, kitalált adatokkal'));
+  assert(s.sentMails[0].text.startsWith(`${SAMPLE_NOTE}\n\n`), 'the body says it is a sample, not only the subject');
+  assert(s.sentMails[0].html.startsWith(`<!doctype html><html lang="hu"><body><p><strong>${SAMPLE_NOTE}</strong></p>`), s.sentMails[0].html.slice(0, 120));
+  assertEquals(SAMPLE_NOTE, 'MINTA LEVÉL, kitalált adatokkal: a pályázatok és a próba-dátum nem valódiak.');
   assertEquals(s.recorded, []);
 
   const real = setup();
