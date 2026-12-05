@@ -189,6 +189,34 @@ describe('ActionPlanScreen', () => {
     await renderer.act(async () => { component!.unmount(); });
   });
 
+  // Ellenőr 10684 (B12, B18): holes the whole suite let through.
+  it('"Segítség" on the current step opens the Copilot on the plan\'s grant (match_id), not the plan id; the page name is the h1', async () => {
+    (useActionPlan as jest.Mock).mockReturnValue({
+      plans: [{ id: 'plan-1', match_id: 'match-1', title: 'Plan 1', created_at: new Date().toISOString() }],
+      tasks: { 'plan-1': [{ id: 'task-1', plan_id: 'plan-1', status: 'in_progress', title: 'Task 1' }] },
+      loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(),
+    });
+    const mockNavigate = jest.fn();
+    const { SafeAreaProvider } = require('react-native-safe-area-context');
+    let component: renderer.ReactTestRenderer;
+    await renderer.act(async () => {
+      component = renderer.create(
+        <SafeAreaProvider>
+          <ActionPlanScreen
+            route={{ params: { matchId: 'match-1' } } as any}
+            navigation={{ replace: jest.fn(), navigate: mockNavigate, goBack: jest.fn(), canGoBack: jest.fn(() => true) } as any}
+          />
+        </SafeAreaProvider>
+      );
+    });
+    const help = component!.root.findAll((n) => n.props.testID === 'task-help-task-1' && typeof n.props.onPress === 'function')[0];
+    await renderer.act(async () => { help.props.onPress(); });
+    expect(mockNavigate).toHaveBeenCalledWith('CopilotChat', { matchId: 'match-1' });
+    const h1 = component!.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading' && n.props['aria-level'] === 1);
+    expect(h1.map((n) => [].concat(n.props.children).join(''))).toEqual(['Pályázati felkészülés']);
+    await renderer.act(async () => { component!.unmount(); });
+  });
+
   it('shows no Copilot button without a match (the chat needs a grant to talk about)', async () => {
     (useActionPlan as jest.Mock).mockReturnValue({
       plans: [], tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(),

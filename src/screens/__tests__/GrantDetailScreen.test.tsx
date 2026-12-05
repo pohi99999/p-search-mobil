@@ -2,7 +2,8 @@ import React from 'react';
 import { Linking } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { GrantDetailScreen, isOpenableUrl } from '../GrantDetailScreen';
+import { GrantDetailScreen, GrantDetailView, isOpenableUrl } from '../GrantDetailScreen';
+import { StyleSheet } from 'react-native';
 import { STALE_MATCH_STATUS } from '../../lib/matchStatus';
 import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
@@ -354,5 +355,61 @@ describe('GrantDetailScreen headings (round 11-21)', () => {
       .map((n) => [n.props['aria-level'], [].concat(n.props.children).join('')]);
     expect(headings.filter(([level]) => level === 1)).toHaveLength(1);
     expect(headings).toContainEqual([2, 'KKV Digitalizációs Támogatás']);
+  });
+
+  // Ellenőr 10682 (A17): beside the list (1280 px) the page has its own h1 ("P-Search"); the panel must not add one.
+  it('embedded beside the list: no level-1 heading; "Részletek" level 2, the title and the panels level 3', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <GrantDetailView match={makeMatch()} navigation={createNavigation() as any} embedded />
+        </SafeAreaProvider>,
+      );
+    });
+    const headings = tree.root
+      .findAll((n) => typeof n.type === 'string' && n.props.role === 'heading')
+      .map((n) => [n.props['aria-level'], [].concat(n.props.children).join('')]);
+    expect(headings.filter(([level]) => level === 1)).toHaveLength(0);
+    expect(headings).toContainEqual([2, 'Részletek']);
+    expect(headings).toContainEqual([3, 'KKV Digitalizációs Támogatás']);
+    expect(headings).toContainEqual([3, 'Miért ajánljuk']);
+  });
+});
+
+// Ellenőr 10682 (A9, A10, A20) and the cut "Akcióterv megnyit…" at 360 px x1.3: holes the whole suite let through.
+describe('GrantDetailScreen, Ellenőr 10682 holes', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(NOW);
+    (useBilling as jest.Mock).mockReturnValue({ isPro: true });
+    (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp-1' } });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p-1', match_id: 'match-1' }] });
+  });
+  afterEach(() => jest.useRealTimers());
+  const colourOf = (n: any) => (StyleSheet.flatten(n.props.style) as { color?: string; backgroundColor?: string });
+
+  it('the hero is night blue, not the card surface (A9); the big day count is saffron (A10)', async () => {
+    const { tree } = await renderScreen(makeMatch());
+    const hero = tree.root.findAll((n) => n.props.testID === 'grant-hero' && n.props.style !== undefined)[0];
+    expect(colourOf(hero).backgroundColor).toBe(tokens.hero);
+    expect(tokens.hero).not.toBe(tokens.surface);
+    const days = tree.root.findAll((n) => n.props.testID === 'grant-hero-days')[0];
+    const big = days.findAll((n) => typeof n.type === 'string' && /^\d+$/.test([].concat(n.props.children).join('')))[0];
+    expect(colourOf(big).color).toBe(tokens.accent);
+  });
+
+  it('the Copilot icon beside the main action keeps its name (A20)', async () => {
+    const { byTestId } = await renderScreen(makeMatch());
+    expect(byTestId('grant-detail-copilot').props.accessibilityLabel).toBe('Kérdezz a Copilottól erről a találatról');
+  });
+
+  it('the main action is a button whose label may wrap ("Akcióterv megnyitása" was cut at 360 px x1.3)', async () => {
+    const { tree } = await renderScreen(makeMatch());
+    const main = tree.root.findAll((n) => n.props.testID === 'grant-detail-plan' && n.props.accessibilityRole !== undefined)[0];
+    expect(main.props.accessibilityRole).toBe('button');
+    const label = main.findAll((n) => typeof n.type === 'string' && [].concat(n.props.children).join('') === 'Akcióterv megnyitása')[0];
+    expect(label).toBeTruthy();
+    expect(label.props.numberOfLines).toBeUndefined();
   });
 });
