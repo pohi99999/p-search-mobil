@@ -100,6 +100,12 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: jest.fn(() => mockInsets),
 }));
 
+// Features 5/6 (12-05): the layout mode. 'compact' (a phone) by default; the header-row tests switch to 'wide'.
+let mockLayoutMode: 'compact' | 'wide' = 'compact';
+jest.mock('../../lib/layoutMode', () => ({
+  ...jest.requireActual('../../lib/layoutMode'),
+  useLayoutMode: () => mockLayoutMode,
+}));
 jest.mock('../../hooks/useHomeData');
 jest.mock('../../components/AdBanner', () => ({
   AdBanner: 'AdBanner',
@@ -371,7 +377,8 @@ describe('HomeScreen', () => {
   });
 
   // Owner test 2026-10-04: the FAB sat on the banner / under the navigation bar.
-  it('keeps the FAB above the navigation-bar inset, and above the banner once it is measured', () => {
+  it('wide: keeps the FAB above the navigation-bar inset, and above the banner once it is measured', () => {
+    mockLayoutMode = 'wide';
     mockInsets.bottom = 48;
     (useHomeData as jest.Mock).mockReturnValue({
       loading: false,
@@ -395,6 +402,43 @@ describe('HomeScreen', () => {
     });
     expect(fabBottom()).toBe(98 + 4);
     mockInsets.bottom = 0;
+    mockLayoutMode = 'compact';
+  });
+
+  // Feature 5 (12-05): on a phone the tab bar under the screen takes the inset, so the FAB and the banner do not add it.
+  it('compact: the FAB sits just above the screen bottom or the banner, and the banner adds no inset', () => {
+    mockInsets.bottom = 48;
+    (useHomeData as jest.Mock).mockReturnValue({
+      loading: false,
+      profile: { company_name: 'Test' },
+      matches: [{ id: '1', title: 'Match 1', grants: {} }],
+      isPro: false,
+      fetchData: jest.fn(),
+      signOut: jest.fn(),
+      handleNewSearch: jest.fn(),
+    });
+    const root = renderScreen();
+    const fabBottom = () => {
+      const fab = root.root.find((n) => n.props.testID === 'new-search-fab' && n.props.style !== undefined);
+      return [fab.props.style].flat(3).reduce((acc: Record<string, unknown>, x: Record<string, unknown>) => ({ ...acc, ...(x || {}) }), {}).bottom;
+    };
+    expect(fabBottom()).toBe(4);
+    const banner = root.root.find((n) => (n.type as unknown) === 'AdBanner');
+    expect(banner.props.bottomInset).toBe(false);
+    act(() => {
+      banner.props.onHeightChange(50);
+    });
+    expect(fabBottom()).toBe(50 + 4);
+    mockInsets.bottom = 0;
+  });
+
+  it('compact: no icon row in the header (the bottom tab bar has those screens)', () => {
+    (useHomeData as jest.Mock).mockReturnValue({
+      loading: false, profile: { company_name: 'T' }, matches: [], isPro: false,
+      fetchData: jest.fn(), retryLoad: jest.fn(), signOut: jest.fn(), handleNewSearch: jest.fn(),
+    });
+    const root = renderScreen();
+    expect(root.root.findAll((n) => n.props.testID === 'home-header-actions')).toHaveLength(0);
   });
 
   // Péter's test 2026-11-07 (P2-3): the wide button sat on "Részletek" at the top of the list too.
@@ -553,7 +597,8 @@ describe('HomeScreen', () => {
 
   // Round 2 (Lumen P2-8): sign-out moved to Settings behind a confirmation; one tap next to the cog logged
   // the user out, and the text button squeezed the company name onto three lines.
-  it('the header has no one-tap sign-out', () => {
+  it('the header has no one-tap sign-out (wide: the header row)', () => {
+    mockLayoutMode = 'wide';
     const mockSignOut = jest.fn();
     (useHomeData as jest.Mock).mockReturnValue({
       loading: false,
@@ -572,6 +617,7 @@ describe('HomeScreen', () => {
     expect(labels).toContain('Beállítások megnyitása');
     expect(labels.some((l) => /kijelentkez/i.test(l))).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
+    mockLayoutMode = 'compact';
   });
 
   // Owner decision 2026-10-04 (Telegram 6053): no test ad unit may ship from the Home screen.
@@ -580,6 +626,9 @@ describe('HomeScreen', () => {
   // Round 6 follow-up (Ellenőr 9290): the component test ran on its own fixture, so the HomeScreen's real labels, and
   // the header being HomeHeaderActions at all, were not guarded (the old icon-only header passed every test).
   describe('the labelled header (round 6 follow-up)', () => {
+    // Feature 5: the header row shows on a wide screen; a phone has the bottom tab bar.
+    beforeEach(() => { mockLayoutMode = 'wide'; });
+    afterEach(() => { mockLayoutMode = 'compact'; });
     const mountHome = () => {
       (useHomeData as jest.Mock).mockReturnValue({
         loading: false, profile: { company_name: 'T' }, matches: [], isPro: false,
@@ -614,6 +663,9 @@ describe('HomeScreen', () => {
   });
 
   describe('round 11-21: the followed grants button', () => {
+    // Feature 5: the header row shows on a wide screen; a phone has the bottom tab bar.
+    beforeEach(() => { mockLayoutMode = 'wide'; });
+    afterEach(() => { mockLayoutMode = 'compact'; });
     it('opens "Saját pályázataim"', () => {
       (useHomeData as jest.Mock).mockReturnValue({
         loading: false, profile: { company_name: 'T' }, matches: [], isPro: false,

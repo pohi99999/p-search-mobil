@@ -25,6 +25,7 @@ import { BillingProvider } from './src/context/BillingContext';
 import { ProfileProvider } from './src/context/ProfileContext';
 import { WebNotifier } from './src/components/WebNotifier';
 import { WebFrame } from './src/components/WebFrame';
+import { withTabBar } from './src/components/withTabBar';
 
 import type { RootStackParamList } from './src/types/navigation';
 import { SCREEN_TITLES } from './src/config/screenTitles';
@@ -39,6 +40,13 @@ if (SENTRY_DSN) {
 }
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+// Feature 5 (Péter 20014, 12-05): the four main screens with the bottom tab bar on a phone (module level, so the
+// wrapped components keep their identity between renders).
+const HomeTab = withTabBar(HomeScreen, 'Home');
+const FollowedTab = withTabBar(FollowedGrantsScreen, 'FollowedGrants');
+const DocumentsTab = withTabBar(DocumentUploadScreen, 'DocumentUpload');
+const SettingsTab = withTabBar(SettingsScreen, 'Settings');
 
 // The full colour scheme lives in src/config/theme.ts (round 6: no MD3 default purple, the brand blue AA as text).
 const theme = appTheme;
@@ -78,15 +86,15 @@ export default function App() {
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             {session && session.user ? (
               <>
-                <Stack.Screen name="Home" component={HomeScreen} options={{ title: SCREEN_TITLES.Home }} />
+                <Stack.Screen name="Home" component={HomeTab} options={{ title: SCREEN_TITLES.Home }} />
                 <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ title: SCREEN_TITLES.Onboarding }} />
                 <Stack.Screen name="Paywall" component={PaywallScreen} options={{ presentation: 'modal', title: SCREEN_TITLES.Paywall }} />
-                <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: SCREEN_TITLES.Settings }} />
-                <Stack.Screen name="DocumentUpload" component={DocumentUploadScreen} options={{ title: SCREEN_TITLES.DocumentUpload }} />
+                <Stack.Screen name="Settings" component={SettingsTab} options={{ title: SCREEN_TITLES.Settings }} />
+                <Stack.Screen name="DocumentUpload" component={DocumentsTab} options={{ title: SCREEN_TITLES.DocumentUpload }} />
                 <Stack.Screen name="GrantDetail" component={GrantDetailScreen} options={{ title: SCREEN_TITLES.GrantDetail }} />
                 <Stack.Screen name="ActionPlan" component={ActionPlanScreen} options={{ title: SCREEN_TITLES.ActionPlan }} />
                 <Stack.Screen name="CopilotChat" component={CopilotChatScreen} options={{ title: SCREEN_TITLES.CopilotChat }} />
-                <Stack.Screen name="FollowedGrants" component={FollowedGrantsScreen} options={{ title: SCREEN_TITLES.FollowedGrants }} />
+                <Stack.Screen name="FollowedGrants" component={FollowedTab} options={{ title: SCREEN_TITLES.FollowedGrants }} />
               </>
             ) : (
               <Stack.Screen name="Auth" component={AuthScreen} options={{ title: SCREEN_TITLES.Auth }} />

@@ -25,6 +25,7 @@ import { isNewMatch } from '../lib/seenMatches';
 import { MatchListControls } from '../components/home/MatchListControls';
 import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/matchSort';
 import type { GrantKind } from '../lib/grantKind';
+import { useLayoutMode } from '../lib/layoutMode';
 
 /** FAB labels; the searching one must not be wider than the idle one (see the FAB below). */
 export const FAB_IDLE_LABEL = 'Új AI-keresés';
@@ -53,7 +54,10 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const insets = useSafeAreaInsets();
   const [bannerHeight, setBannerHeight] = useState(0);
   // The FAB sits above the bottom banner when it is shown, else above the navigation-bar inset.
-  const fabBottom = (bannerHeight > 0 ? bannerHeight : insets.bottom) + 4;
+  // Feature 5: in the compact layout the tab bar sits under this screen and takes the inset (withTabBar).
+  const mode = useLayoutMode();
+  const compact = mode === 'compact';
+  const fabBottom = (bannerHeight > 0 ? bannerHeight : compact ? 0 : insets.bottom) + 4;
 
   // vc23 (Lumen L3): a finished search scrolls the list to the top, where its summary line is.
   const listRef = useRef<FlatList<MatchWithGrant>>(null);
@@ -183,7 +187,9 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
         <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>
           Üdv, {profile?.company_name || 'Partnerünk'}! {isPro && '⭐ PRO'}
         </Text>
-        {/* Round 6 (P1-3): labelled, 48 px tall, under the greeting. Round 11-21 (#5): the followed grants. */}
+        {/* Round 6 (P1-3): labelled, 48 px tall, under the greeting. Round 11-21 (#5): the followed grants.
+            Feature 5 (12-05): on a phone the bottom tab bar has these, so the row shows on a wide screen only. */}
+        {compact ? null : (
         <HomeHeaderActions
           actions={[
             { icon: 'bookmark-multiple', label: 'Saját pályázataim', accessibilityLabel: 'Saját pályázataim', onPress: () => navigation.navigate('FollowedGrants'), testID: 'home-followed-button' },
@@ -191,6 +197,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
             { icon: 'cog', label: 'Beállítások', accessibilityLabel: 'Beállítások megnyitása', onPress: () => navigation.navigate('Settings'), testID: 'home-settings-button' },
           ]}
         />
+        )}
       </View>
       
       {failedKind ? (
@@ -254,7 +261,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
         />
       )}
       
-      <AdBanner onHeightChange={setBannerHeight} />
+      <AdBanner onHeightChange={setBannerHeight} bottomInset={!compact} />
     </View>
     </>
   );

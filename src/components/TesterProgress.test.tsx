@@ -161,3 +161,40 @@ it('the progress bar sits in a fixed-height box', async () => {
   expect(StyleSheet.flatten(box.props.style).height).toBe(6);
   expect(box.findAllByType(ProgressBar)).toHaveLength(1);
 });
+
+// Feature 5 (Péter 20014, 12-05): the card folds to its header line, and the choice is kept.
+describe('TesterProgress folding', () => {
+  beforeEach(() => jest.clearAllMocks());
+  const bar = (root: renderer.ReactTestRenderer) => root.root.findAll((n) => n.props.testID === 'tester-progress-bar-box');
+  const toggle = (root: renderer.ReactTestRenderer) =>
+    root.root.findAll((n) => n.props.testID === 'tester-progress-toggle' && typeof n.props.onPress === 'function')[0];
+
+  it('open by default; a tap folds it to the header line and stores the choice; a second tap opens it', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
+    (AsyncStorage.setItem as jest.Mock).mockResolvedValue(undefined);
+    let root!: renderer.ReactTestRenderer;
+    await act(async () => {
+      root = renderer.create(<TesterProgress />);
+    });
+    expect(bar(root).length).toBeGreaterThan(0);
+    expect(toggle(root).props.accessibilityState).toEqual({ expanded: true });
+    await act(async () => toggle(root).props.onPress());
+    expect(bar(root)).toHaveLength(0);
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@beta_banner_collapsed', '1');
+    expect(JSON.stringify(root.toJSON())).toContain('nap aktív');
+    await act(async () => toggle(root).props.onPress());
+    expect(bar(root).length).toBeGreaterThan(0);
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@beta_banner_collapsed', '0');
+  });
+
+  it('a stored fold is kept on the next visit', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockImplementation((key: string) => Promise.resolve(key === '@beta_banner_collapsed' ? '1' : null));
+    (AsyncStorage.setItem as jest.Mock).mockResolvedValue(undefined);
+    let root!: renderer.ReactTestRenderer;
+    await act(async () => {
+      root = renderer.create(<TesterProgress />);
+    });
+    expect(bar(root)).toHaveLength(0);
+    expect(toggle(root).props.accessibilityState).toEqual({ expanded: false });
+  });
+});
