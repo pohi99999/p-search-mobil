@@ -16,7 +16,7 @@ import { tokens } from '../config/tokens';
 const SEARCH_BUTTON_GUTTER = 64;
 
 /** Round 11-21 (#2): the "Új" label's background; white text on it. */
-export const NEW_BADGE_BG = '#0B3D85';
+export const NEW_BADGE_BG = tokens.fill;
 
 interface MatchCardProps {
   item: MatchWithGrant;
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     backgroundColor: NEW_BADGE_BG,
   },
   newBadgeText: {
-    color: '#FFFFFF',
+    color: tokens.onFill,
     fontWeight: 'bold',
   },
   // The ripple follows the card's rounded top corners.

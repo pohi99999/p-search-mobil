@@ -50,9 +50,8 @@ const styles = StyleSheet.create({
   wrap: {
     marginBottom: 12,
   },
-  // #303F9F on the white card is 8.98:1.
   label: {
-    color: '#303F9F',
+    color: tokens.heading,
     marginBottom: 6,
   },
   barBox: {

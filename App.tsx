@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { EmailConfirmationGate } from './src/components/EmailConfirmationGate';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { appTheme } from './src/config/theme';
+import { appTheme, navigationColors } from './src/config/theme';
 import { Session } from '@supabase/supabase-js';
 import mobileAds from 'react-native-google-mobile-ads';
 import * as Sentry from '@sentry/react-native';
@@ -50,6 +50,8 @@ const SettingsTab = withTabBar(SettingsScreen, 'Settings');
 
 // The full colour scheme lives in src/config/theme.ts (round 6: no MD3 default purple, the brand blue AA as text).
 const theme = appTheme;
+// The navigator's own colours (the page behind a screen transition) from the same tokens, so no white flash in dark.
+const navigationTheme = { ...(appTheme.dark ? DarkTheme : DefaultTheme), colors: navigationColors };
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -85,7 +87,7 @@ export default function App() {
       <ProfileProvider>
         <PaperProvider theme={theme}>
         <EmailConfirmationGate>
-        <NavigationContainer ref={navigationRef} onReady={syncRoute} onStateChange={syncRoute}>
+        <NavigationContainer ref={navigationRef} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
           <WebFrame wide={routeName === 'Home'}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             {session && session.user ? (

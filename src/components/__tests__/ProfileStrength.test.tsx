@@ -54,17 +54,17 @@ describe('ProfileStrength', () => {
     // 12-05: the green is the token role (the near variant #2E7D32 moved onto tokens.good).
     expect(bar.props.color).toBe(tokens.good);
     expect(bar.props.accessibilityLabel).toBe('A találatot pontosító adatok: 4 a 4-ből');
-    // the bar against the white card: at least 3:1 for a non-text element, in both colours
-    expect(contrastRatio(partColor, '#FFFFFF')).toBeGreaterThanOrEqual(3);
-    expect(contrastRatio(bar.props.color, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    // the bar against the card surface: at least 3:1 for a non-text element, in both colours
+    expect(contrastRatio(partColor, tokens.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(bar.props.color, tokens.surface)).toBeGreaterThanOrEqual(3);
   });
 
-  it('the label is readable on the white card (4.5:1)', () => {
+  it('the label is readable on the card surface (4.5:1)', () => {
     const { contrastRatio, textColor } = require('../../test-utils/contrast');
     let root!: renderer.ReactTestRenderer;
     act(() => { root = renderer.create(<ProfileStrength form={{}} />); });
     const label = root.root.findAll((n) => typeof n.props.children === 'string' && n.props.children.startsWith('A találatot pontosító adatok') && n.props.style)[0];
-    expect(contrastRatio(textColor(label.props.style), '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(label.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('shows the count and a bar in a fixed-height box', () => {

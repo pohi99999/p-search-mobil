@@ -76,6 +76,6 @@ export function DigestOptInCard({ hasSearched }: Props) {
 
 const styles = StyleSheet.create({
   card: { margin: 16, marginBottom: 8, padding: 16, borderRadius: 12, backgroundColor: tokens.surface },
-  question: { marginTop: 6, color: '#333' },
+  question: { marginTop: 6, color: tokens.ink2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
 });

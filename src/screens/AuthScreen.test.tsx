@@ -499,10 +499,10 @@ describe('AuthScreen', () => {
     const promise = component.root.findAll((n: any) => n.props.testID === 'auth-promise')[0];
     const texts = promise.findAll((n: any) => typeof n.props.children === 'string' && n.props.style && n.props.children.length > 20);
     expect(texts.length).toBeGreaterThanOrEqual(3);
-    for (const t of texts) expect(contrastRatio(textColor(t.props.style), '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    for (const t of texts) expect(contrastRatio(textColor(t.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);
     const icons = promise.findAll((n: any) => n.props.name && n.props.color);
     expect(icons.length).toBeGreaterThanOrEqual(3);
-    for (const i of icons) expect(contrastRatio(i.props.color, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    for (const i of icons) expect(contrastRatio(i.props.color, tokens.surface)).toBeGreaterThanOrEqual(3);
   });
 
   // Round 3 (Lumen P1, 2026-11-03): mobile field types, a visible password rule, and the legal links at sign-up.
@@ -616,7 +616,7 @@ describe('AuthScreen', () => {
         expect(notice).toBeDefined();
         expect(text(notice.props.children)).toBe(`${RESET_SENT_TITLE}\n${RESET_SENT_MESSAGE}`);
         expect(notice.props.role).toBe('status');
-        expect(contrastRatio(textColor(notice.props.style), '#E8F5E9')).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(textColor(notice.props.style), tokens.goodSoft)).toBeGreaterThanOrEqual(4.5);
       });
 
       it('native: keeps the Alert and adds nothing to the screen', async () => {

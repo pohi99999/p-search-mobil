@@ -4,6 +4,7 @@ import renderer, { act } from 'react-test-renderer';
 import { PaywallPackages } from '../PaywallPackages';
 import { PurchasesPackage, PACKAGE_TYPE } from 'react-native-purchases';
 import { contrastRatio, textColor } from '../../../test-utils/contrast';
+import { tokens } from '../../../config/tokens';
 
 // Mock Alert
 Alert.alert = jest.fn();
@@ -252,6 +253,6 @@ describe('PaywallPackages', () => {
       (n) => n.type === 'Text' && typeof n.props.children === 'string' && n.props.children.startsWith('Első 3 hónap'),
     )[0];
     expect(intro).toBeDefined();
-    expect(contrastRatio(textColor(intro.props.style), '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(intro.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });

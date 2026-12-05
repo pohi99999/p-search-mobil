@@ -56,7 +56,7 @@ export function ActionPlanCard({
           </View>
           <ProgressBar
             progress={progress}
-            color={progress === 1 ? '#4CAF50' : BRAND_BLUE}
+            color={progress === 1 ? tokens.good : BRAND_BLUE}
             style={styles.progressBar}
             accessibilityLabel={`Felkészültség: ${completedTasks} kész a ${totalTasks} feladatból`}
           />

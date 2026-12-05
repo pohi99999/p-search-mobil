@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CopilotChatScreen } from '../CopilotChatScreen';
+import { tokens } from '../../config/tokens';
 
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => ({ profile: { id: 'bp1' } }) }));
 jest.mock('../../hooks/useCopilotChat', () => ({
@@ -66,9 +67,9 @@ describe('Copilot timestamp contrast', () => {
     );
     expect(times).toHaveLength(2);
     const [userTime, aiTime] = times.map((t) => textColor(t.props.style));
-    expect(contrastRatio(userTime, '#1A237E')).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(aiTime, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
-    // An error answer sits on #FFEBEE with the same timestamp colour.
-    expect(contrastRatio(aiTime, '#FFEBEE')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(userTime, tokens.fill)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(aiTime, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+    // An error answer sits on badSoft with the same timestamp colour.
+    expect(contrastRatio(aiTime, tokens.badSoft)).toBeGreaterThanOrEqual(4.5);
   });
 });

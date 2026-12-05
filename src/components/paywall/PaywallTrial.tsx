@@ -98,9 +98,9 @@ export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | nu
 
 // On white: #1A237E 13.2:1, #424242 10.4:1; result #8A4F00 6.0:1. On #E8F5E9: #1B5E20 7.0:1, #263238 13.3:1.
 export const TRIAL_COLORS = {
-  offerTitle: [tokens.heading, '#FFFFFF'],
-  offerText: [tokens.ink2, '#FFFFFF'],
-  result: [tokens.warn, '#FFFFFF'],
+  offerTitle: [tokens.heading, tokens.surface],
+  offerText: [tokens.ink2, tokens.surface],
+  result: [tokens.warn, tokens.surface],
   runningTitle: [tokens.good, tokens.goodSoft],
   runningBody: [tokens.ink, tokens.goodSoft],
 } as const;
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     backgroundColor: TRIAL_COLORS.offerTitle[1],
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#C5CAE9',
+    borderColor: tokens.lineStrong,
     padding: 16,
     gap: 10,
     marginBottom: 20,

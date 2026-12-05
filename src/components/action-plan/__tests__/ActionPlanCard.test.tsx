@@ -7,6 +7,7 @@ import { logger } from '../../../utils/logger';
 import { generateAndSharePDF } from '../../../utils/documentGenerator';
 import { ActionPlan, BusinessProfile } from '../../../types/database';
 import { metasOutsideWhitelist, trackCalls } from '../../../test-utils/events';
+import { tokens } from '../../../config/tokens';
 
 // Mock dependencies
 // The profile gate (card 431a496e) has its own test; here generation itself is under test.
@@ -336,11 +337,11 @@ describe('ActionPlanCard round 2 accessibility', () => {
     expect(bar.props.accessibilityLabel).toBe('Felkészültség: 1 kész a 4 feladatból');
   });
 
-  it('the empty-plan line is at least 4.5:1 on white', async () => {
+  it('the empty-plan line is at least 4.5:1 on the card surface', async () => {
     let root!: renderer.ReactTestRenderer;
     await act(async () => { root = renderer.create(<ActionPlanCard {...props} />); });
     const node = root.root.find((n) => (n.type as unknown) === 'Text' && n.props.children === 'Nincsenek feladatok ehhez az akciótervhez.');
     const style = [node.props.style].flat(3).reduce((a: any, s: any) => ({ ...a, ...(s || {}) }), {});
-    expect(contrastRatio(style.color, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(style.color, tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });

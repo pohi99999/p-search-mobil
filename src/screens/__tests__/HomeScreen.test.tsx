@@ -6,6 +6,7 @@ import { useHomeData } from '../../hooks/useHomeData';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BRAND_BLUE } from '../../config/brand';
 import { HomeHeaderActions } from '../../components/HomeHeaderActions';
+import { tokens } from '../../config/tokens';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -325,7 +326,7 @@ describe('HomeScreen', () => {
     const root = renderScreen();
     const fab = root.root.findByProps({ testID: 'new-search-fab' });
     const fill = Object.assign({}, ...[fab.props.style].flat(Infinity).filter(Boolean)).backgroundColor;
-    expect(fill).toBe(BRAND_BLUE);
+    expect(fill).toBe(tokens.fill);
     expect(contrastRatio(fab.props.color, fill)).toBeGreaterThanOrEqual(4.5);
   });
 

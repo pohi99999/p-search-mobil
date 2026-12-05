@@ -4,6 +4,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 import { HomeHeaderActions, type HomeHeaderAction } from '../HomeHeaderActions';
+import { tokens } from '../../config/tokens';
 
 const ACTIONS: HomeHeaderAction[] = [
   { icon: 'bookmark-multiple', label: 'Saját pályázataim', accessibilityLabel: 'Saját pályázataim', onPress: jest.fn(), testID: 'home-followed-button' },
@@ -59,7 +60,7 @@ describe('HomeHeaderActions', () => {
       const style = StyleSheet.flatten(label.props.style);
       expect(style.textAlign).toBe('center');
       expect(style.letterSpacing).toBeLessThanOrEqual(0.1);
-      expect(contrastRatio(style.color, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(style.color, tokens.surface)).toBeGreaterThanOrEqual(4.5);
     }
   });
 

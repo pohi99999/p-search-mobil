@@ -4,6 +4,7 @@ import { Linking } from 'react-native';
 import { APP_OPERATOR, AUTH_FOOTER_COLORS, AuthTrustFooter } from '../AuthTrustFooter';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../../../lib/legalLinks';
 import { contrastRatio } from '../../../test-utils/contrast';
+import { tokens } from '../../../config/tokens';
 
 // UX round 2026-12-03 (Lumen #1): the trust footer of the opening screen.
 describe('AuthTrustFooter', () => {
@@ -42,10 +43,10 @@ describe('AuthTrustFooter', () => {
     expect(JSON.stringify(t.toJSON())).toContain('Teszt Kft. · teszt@example.test');
   });
 
-  it('the colours are AA on the screen background and on white', () => {
+  it('the colours are AA on the screen background and on the card surface', () => {
     for (const c of Object.values(AUTH_FOOTER_COLORS)) {
-      expect(contrastRatio(c, '#F5F5F5')).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(c, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c, tokens.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c, tokens.surface)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
