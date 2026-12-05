@@ -200,6 +200,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
           size={24}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="document-upload-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza a főoldalra"
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
@@ -316,6 +317,11 @@ function ResultRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   cardTitle: {
     paddingVertical: 8,
   },

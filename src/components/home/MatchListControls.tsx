@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Text } from 'react-native-paper';
+import { Button, Chip, Icon, Text } from 'react-native-paper';
 import { SORT_LABELS, type KindOption, type MatchSort } from '../../lib/matchSort';
 import type { GrantKind } from '../../lib/grantKind';
 
@@ -68,7 +68,15 @@ export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onK
             key={s}
             selected={sort === s}
             showSelectedCheck={false}
-            icon={s === 'deadline' ? 'calendar-clock' : s === 'amount' ? 'cash' : 'star-outline'}
+            // The icon gets its colour here: Paper drew the chosen chip's icon in the theme blue on the #0D47A1 chip
+            // (1.5:1, the star was hard to see; visual review 12-05). White on #0D47A1 is 9.6:1, #1565C0 on white 5.7:1.
+            icon={({ size }) => (
+              <Icon
+                source={s === 'deadline' ? 'calendar-clock' : s === 'amount' ? 'cash' : 'star-outline'}
+                size={size}
+                color={sort === s ? '#FFFFFF' : '#1565C0'}
+              />
+            )}
             onPress={() => onSort(s)}
             style={[styles.chip, sort === s && styles.chipOn]}
             textStyle={sort === s ? styles.chipOnText : styles.chipText}

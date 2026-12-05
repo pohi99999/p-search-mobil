@@ -237,6 +237,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
             onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Settings'))}
             accessibilityLabel="Vissza a beállításokhoz"
             testID="onboarding-back"
+            style={styles.iconTarget44}
           />
           <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
             Cégprofil
@@ -419,6 +420,11 @@ function FieldError({ message }: { message?: string }) {
 }
 
 const styles = StyleSheet.create({
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

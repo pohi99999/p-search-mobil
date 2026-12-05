@@ -24,7 +24,14 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
   return (
     <View style={styles.container} testID="paywall-active-pro">
       <View style={styles.headerRow}>
-        <IconButton icon="close" size={24} onPress={onClose} accessibilityLabel="Bezárás" testID="active-pro-close" />
+        <IconButton
+          icon="close"
+          size={24}
+          onPress={onClose}
+          accessibilityLabel="Bezárás"
+          testID="active-pro-close"
+          style={styles.iconTarget44}
+        />
       </View>
       <Text variant="headlineSmall" style={styles.title} accessibilityRole="header">
         Aktív Pro előfizetés
@@ -37,6 +44,7 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
         icon="open-in-new"
         onPress={openPlay}
         style={styles.button}
+        contentStyle={styles.target44}
         testID="active-pro-manage"
       >
         Előfizetés kezelése a Google Playen
@@ -44,7 +52,15 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
       <Text variant="bodySmall" style={styles.note}>
         A lemondás és a fizetési mód a Google Play-fiókodban módosítható.
       </Text>
-      <Button mode="text" onPress={onRestore} disabled={busy} style={styles.button} textColor="#1565C0" testID="active-pro-restore">
+      <Button
+        mode="text"
+        onPress={onRestore}
+        disabled={busy}
+        style={styles.button}
+        contentStyle={styles.target44}
+        textColor="#1565C0"
+        testID="active-pro-restore"
+      >
         Vásárlás visszaállítása
       </Button>
     </View>
@@ -52,6 +68,14 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
 };
 
 const styles = StyleSheet.create({
+  // Paper's Button is 38-40 px tall; 44 px is the smallest comfortable touch target (visual review 12-05).
+  target44: {
+    minHeight: 44,
+  },
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   container: {
     flex: 1,
     padding: 24,

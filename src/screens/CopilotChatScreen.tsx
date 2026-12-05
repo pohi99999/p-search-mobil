@@ -100,6 +100,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
           size={24}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="copilot-chat-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
         <View style={styles.headerTextContainer}>
@@ -153,6 +154,11 @@ export function CopilotChatScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
