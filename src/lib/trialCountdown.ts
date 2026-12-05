@@ -40,7 +40,10 @@ export function trialCountdown(
     const soon = daysLeft <= TRIAL_SOON_DAYS;
     const endsAt = at(trial.endsAt);
     if (left <= DAY_MS) {
-      return { state: 'running', daysLeft, soon: true, title: 'Ma véget ér a Pro-próbád', detail: `${endsAt}-kor ér véget.` };
+      // Ellenőr 10542: the last 24 hours can end tomorrow (e.g. 02:15), so "Ma" only when the end is on today's date.
+      const sameDay = new Date(end).toDateString() === new Date(now).toDateString();
+      const title = sameDay ? 'Ma véget ér a Pro-próbád' : 'Holnap véget ér a Pro-próbád';
+      return { state: 'running', daysLeft, soon: true, title, detail: `${endsAt}-kor ér véget.` };
     }
     return { state: 'running', daysLeft, soon, title: `Még ${daysLeft} nap a Pro-próbádból`, detail: `${endsAt}-ig tart.` };
   }
