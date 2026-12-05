@@ -48,11 +48,39 @@ const ITEM = /^(\s*)(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 const ITEM_MARK = /^(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?/;
 /** A numbered heading text that is a step itself: "1. lépés: Title", "2. Title", "Lépés 3 - Title". */
 const STEP_HEADING = /^(?:\d+[.)]\s*(?:lépés|step)?|(?:lépés|step)\s*\d+[.)]?)\s*[:.–-]?\s*/i;
+/** A year heading ("2026. december") is a group label, like "A)": the bullets under it are steps. */
+const YEAR_HEADING = /^\d{4}\./;
+/** A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps. */
+const NOTE_HEADING = /^(?:\d+[.)]\s*|[A-ZÁÉÍÓÖŐÚÜŰ][.)]\s*)?(?:megjegyzés|összefoglal|ütemez|kockázat|fontos|tipp|forrás|note|summary|timeline|risk)/i;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
-const TASK_COLUMN = /feladat|teendő|tevékenység|task/i;
+/** A table delimiter row, with or without the outer pipes: "|---|:--|", "--|--". */
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/;
+const TASK_COLUMN = /feladat|teendő|tennivaló|tevékenység|leírás|megnevezés|task|description/i;
 const STEP_COLUMN = /lépés|step/i;
 const DUE_COLUMN = /határidő|deadline|mikor|időpont|ütemezés/i;
+const ONLY_NUMBER = /^#?\d+[.)]?$/;
 const tableCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+
+/** Tables without the outer pipes ("Feladat | Határidő" over "---|---") get them, so one rule reads both. */
+function closeTables(lines: string[]): string[] {
+  const out: string[] = [];
+  let inTable = false;
+  lines.forEach((line, i) => {
+    if (!TABLE_ROW.test(line) && line.includes("|")) {
+      if (!inTable && !TABLE_DELIMITER.test(line) && TABLE_DELIMITER.test(lines[i + 1] ?? "")) inTable = true;
+      if (inTable) {
+        out.push(`| ${line.trim().replace(/^\|/, "").replace(/\|$/, "")} |`);
+        return;
+      }
+    } else if (!TABLE_ROW.test(line)) {
+      inTable = false;
+    }
+    out.push(line);
+  });
+  return out;
+}
+
+type Item = { head: string; sub: string[]; fromTable: boolean };
 
 /**
  * The first MAX_TASKS steps of the "Következő lépések" section, with their sub-points as description.
@@ -62,52 +90,55 @@ const tableCells = (line: string): string[] => line.trim().replace(/^\|/, "").re
  * ("### A) Pályázati teendők") is a group label, not the end: Claude groups the steps this way (P-Search round 12-05,
  * all three programme types gave 0 tasks and the plan got only the fallback task). Under a markdown section title a
  * "**1. Title**" line is a step and the bullets after it are its sub-points; so is a numbered deeper heading
- * ("### 1. lépés: Title"). A table that opens the section ("| # | Feladat | Határidő |") gives one step per row: the
- * task column is the title, the deadline column goes into the description (both shapes seen live on 12-05).
+ * ("### 1. lépés: Title"), but not a note or summary block ("### 2. Megjegyzések"); a year heading is a group label.
+ * Table rows are steps too: the task column is the title, the deadline column goes into the description; when the
+ * section also has list or heading steps, those win and the table is taken for a summary (shapes seen live on 12-05,
+ * edge cases from Ellenőr 10513).
  */
 export function extractNextSteps(markdown: string): PlanTask[] {
-  const lines = stripMarkdownFence(markdown).split("\n");
+  const lines = closeTables(stripMarkdownFence(markdown).split("\n"));
   const start = lines.findIndex((l) => NEXT_STEPS.test(l));
   if (start < 0) return [];
   const level = lines[start].match(MD_HEADING)?.[1].length ?? 0; // 0: a bold pseudo-heading
 
-  const items: { head: string; sub: string[] }[] = [];
-  let current: { head: string; sub: string[] } | null = null;
+  const items: Item[] = [];
+  let current: Item | null = null;
   let boldSteps = false; // the steps of this group are "**N. Title**" lines or numbered headings; bullets are sub-points
-  let table: { task: number; due: number } | null = null; // the step table being read
-  let tableHeader = false; // the next table row is a header
+  let table: { task: number; due: number } | null = null; // the table being read (its header seen)
+  let skipBlock = false; // under a note/summary heading until the next heading
   for (const line of lines.slice(start + 1)) {
     if (TABLE_ROW.test(line)) {
+      if (skipBlock) continue;
+      if (TABLE_DELIMITER.test(line)) continue; // the |---|---| row
       const cells = tableCells(line);
-      if (cells.every((c) => /^:?-{3,}:?$/.test(c))) continue; // the |---|---| row
-      if (!table && !tableHeader) {
-        // only a table that opens the section holds the steps; a summary table after the steps is not read
-        if (items.length) continue;
-        tableHeader = true;
+      if (!table) {
         // "Feladat" before "Lépés": in "| Lépés | Feladat |" the first column is only the number
         const task = [TASK_COLUMN, STEP_COLUMN].map((re) => cells.findIndex((c) => re.test(c))).find((i) => i >= 0) ?? -1;
         table = { task, due: cells.findIndex((c) => DUE_COLUMN.test(c)) };
         continue;
       }
-      if (!table) continue;
-      const col = table.task >= 0 ? table.task : cells.reduce((best, c, i) => (c.length > cells[best].length ? i : best), 0);
-      const text = cleanInline(cells[col] ?? "");
+      const due = table.due;
+      let text = table.task >= 0 ? cleanInline(cells[table.task] ?? "") : "";
+      if (!text || ONLY_NUMBER.test(text)) {
+        // no task column, or it holds only the number: the longest other cell that is not the deadline
+        text = cells.map(cleanInline).filter((c, i) => i !== due && !ONLY_NUMBER.test(c)).reduce((a, c) => (c.length > a.length ? c : a), "");
+      }
       if (!text) continue;
-      const due = table.due >= 0 ? cleanInline(cells[table.due] ?? "") : "";
-      items.push({ head: text, sub: [text.length > TITLE_MAX ? text : "", due ? `Határidő: ${due}` : ""].filter(Boolean) });
+      const when = due >= 0 ? cleanInline(cells[due] ?? "") : "";
+      items.push({ head: text, sub: [text.length > TITLE_MAX ? text : "", when ? `Határidő: ${when}` : ""].filter(Boolean), fromTable: true });
       current = null;
       continue;
     }
-    if (table && line.trim()) table = null; // the table ended
-    tableHeader = false;
+    if (line.trim()) table = null; // the table ended
     if (RULE.test(line)) continue;
     const h = line.match(MD_HEADING);
     if (h) {
       if (level === 0 || h[1].length <= level) break;
       const text = cleanInline(line.replace(/^\s*#+\s+/, ""));
-      if (STEP_HEADING.test(text)) {
+      skipBlock = NOTE_HEADING.test(text);
+      if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
-        current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [] };
+        current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], fromTable: false };
         items.push(current);
         boldSteps = true;
         continue;
@@ -116,24 +147,27 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       boldSteps = false;
       continue;
     }
+    if (skipBlock) continue;
     const b = line.match(BOLD_NUMBERED);
     if (b) {
       if (level === 0) break;
-      current = { head: `**${b[1]}**${b[2] ? ` ${b[2]}` : ""}`, sub: [] };
+      current = { head: `**${b[1]}**${b[2] ? ` ${b[2]}` : ""}`, sub: [], fromTable: false };
       items.push(current);
       boldSteps = true;
       continue;
     }
     const m = line.match(ITEM);
     if (m && m[1].length < 2 && !boldSteps) {
-      current = { head: m[2], sub: [] };
+      current = { head: m[2], sub: [], fromTable: false };
       items.push(current);
     } else if (current && line.trim()) {
       current.sub.push(line.trim().replace(ITEM_MARK, ""));
     }
   }
 
-  return items.slice(0, MAX_TASKS).map(({ head, sub }) => {
+  // list or heading steps win over a table: a summary table before or after them adds no steps
+  const steps = items.some((i) => !i.fromTable) ? items.filter((i) => !i.fromTable) : items;
+  return steps.slice(0, MAX_TASKS).map(({ head, sub }) => {
     // "**Title:** text" -> title + the text as the first line of the description
     const split = head.match(/^\*\*(.+?):?\*\*:?\s*(.*)$/);
     const title = cleanInline(split ? split[1] : head).replace(/:$/, "");

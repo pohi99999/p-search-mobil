@@ -225,6 +225,61 @@ Deno.test("numbered '### N. lépés: Title' headings are the steps; the task-lis
   ]);
 });
 
+// Ellenőr 10513, measured edge cases of #321 (none of them in the three live v27 answers).
+Deno.test("a) '| Lépés | Leírás | Határidő |': the title is the text, not the step number", () => {
+  const md = "## Következő lépések\n| Lépés | Leírás | Határidő |\n|---|---|---|\n| 1 | Kapcsolatfelvétel a kiíróval | Azonnal |\n| 2 | Beadás | Jan. 15. |";
+  assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [
+    ["Kapcsolatfelvétel a kiíróval", "Határidő: Azonnal"],
+    ["Beadás", "Határidő: Jan. 15."],
+  ]);
+  const noTaskHeader = "## Következő lépések\n| Lépés | Mi | Határidő |\n|---|---|---|\n| 1. | Kapcsolatfelvétel | Azonnal |";
+  assertEquals(extractNextSteps(noTaskHeader).map((t) => t.title), ["Kapcsolatfelvétel"], "a number-only step column falls back to the text");
+});
+
+Deno.test("b) a delimiter row with one or two hyphens is not a step", () => {
+  for (const d of ["|:--|:--|", "|--|--|", "|-|-|"]) {
+    const md = `## Következő lépések\n| Feladat | Határidő |\n${d}\n| Beadás | Jan. 15. |`;
+    assertEquals(extractNextSteps(md).map((t) => t.title), ["Beadás"], d);
+  }
+});
+
+Deno.test("c) two groups with a table each: the steps of both tables", () => {
+  const md = [
+    "## Következő lépések", "### A) Pályázat", "| Feladat | Határidő |", "|---|---|", "| A1 | x |", "| A2 | x |",
+    "", "### B) Hitel", "| Feladat | Határidő |", "|---|---|", "| B1 | y |", "| B2 | y |",
+  ].join("\n");
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["A1", "A2", "B1", "B2"]);
+});
+
+Deno.test("c) a summary table that opens the section adds no steps when heading steps follow", () => {
+  const md = [
+    "## Következő lépések", "| Feladat | Határidő |", "|---|---|", "| Összefoglaló sor | x |", "",
+    "### 1. lépés: Jogosultság", "- [ ] Ellenőrzés.", "### 2. lépés: Beadás", "- [ ] Feltöltés.",
+  ].join("\n");
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság", "Beadás"]);
+});
+
+Deno.test("d) a note or summary heading is not a step and its bullets add none", () => {
+  const md = [
+    "## Következő lépések", "### 1. lépés: Jogosultság", "- Ellenőrzés.", "### 2. Megjegyzések", "- Ez nem lépés.",
+    "### 3. Beadás", "- Feltöltés.", "### Összefoglaló ütemezés", "- Ez sem.", "| Feladat | Határidő |", "|---|---|", "| Ez sem | x |",
+  ].join("\n");
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság", "Beadás"]);
+});
+
+Deno.test("d) a year heading is a group label: the bullets under it are the steps", () => {
+  const md = "## Következő lépések\n### 2026. december\n- Jogosultság ellenőrzése\n- Ajánlatkérés\n### 2027. január\n- Beadás";
+  assertEquals(extractNextSteps(md).map((t) => t.title), ["Jogosultság ellenőrzése", "Ajánlatkérés", "Beadás"]);
+});
+
+Deno.test("e) a table without the outer pipes is read like one with them", () => {
+  const md = "## Következő lépések\nFeladat | Határidő\n---|---\nKapcsolatfelvétel | Azonnal\nBeadás | Jan. 15.\n\n## 4. Kockázatok\n- Nem feladat";
+  assertEquals(extractNextSteps(md).map((t) => [t.title, t.description]), [
+    ["Kapcsolatfelvétel", "Határidő: Azonnal"],
+    ["Beadás", "Határidő: Jan. 15."],
+  ]);
+});
+
 // Ellenőr 10509: the "## 4." and "**4." endings were covered only past MAX_TASKS, where the cut hid a leak.
 Deno.test("fewer than five steps: the next '##' section still ends the list", () => {
   const md = "## 3. Következő lépések\n- Első\n- Második\n- Harmadik\n\n## 4. Kockázatok\n- Nem feladat";
