@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GrantDetailScreen, isOpenableUrl } from '../GrantDetailScreen';
+import { STALE_MATCH_STATUS } from '../../lib/matchStatus';
 import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
 import { useActionPlan } from '../../hooks/useActionPlan';
@@ -149,7 +150,8 @@ describe('GrantDetailScreen (card [B])', () => {
 
   it('says what is missing instead of leaving gaps, and drops the link when there is none', async () => {
     const { text, byTestId } = await renderScreen(makeMatch({ deadline: null, amount_min: null, amount_max: null, eligibility_criteria: null, source_url: null }));
-    expect(text).toContain('A kiírás nem ad meg határidőt.');
+    // Feature 4: the deadline label says it as the list card does.
+    expect(text).toContain('Beadási határidő: nincs megadva');
     expect(text).toContain('Az összeget a kiírás nem adja meg egyértelműen');
     expect(text).toContain('A jogosultsági feltételeket a hivatalos kiírás tartalmazza.');
     expect(byTestId('grant-detail-source')).toBeUndefined();
@@ -230,13 +232,28 @@ describe('GrantDetailScreen order and folding (vc23 L6)', () => {
 
   const LONG = 'A felhívás célja a kkv-k versenyképességének javítása eszközbeszerzéssel. '.repeat(6).trim();
 
-  it('reads: summary and reasoning, then the Pro offer, then eligibility, description and the link', async () => {
+  // Feature 4 (Péter 20014, 12-05): the official listing moved up, next to "Követem", right under the two labels.
+  it('reads: the labels and the official link, then the reasoning, the Pro offer, eligibility and description', async () => {
     const { text } = await renderScreen(makeMatch());
     const at = (s: string) => text.indexOf(s);
-    expect(at('A cég létszáma és tevékenysége illik a kiíráshoz.')).toBeGreaterThan(-1);
+    expect(at('Egyezés a cégeddel: 87%')).toBeGreaterThan(-1);
+    expect(at('Hivatalos kiírás')).toBeGreaterThan(at('Egyezés a cégeddel: 87%'));
+    expect(at('A cég létszáma és tevékenysége illik a kiíráshoz.')).toBeGreaterThan(at('Hivatalos kiírás'));
     expect(at('Készülj fel a beadásra')).toBeGreaterThan(at('A cég létszáma és tevékenysége illik a kiíráshoz.'));
     expect(at('Legalább 1 éve működő KKV.')).toBeGreaterThan(at('Készülj fel a beadásra'));
-    expect(at('Hivatalos kiírás megnyitása')).toBeGreaterThan(at('Legalább 1 éve működő KKV.'));
+    expect(text).not.toContain('Hivatalos kiírás megnyitása');
+  });
+
+  it('the top speaks the list card language: the same score and deadline labels', async () => {
+    // byTestId finds pressables only; the labels are found by their testID in the rendered JSON.
+    const { text } = await renderScreen(makeMatch());
+    expect(text).toContain('"testID":"grant-detail-score-pill"');
+    expect(text).toContain('"testID":"grant-detail-deadline-pill"');
+    expect(text).toContain('Beadás: 2026. 12. 15.');
+    const stale = await renderScreen(makeMatch({}, STALE_MATCH_STATUS));
+    expect(stale.text).not.toContain('"testID":"grant-detail-score-pill"');
+    expect(stale.text).toContain('"testID":"grant-detail-deadline-pill"');
+    expect(stale.text).toContain('Korábbi keresés találata (egyezés akkor: 87%)');
   });
 
   it('a long description is folded to a few lines until "Teljes leírás"', async () => {
