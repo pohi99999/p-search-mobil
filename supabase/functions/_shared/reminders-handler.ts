@@ -58,6 +58,31 @@ function secureCompare(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** The Budapest midnight that starts `day`, as the grants table stores a deadline. */
+function budapestMidnight(day: string): string {
+  for (const hours of [1, 2]) {
+    const at = new Date(new Date(`${day}T00:00:00Z`).getTime() - hours * 3600_000);
+    if (budapestDay(at) === day && budapestDay(new Date(at.getTime() - 1)) !== day) return at.toISOString();
+  }
+  return `${day}T00:00:00Z`;
+}
+
+/**
+ * `{ "test": true, "preview": true }` when nothing is due: a sample e-mail with made-up items (a grant 3 and 10 days
+ * out, the trial ending in 2 days), built by the same functions as a real one, so the owner can see one before any
+ * real reminder is due. Only in test runs, so under the switch and the allowlist, and never recorded.
+ */
+export function sampleReminders(now: Date): ReminderItem[] {
+  const dayIn = (n: number) => budapestDay(new Date(now.getTime() + n * 86_400_000));
+  const grant = (id: string, n: number): DigestGrant => ({
+    id, title: `MINTA: példa pályázat ${id.slice(-1)} (nem valódi kiírás)`, amount_min: 1_000_000, amount_max: 10_000_000,
+    deadline: budapestMidnight(dayIn(n)),
+  });
+  const items = deadlineReminders([grant('minta-1', 3), grant('minta-2', 10)], new Set(), now);
+  const trial = trialReminder({ subscription_tier: 'free', trial_ends_at: new Date(now.getTime() + 2 * 86_400_000).toISOString() }, new Set(), now);
+  return trial ? [...items, trial] : items;
+}
+
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -76,8 +101,11 @@ export async function handleReminders(req: Request, deps: ReminderDeps): Promise
   if (!secureCompare(presented, expected)) return json({ error: 'Hozzáférés megtagadva' }, 401);
 
   let test = false;
+  let preview = false;
   try {
-    test = (await req.json())?.test === true;
+    const body = await req.json();
+    test = body?.test === true;
+    preview = test && body?.preview === true;
   } catch {
     test = false;
   }
@@ -105,9 +133,11 @@ export async function handleReminders(req: Request, deps: ReminderDeps): Promise
     try {
       // fail closed: without the sent-list (table missing, read error) nothing is sent to this user
       const sent = await deps.getSent(r.id);
-      const items = deadlineReminders(await deps.getFollowed(r.id), sent, now);
+      let items = deadlineReminders(await deps.getFollowed(r.id), sent, now);
       const trial = trialReminder(r, sent, now);
       if (trial) items.push(trial);
+      const sample = preview && !items.length;
+      if (sample) items = sampleReminders(now);
       if (!items.length) {
         summary.nothingDue++;
         continue;
@@ -120,6 +150,7 @@ export async function handleReminders(req: Request, deps: ReminderDeps): Promise
       }
       const unsub = unsubscribeUrl(supabaseUrl, r.id, await unsubscribeToken(expected, r.id));
       const content = renderReminder({ companyName: await deps.getCompanyName(r.id), items, appUrl, unsubscribeUrl: unsub });
+      if (sample) content.subject = `[MINTA] ${content.subject}`;
       await deps.send({
         from: DIGEST_FROM,
         to: email,
@@ -129,7 +160,7 @@ export async function handleReminders(req: Request, deps: ReminderDeps): Promise
       });
       if (!test) await deps.recordSent(r.id, items, now.toISOString());
       summary.sent++;
-      log(`reminders user=${r.id} sent test=${test} items=${items.map(reminderKey).join(',')}`);
+      log(`reminders user=${r.id} sent test=${test} sample=${sample} items=${items.map(reminderKey).join(',')}`);
     } catch (err) {
       summary.failed++;
       log(`reminders user=${r.id} failed=${err instanceof Error ? err.message : String(err)}`);

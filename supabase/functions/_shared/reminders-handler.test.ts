@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { handleReminders, type ReminderDeps, type ReminderRecipient } from './reminders-handler.ts';
+import { handleReminders, sampleReminders, type ReminderDeps, type ReminderRecipient } from './reminders-handler.ts';
 import type { DigestGrant } from './digest.ts';
 import type { OutgoingEmail } from './weekly-digest-handler.ts';
 import type { ReminderItem } from './reminders.ts';
@@ -111,4 +111,38 @@ Deno.test('one e-mail with the deadlines and the trial end together', async () =
   assertEquals(sentMails.length, 1);
   assertEquals(sentMails[0].subject, 'P-Search: határidő-emlékeztető');
   assertEquals(recorded[0].keys, ['deadline_3:g1:2026-12-08', 'deadline_14:g2:2026-12-19', 'trial_end:2026-12-07']);
+});
+
+// The owner's first look (Marveen 10557): Péter follows no grant and his trial ends in 14 days, so a test run would
+// send nothing. { test, preview } sends a sample, only when nothing real is due, never recorded, never past the
+// switch or the allowlist.
+Deno.test('preview: a [MINTA] sample when nothing is due; real items win; only in a test run', async () => {
+  const empty = { [A]: [] as DigestGrant[] };
+  const s = setup({ followed: empty });
+  const body = await (await call(s.deps, { test: true, preview: true })).json();
+  assertEquals([body.sent, body.nothingDue], [1, 0]);
+  assert(s.sentMails[0].subject.startsWith('[MINTA] P-Search: '));
+  assert(s.sentMails[0].text.includes('MINTA: példa pályázat 1 (nem valódi kiírás): beadási határidő 2026. 12. 08. (még 3 nap)'));
+  assert(s.sentMails[0].text.includes('A Pro-próbád 2 nap múlva lejár'));
+  assertEquals(s.recorded, []);
+
+  const real = setup();
+  await call(real.deps, { test: true, preview: true });
+  assert(!real.sentMails[0].subject.startsWith('[MINTA]'), 'something real is due: the real e-mail');
+
+  const notTest = setup({ followed: empty });
+  assertEquals((await (await call(notTest.deps, { preview: true })).json()).nothingDue, 1, 'preview without test is nothing');
+  assertEquals(notTest.sentMails.length, 0);
+
+  const off = setup({ followed: empty, env: { REMINDERS_ENABLED: 'false' } });
+  assertEquals((await (await call(off.deps, { test: true, preview: true })).json()).skipped, 'disabled');
+  const notListed = setup({ followed: empty, env: { DIGEST_ALLOWLIST: B } });
+  assertEquals((await (await call(notListed.deps, { test: true, preview: true })).json()).notAllowed, 1);
+  assertEquals(off.sentMails.length + notListed.sentMails.length, 0);
+});
+
+Deno.test('the sample items: 3 and 10 days, trial in 2, in summer time too', () => {
+  for (const now of [SLOT, new Date('2026-07-05T05:10:00Z')]) {
+    assertEquals(sampleReminders(now).map((i) => [i.kind, i.daysLeft]), [['deadline_3', 3], ['deadline_14', 10], ['trial_end', 2]]);
+  }
 });
