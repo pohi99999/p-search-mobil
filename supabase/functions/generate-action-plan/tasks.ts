@@ -72,11 +72,14 @@ const PERIOD_PREFIX =
  * "2. hónap alapozás", "1. Hónap alapozás", "2. Hónap végi zárás". The words after it cannot tell a phase from a step
  * named after a period ("1. Hónap alapozás" vs "2. Hónap végi zárás"), and reading a phase as a step loses the rows of
  * a table under it, while reading a step as a phase only makes its bullets the steps (Ellenőr 10591, 10619; Marveen's
- * rule: no regression against master). Only a longer word is not a period ("2. Hétfői egyeztetés").
+ * rule: no regression against master). Only a longer word is not a period ("2. Hétfői egyeztetés"), with master's
+ * ASCII word boundary.
  */
 const isPeriodHeading = (text: string): boolean => {
   const m = text.match(PERIOD_PREFIX);
-  return !!m && !/^[\wáéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(text.slice(m[0].length));
+  // exactly master's "\b": an ASCII letter, digit or "_" right after the word makes it no period ("2. Hétfői", "1. hét2");
+  // an accented letter does not ("1. hónapé" is a group, as on master; Ellenőr 10649)
+  return !!m && !/^\w/.test(text.slice(m[0].length));
 };
 /**
  * A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps.

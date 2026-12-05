@@ -384,6 +384,12 @@ Deno.test("a period word makes a group, 'Hétfői' does not; a phase without bul
     assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- b`).map((t) => t.title), ["b"], h);
   }
   assertEquals(extractNextSteps("## Következő lépések\n### 2. Hétfői egyeztetés\n- b").map((t) => [t.title, t.description]), [["Hétfői egyeztetés", "b"]]);
+  // master's ASCII word boundary, on both sides (Ellenőr 10649): a digit after the word is no period, an accented
+  // letter is
+  assertEquals(extractNextSteps("## Következő lépések\n### 1. hét2\n- b").map((t) => t.title), ["hét2"]);
+  for (const h of ["1. fázisú terv", "1. hónapé"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- b`).map((t) => t.title), ["b"], h);
+  }
   for (const h of ["1. fázis – Azonnali teendők", "2. szakasz: Előkészítés", "1. hét", "Phase 2: Setup", "Phase 2 – Build", "Fázis 3", "1. negyedév", "2. Stage - Pilot", "3. hónap."]) {
     assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- Első lépés`).map((t) => t.title), ["Első lépés"], h);
   }
