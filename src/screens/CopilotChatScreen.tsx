@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   header: {
     flexDirection: 'row',
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     backgroundColor: tokens.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: tokens.line,
     elevation: 1,
   },
   headerTextContainer: {
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   },
   // #4CAF50 was 2.78:1 on white; #2E7D32 keeps the green and is 5.13:1.
   headerSubtitle: {
-    color: '#2E7D32',
+    color: tokens.good,
     fontWeight: '600',
   },
   listContent: {
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   aiText: {
-    color: '#212121',
+    color: tokens.ink,
   },
   boldText: {
     fontWeight: 'bold',
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
   },
   typingText: {
     fontSize: 14,
-    color: '#757575',
+    color: tokens.ink3,
     fontStyle: 'italic',
   },
   inputContainer: {
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: tokens.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: tokens.line,
   },
   textInput: {
     maxHeight: 100,
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   sourcesTitle: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#757575',
+    color: tokens.ink3,
     marginBottom: 4,
   },
   sourcesList: {
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
   sourceTagText: {
     flexShrink: 1,
     fontSize: 11,
-    color: '#455A64',
+    color: tokens.ink2,
     fontWeight: '600',
   }
 });

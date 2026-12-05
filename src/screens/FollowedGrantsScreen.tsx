@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   title: { marginBottom: 6 },
   deadline: { fontWeight: 'bold' },
   // #555555 on #f5f5f5: 6.8:1.
-  count: { color: '#555555', marginHorizontal: 16, marginBottom: 4 },
+  count: { color: tokens.ink2, marginHorizontal: 16, marginBottom: 4 },
   empty: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },
   emptyIcon: { marginBottom: 12 },
   emptyText: { textAlign: 'center', color: tokens.ink2, maxWidth: 420 },

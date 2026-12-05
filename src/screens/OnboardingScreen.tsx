@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   viesHint: {
-    color: '#2E7D32',
+    color: tokens.good,
     marginTop: -6,
     marginBottom: 10,
   },

@@ -14,7 +14,7 @@ export function SearchSummary({ result }: { result: SearchRunResult }) {
   const found = result.matchesFound > 0;
   return (
     <View style={[styles.row, found ? styles.found : styles.none]} testID="search-summary" accessibilityRole="summary">
-      <Icon source={found ? 'check-decagram' : 'information-outline'} size={20} color={found ? '#2E7D32' : '#455A64'} />
+      <Icon source={found ? 'check-decagram' : 'information-outline'} size={20} color={found ? tokens.good : tokens.ink2} />
       <Text variant="bodyMedium" style={[styles.text, found ? styles.foundText : styles.noneText]}>
         {searchSummaryText(result)}
       </Text>
@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
   text: { flex: 1 },
   // #1B5E20 on #E8F5E9 is 7.0:1; #37474F on #ECEFF1 is 8.35:1.
   foundText: { color: tokens.good },
-  noneText: { color: '#37474F' },
+  noneText: { color: tokens.ink },
   // Off-screen, still in the accessibility tree (not display: none, not opacity 0).
   visuallyHidden: {
     position: 'absolute',

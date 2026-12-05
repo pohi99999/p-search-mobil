@@ -89,7 +89,7 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
             {/* UX round 2026-12-03 (Lumen #2): the two things to decide on first, as labels in one row (it wraps on a
                 narrow screen). The deadline keeps its tone colours ([A]); the label gives them a background. */}
             <MatchPills score={item.match_score} stale={stale} deadline={deadline} style={styles.pills} />
-            <Text variant="bodyMedium" style={{ marginBottom: 6, color: '#444' }}>
+            <Text variant="bodyMedium" style={{ marginBottom: 6, color: tokens.ink2 }}>
               {item.grants?.provider}
             </Text>
             {/* UX round 2026-12-03 (Lumen #2): 14 px instead of 12, at most four lines on the list (the detail view has all). */}
@@ -197,12 +197,12 @@ const styles = StyleSheet.create({
   },
   // #263238 on white: 15.4:1.
   reason: {
-    color: '#263238',
+    color: tokens.ink,
   },
   // #1F2937 on white 14.7:1, on STALE_CARD_BG 13.6:1.
   amount: {
     marginTop: 8,
-    color: '#1F2937',
+    color: tokens.ink,
     fontWeight: 'bold',
   },
   actions: {

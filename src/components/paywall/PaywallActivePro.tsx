@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 24,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   headerRow: {
     alignItems: 'flex-end',

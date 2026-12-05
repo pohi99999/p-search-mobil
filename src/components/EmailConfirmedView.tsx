@@ -59,7 +59,7 @@ export function EmailConfirmedView({ onSignIn, showPlayButton }: Props) {
     <ScrollView contentContainerStyle={styles.scrollContent} testID="email-confirmed-scroll">
       <Surface style={styles.surface} elevation={4} testID="email-confirmed">
         <View style={styles.iconWrap} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <MaterialCommunityIcons name="check-decagram" size={56} color="#2E7D32" />
+          <MaterialCommunityIcons name="check-decagram" size={56} color={tokens.good} />
         </View>
         <Text variant="headlineSmall" role="heading" aria-level={1} style={styles.title} testID="email-confirmed-title">
           {CONFIRMED_COPY.title}

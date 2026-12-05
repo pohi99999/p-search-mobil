@@ -22,7 +22,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
       descriptionNumberOfLines={8}
       descriptionStyle={
         {
-          "color": "#757575",
+          "color": "#616161",
           "fontSize": 13,
           "marginTop": 2,
         }
@@ -44,7 +44,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
       descriptionNumberOfLines={8}
       descriptionStyle={
         {
-          "color": "#757575",
+          "color": "#616161",
           "fontSize": 13,
           "marginTop": 2,
         }
@@ -66,7 +66,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
       descriptionNumberOfLines={8}
       descriptionStyle={
         {
-          "color": "#757575",
+          "color": "#616161",
           "fontSize": 13,
           "marginTop": 2,
         }

@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: tokens.surface,
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: tokens.line,
   },
   adContainer: {
     alignItems: 'center',

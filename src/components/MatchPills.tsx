@@ -13,13 +13,13 @@ import { tokens } from '../config/tokens';
 /** The score label's colours by band; each pair is at least 4.5:1 (MatchCard test). */
 export function scorePillColors(score: number): { bg: string; fg: string } {
   if (score >= 80) return { bg: tokens.goodSoft, fg: tokens.good };
-  if (score >= 60) return { bg: tokens.accentSoft, fg: '#0D47A1' };
-  return { bg: tokens.surface2, fg: '#37474F' };
+  if (score >= 60) return { bg: tokens.accentSoft, fg: tokens.accentInk };
+  return { bg: tokens.surface2, fg: tokens.ink };
 }
 
 // Contrast on the white card: #B71C1C 6.57:1, #A15C00 5.19:1 (amber, apart from the red), #424242 10.4:1, #616161 6.19:1.
 // UX round 2026-12-03: on the label backgrounds below each stays at least 4.5:1 (MatchCard test).
-export const DEADLINE_PILL_BG = { expired: '#FDECEA', soon: '#FFF8EC', normal: '#F1F3F5', unknown: '#F1F3F5' } as const;
+export const DEADLINE_PILL_BG = { expired: tokens.badSoft, soon: tokens.warnSoft, normal: tokens.surface2, unknown: tokens.surface2 } as const;
 const deadlinePillBg = StyleSheet.create({
   expired: { backgroundColor: DEADLINE_PILL_BG.expired },
   soon: { backgroundColor: DEADLINE_PILL_BG.soon },

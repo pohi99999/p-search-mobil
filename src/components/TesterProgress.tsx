@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: tokens.surface,
     borderWidth: 1,
-    borderColor: "#E8EAF6",
+    borderColor: tokens.line,
   },
   // A 44 px tall target; the card folds to this line.
   headerRow: {
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
   progressBar: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#E8EAF6",
+    backgroundColor: tokens.line,
   },
   // #616161 on white: 6.19:1 (#757575 was 4.6:1 at 11 px).
   description: {

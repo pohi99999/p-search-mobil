@@ -100,9 +100,9 @@ export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | nu
 export const TRIAL_COLORS = {
   offerTitle: [tokens.heading, '#FFFFFF'],
   offerText: [tokens.ink2, '#FFFFFF'],
-  result: ['#8A4F00', '#FFFFFF'],
+  result: [tokens.warn, '#FFFFFF'],
   runningTitle: [tokens.good, tokens.goodSoft],
-  runningBody: ['#263238', tokens.goodSoft],
+  runningBody: [tokens.ink, tokens.goodSoft],
 } as const;
 
 const styles = StyleSheet.create({

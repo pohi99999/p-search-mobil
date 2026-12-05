@@ -21,7 +21,7 @@ export function HomeStatusHeader({ newCount, freshness }: HomeStatusHeaderProps)
     <View style={styles.container} testID="home-status-header">
       {newCount > 0 && (
         <View style={styles.newRow} accessibilityRole="text" testID="home-status-new">
-          <Icon source="star-four-points" size={18} color="#0D47A1" />
+          <Icon source="star-four-points" size={18} color={tokens.accentInk} />
           <Text variant="titleSmall" style={styles.newText}>
             {newMatchesLine(newCount)}
           </Text>
@@ -54,11 +54,11 @@ const styles = StyleSheet.create({
   },
   newText: {
     marginLeft: 8,
-    color: '#0D47A1',
+    color: tokens.accentInk,
     flexShrink: 1,
   },
   // #555 on the list's #f5f5f5 background: 6.8:1.
   freshText: {
-    color: '#555555',
+    color: tokens.ink2,
   },
 });

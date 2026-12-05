@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   cardSubtitle: {
-    color: '#757575',
+    color: tokens.ink3,
     marginBottom: 12,
   },
   progressContainer: {
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
   progressBar: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#E8EAF6',
+    backgroundColor: tokens.line,
   },
   cardBody: {
     paddingHorizontal: 8,
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     justifyContent: 'flex-end',
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   pdfButton: {
     borderRadius: 8,

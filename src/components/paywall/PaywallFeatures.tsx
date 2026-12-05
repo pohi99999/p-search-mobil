@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   },
   featureDesc: {
     fontSize: 13,
-    color: '#757575',
+    color: tokens.ink3,
     marginTop: 2,
   },
 });

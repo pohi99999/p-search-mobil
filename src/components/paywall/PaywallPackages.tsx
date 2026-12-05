@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 12,
     borderWidth: 1,
-    borderColor: '#E8EAF6',
+    borderColor: tokens.line,
     marginBottom: 16,
     overflow: 'hidden',
   },
@@ -103,14 +103,14 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   packageDesc: {
-    color: '#757575',
+    color: tokens.ink3,
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 12,
   },
   packagePrice: {
     fontWeight: 'bold',
-    color: '#2E7D32',
+    color: tokens.good,
   },
   // Card [I]: the intro price was #FF6F00, 2.79:1 on white; #BF360C keeps the orange and is 5.60:1.
   introOffer: {
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   unavailableDesc: {
-    color: '#757575',
+    color: tokens.ink3,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,

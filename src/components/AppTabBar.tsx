@@ -34,7 +34,7 @@ export const TABS: Tab[] = [
 export const TAB_BAR_HEIGHT = 64;
 
 // #0D47A1 on #E3F2FD 7.6:1 (active), #424242 on white 10.05:1 (inactive), as the rest of the app.
-const ACTIVE = '#0D47A1';
+const ACTIVE = tokens.accentInk;
 const ACTIVE_BG = tokens.accentSoft;
 const INK = tokens.ink2;
 
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: tokens.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: tokens.line,
   },
   tab: {
     flex: 1,

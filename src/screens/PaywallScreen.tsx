@@ -232,11 +232,11 @@ export const PaywallScreen = () => {
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   container: {
     flex: 1,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   content: {
     padding: 24,
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 16,
     borderRadius: 12,
-    backgroundColor: '#E8EAF6',
+    backgroundColor: tokens.line,
   },
   contextText: {
     flex: 1,
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   contextDeadline: {
-    color: '#8A4F00',
+    color: tokens.warn,
     fontWeight: 'bold',
     marginTop: 4,
   },

@@ -34,11 +34,11 @@ export function GrantKindBadge({ grantType, variant = 'short', style }: Props) {
 // opacity 0.75 too (GrantKindBadge test).
 export const KIND_COLORS: Record<GrantKind, { bg: string; fg: string }> = {
   grant: { bg: tokens.goodSoft, fg: '#14491A' },
-  loan: { bg: '#FFF3E0', fg: '#633500' },
+  loan: { bg: tokens.warnSoft, fg: '#633500' },
   equity: { bg: '#EDE7F6', fg: '#3A2085' },
   mixed: { bg: tokens.accentSoft, fg: '#0B3D85' },
   // Round 11-21 (J1): repaid like a loan, so the loan's colours.
-  repayable: { bg: '#FFF3E0', fg: '#633500' },
+  repayable: { bg: tokens.warnSoft, fg: '#633500' },
 };
 
 const styles = StyleSheet.create({

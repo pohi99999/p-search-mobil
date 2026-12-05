@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   value: {
-    color: '#212121',
+    color: tokens.ink,
   },
   body: {
     color: tokens.ink2,

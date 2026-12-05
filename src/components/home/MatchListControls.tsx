@@ -81,7 +81,7 @@ export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onK
             onPress={() => onSort(s)}
             style={[styles.chip, sort === s && styles.chipOn]}
             textStyle={sort === s ? styles.chipOnText : styles.chipText}
-            selectedColor={sort === s ? '#FFFFFF' : '#263238'}
+            selectedColor={sort === s ? '#FFFFFF' : tokens.ink}
             accessibilityRole="radio"
             accessibilityLabel={`Rendezés: ${SORT_LABELS[s]}`}
             accessibilityState={{ selected: sort === s }}
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   },
   // #263238 on the list's #f5f5f5: 13.9:1.
   count: {
-    color: '#263238',
+    color: tokens.ink,
     flexShrink: 1,
   },
   topRow: {
@@ -163,13 +163,13 @@ const styles = StyleSheet.create({
   },
   // Selected: white on #0D47A1 (9.6:1); not selected: #263238 on white (15.4:1).
   chipOn: {
-    backgroundColor: '#0D47A1',
-    borderColor: '#0D47A1',
+    backgroundColor: tokens.accentInk,
+    borderColor: tokens.accentInk,
   },
   chipOnText: {
     color: '#FFFFFF',
   },
   chipText: {
-    color: '#263238',
+    color: tokens.ink,
   },
 });

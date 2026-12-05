@@ -86,7 +86,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
   if (isLoading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={{ marginTop: 16 }}>Akciótervek betöltése...</Text>
       </View>
     );
@@ -248,14 +248,14 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   emptyContainer: {
     flex: 1,
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     backgroundColor: tokens.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+    borderBottomColor: tokens.line,
     elevation: 1,
   },
   errorBanner: {

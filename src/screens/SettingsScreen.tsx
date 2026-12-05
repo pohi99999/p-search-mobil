@@ -248,7 +248,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={styles.loadingText}>Beállítások betöltése...</Text>
       </View>
     );
@@ -336,7 +336,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     testID={`frequency-${option.value}`}
                     left={(props) => (
                       <View aria-hidden importantForAccessibility="no-hide-descendants">
-                        <List.Icon {...props} icon={checked ? 'radiobox-marked' : 'radiobox-blank'} color={checked ? '#1976D2' : tokens.ink3} />
+                        <List.Icon {...props} icon={checked ? 'radiobox-marked' : 'radiobox-blank'} color={checked ? tokens.accentInk : tokens.ink3} />
                       </View>
                     )}
                   />
@@ -606,17 +606,17 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   infoLabel: {
-    color: '#666666',
+    color: tokens.ink2,
   },
   infoValue: {
     flex: 1,
     textAlign: 'right',
     fontWeight: '600',
-    color: '#212121',
+    color: tokens.ink,
     marginLeft: 16,
   },
   saveButton: {
-    backgroundColor: '#1976D2',
+    backgroundColor: tokens.accentInk,
     // The save button sat flush against the privacy card below it (review P1-8).
     marginBottom: 24,
   },

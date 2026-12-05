@@ -46,9 +46,9 @@ export const AuthIntro = () => (
 // 6.9:1; #424242 on #F1F3F5 9.2:1; #1B5E20 on white 7.9:1.
 export const AUTH_INTRO_COLORS = {
   sampleLabel: ['#546E7A', '#FFFFFF'],
-  title: ['#263238', '#F7F9FC'],
+  title: [tokens.ink, tokens.bg],
   score: [tokens.good, tokens.goodSoft],
-  deadline: [tokens.ink2, '#F1F3F5'],
+  deadline: [tokens.ink2, tokens.surface2],
   free: [tokens.good, '#FFFFFF'],
 } as const;
 

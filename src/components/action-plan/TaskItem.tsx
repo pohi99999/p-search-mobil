@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   taskTitle: {
     fontWeight: '600',
     fontSize: 15,
-    color: '#212121',
+    color: tokens.ink,
   },
   doneTaskTitle: {
     textDecorationLine: 'line-through',
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   },
   taskDescription: {
     fontSize: 13,
-    color: '#757575',
+    color: tokens.ink3,
     marginTop: 2,
   },
   checkboxContainer: {

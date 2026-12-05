@@ -187,7 +187,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
   if (profileLoading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={styles.loadingText}>Cégprofil betöltése...</Text>
       </View>
     );
@@ -245,7 +245,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
             )}
             {uploading && (
               <View style={styles.progressContainer}>
-                <ActivityIndicator size="small" color="#1976D2" />
+                <ActivityIndicator size="small" color={tokens.accentInk} />
                 <Text variant="bodyMedium" style={styles.statusText}>
                   {statusText}
                 </Text>
@@ -361,11 +361,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   description: {
-    color: '#555555',
+    color: tokens.ink2,
     marginBottom: 16,
   },
   fileName: {
-    color: '#666666',
+    color: tokens.ink2,
     marginBottom: 12,
   },
   progressContainer: {
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     color: tokens.heading,
   },
   primaryButton: {
-    backgroundColor: '#1976D2',
+    backgroundColor: tokens.accentInk,
   },
   missingProfileText: {
     marginTop: 12,
@@ -391,17 +391,17 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   resultLabel: {
-    color: '#666666',
+    color: tokens.ink2,
   },
   resultValue: {
     flex: 1,
     textAlign: 'right',
     fontWeight: '600',
-    color: '#212121',
+    color: tokens.ink,
     marginLeft: 16,
   },
   notes: {
     marginTop: 12,
-    color: '#555555',
+    color: tokens.ink2,
   },
 });

@@ -562,12 +562,12 @@ const styles = StyleSheet.create({
   },
   // #263238 on white is 15.4:1.
   promiseTitle: {
-    color: '#263238',
+    color: tokens.ink,
     fontWeight: 'bold',
   },
   // #37474F on white is 9.9:1 (the old subtitle used the theme's secondary).
   tagline: {
-    color: '#37474F',
+    color: tokens.ink,
     marginTop: 4,
     textAlign: 'center',
   },

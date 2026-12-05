@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, Button, IconButton } from 'react-native-paper';
+import { tokens } from '../../config/tokens';
 
 interface PaywallSuccessProps {
   onBack: () => void;
@@ -33,14 +34,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   proIcon: {
     marginBottom: 16,
   },
   successTitle: {
     fontWeight: 'bold',
-    color: '#2E7D32',
+    color: tokens.good,
     textAlign: 'center',
     marginBottom: 12,
   },
@@ -54,6 +55,6 @@ const styles = StyleSheet.create({
   backButtonPro: {
     borderRadius: 12,
     paddingHorizontal: 24,
-    backgroundColor: '#2E7D32',
+    backgroundColor: tokens.good,
   },
 });
