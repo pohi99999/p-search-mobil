@@ -24,7 +24,14 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
   return (
     <View style={styles.container} testID="paywall-active-pro">
       <View style={styles.headerRow}>
-        <IconButton icon="close" size={24} onPress={onClose} accessibilityLabel="Bezárás" testID="active-pro-close" />
+        <IconButton
+          icon="close"
+          size={24}
+          onPress={onClose}
+          accessibilityLabel="Bezárás"
+          testID="active-pro-close"
+          style={styles.iconTarget44}
+        />
       </View>
       <Text variant="headlineSmall" style={styles.title} accessibilityRole="header">
         Aktív Pro előfizetés
@@ -64,6 +71,10 @@ const styles = StyleSheet.create({
   // Paper's Button is 38-40 px tall; 44 px is the smallest comfortable touch target (visual review 12-05).
   target44: {
     minHeight: 44,
+  },
+  iconTarget44: {
+    width: 44,
+    height: 44,
   },
   container: {
     flex: 1,
