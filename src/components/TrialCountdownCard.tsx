@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 import type { TrialCountdown } from '../lib/trialCountdown';
+import { tokens } from '../config/tokens';
 
 interface Props {
   countdown: TrialCountdown;
@@ -12,11 +13,12 @@ interface Props {
 /**
  * The trial's countdown at the top of the home list (feature 1, Péter 20014). Calm while days are left; from
  * TRIAL_SOON_DAYS and after the end it gets the warm colour and the button to Pro.
- * Colours: #1B5E20 on #E8F5E9 7.0:1 (running), #633500 on #FFF3E0 9.9:1 (soon / ended), as the match and kind labels.
+ * Colours: the token roles good on goodSoft (running) and warn on warnSoft (soon / ended), as the match and deadline
+ * labels; tokens.test keeps every text role at 4.5:1 or more on its soft background.
  */
 export function TrialCountdownCard({ countdown, onPro }: Props) {
   const warm = countdown.state === 'ended' || countdown.soon;
-  const fg = warm ? '#633500' : '#1B5E20';
+  const fg = warm ? tokens.warn : tokens.good;
   return (
     <View
       style={[styles.card, warm ? styles.warm : styles.calm]}
@@ -60,12 +62,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   calm: {
-    backgroundColor: '#E8F5E9',
-    borderColor: '#C8E6C9',
+    backgroundColor: tokens.goodSoft,
+    borderColor: tokens.line,
   },
   warm: {
-    backgroundColor: '#FFF3E0',
-    borderColor: '#FFE0B2',
+    backgroundColor: tokens.warnSoft,
+    borderColor: tokens.line,
   },
   row: {
     flexDirection: 'row',
