@@ -11,9 +11,11 @@ type AdBannerProps = {
   /** Reports the banner's on-screen height (0 when it is not shown), so a screen can keep its
    *  floating controls above it instead of guessing a fixed offset. */
   onHeightChange?: (height: number) => void;
+  /** False when the bottom tab bar sits under the banner and takes the safe-area inset itself (feature 5). */
+  bottomInset?: boolean;
 };
 
-export const AdBanner: React.FC<AdBannerProps> = ({ onHeightChange }) => {
+export const AdBanner: React.FC<AdBannerProps> = ({ onHeightChange, bottomInset = true }) => {
   const { isPro } = useBilling();
   const [adFailed, setAdFailed] = useState(false);
   const insets = useSafeAreaInsets();
@@ -34,7 +36,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({ onHeightChange }) => {
   // (vc 11, owner test 2026-10-04).
   return (
     <Surface
-      style={[styles.container, { paddingBottom: insets.bottom }]}
+      style={[styles.container, { paddingBottom: bottomInset ? insets.bottom : 0 }]}
       elevation={1}
       onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
       testID="ad-banner"
