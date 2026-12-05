@@ -141,4 +141,10 @@ Deno.test("an anchor word elsewhere in the text does not stop a count from today
   assertEquals(parseDueText("2 héttel az utánpótlás elfogadása", TODAY, GRANT), "2026-12-19");
   assertEquals(parseDueText("3 nappal a követelések rendezése", TODAY, GRANT), "2026-12-08");
   assertEquals(parseDueText("3 nappal, a szerződés aláírása előtt", TODAY, GRANT), "2026-12-08");
+  // the other order: the event clause first, a comma, then a count of its own from today (Ellenőr 10641)
+  assertEquals(parseDueText("a megállapodás megkötése előtt, 3 napon belül", TODAY, GRANT), "2026-12-08");
+  assertEquals(parseDueText("a beadás előtt, 2 héten belül", TODAY, GRANT), "2026-12-19");
+  // "még", "pontosan" are qualifiers too
+  assertEquals(parseDueText("a projekt kezdete előtt még 2 héttel", TODAY, GRANT), null);
+  assertEquals(parseDueText("a projekt kezdete előtt pontosan 2 héttel", TODAY, GRANT), null);
 });

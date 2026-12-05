@@ -34,8 +34,11 @@ const ANCHOR_WORD = "(?<![a-záéíóöőúüű])(?:előtt|után|megelőző|köv
  * The anchor word right before a count, with at most a comma, an article and one qualifier between: "előtt 2 héttel",
  * "követő 30 napon", "előtti 2. héten", "előtt legalább 2 héttel", "előtt, a 2. héten", "előtt az utolsó 2. héten".
  */
-const QUALIFIER = "(?:legalább|minimum|legfeljebb|maximum|legkésőbb|kb\\.|körülbelül|mintegy|nagyjából|utolsó|első)";
-const ANCHOR_BEFORE = new RegExp(`${ANCHOR_WORD},?\\s+(?:az?\\s+)?(?:${QUALIFIER}\\s+)?$`, "i");
+const QUALIFIER = "(?:legalább|minimum|legfeljebb|maximum|legkésőbb|kb\\.|körülbelül|mintegy|nagyjából|még|pontosan|utolsó|első)";
+const ANCHOR_BEFORE = new RegExp(`${ANCHOR_WORD}\\s+(?:az?\\s+)?(?:${QUALIFIER}\\s+)?$`, "i");
+/** For an ordinal week a comma may come first too ("előtt, a 2. héten"); for a count it ends the clause ("a beadás
+ * előtt, 2 héten belül" counts from today, Ellenőr 10641). */
+const ANCHOR_BEFORE_ORDINAL = new RegExp(`${ANCHOR_WORD},?\\s+(?:az?\\s+)?(?:${QUALIFIER}\\s+)?$`, "i");
 /** The anchor word after an instrumental count: "2 héttel a projekt kezdete előtt". */
 const ANCHOR_AFTER = new RegExp(`^[^,;]{0,40}?${ANCHOR_WORD}`, "i");
 const INSTRUMENTAL = /^(?:nappal|héttel|hettel|hónappal|honappal)$/i;
@@ -104,7 +107,7 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
     // "a beadási határidő előtti 2. héten": an ordinal week is not a date we can name (Ellenőr 10550 point 3); only
     // when the anchor word is right before it ("előtt 2 héttel, azaz a 11. héten" and "határidőig, 1. hét" are not)
     const ord = text.match(ORDINAL_OFFSET);
-    if (ord && ord.index !== undefined && ANCHOR_BEFORE.test(text.slice(0, ord.index))) return null;
+    if (ord && ord.index !== undefined && ANCHOR_BEFORE_ORDINAL.test(text.slice(0, ord.index))) return null;
     const off = text.match(OFFSET);
     const sign = BEFORE.test(text) ? -1 : AFTER.test(text) ? 1 : 0;
     if (off && sign) {
