@@ -5,6 +5,7 @@ import { SettingsScreen } from '../SettingsScreen';
 import { supabase } from '../../lib/supabase';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
+import { StyleSheet } from 'react-native';
 
 jest.mock('../../lib/supabase', () => ({
   supabase: {
@@ -122,6 +123,15 @@ describe('SettingsScreen sign-out', () => {
     await act(async () => { await byTestID(c, 'logout-confirm')[0].props.onPress(); });
     expect(mockClearChat).toHaveBeenCalledTimes(1);
     expect(supabase.auth.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('both answers of the question are 44 px targets (Ellenőr 10530: 68x38 and 135x40 on the web)', async () => {
+    const c = await render();
+    await act(async () => { byTestID(c, 'logout-open')[0].props.onPress(); });
+    for (const id of ['logout-cancel', 'logout-confirm']) {
+      const button = byTestID(c, id).find((n) => n.props.contentStyle !== undefined);
+      expect([id, StyleSheet.flatten(button?.props.contentStyle)?.minHeight]).toEqual([id, 44]);
+    }
   });
 
   it('Mégse closes the question without signing out', async () => {

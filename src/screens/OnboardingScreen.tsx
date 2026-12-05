@@ -377,6 +377,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
             loading={loading}
             disabled={loading || saveBlocked}
             style={styles.button}
+            contentStyle={styles.target44}
             testID="onboarding-save"
           >
             {editing ? 'Mentés' : 'Mentés és keresés indítása'}
@@ -387,6 +388,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
               onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Settings'))}
               disabled={loading}
               style={styles.cancelButton}
+              contentStyle={styles.target44}
               testID="onboarding-cancel"
             >
               Mégse
@@ -421,6 +423,10 @@ function FieldError({ message }: { message?: string }) {
 }
 
 const styles = StyleSheet.create({
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: the Paper button was 38-40 px tall here).
+  target44: {
+    minHeight: 44,
+  },
   // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
   iconTarget44: {
     width: 44,

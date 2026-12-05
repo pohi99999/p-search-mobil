@@ -145,6 +145,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
               onPress={handleSend}
               disabled={!inputText.trim() || isTyping}
               accessibilityLabel="Üzenet küldése"
+              style={styles.iconTarget44}
             />
           }
           disabled={isTyping}

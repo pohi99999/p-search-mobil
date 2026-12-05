@@ -432,10 +432,10 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             <Card.Content style={styles.logoutContent}>
               <Text variant="bodyMedium">Biztosan kijelentkezel?</Text>
               <View style={styles.dangerRow}>
-                <Button mode="text" onPress={() => setLogoutOpen(false)} disabled={loggingOut} testID="logout-cancel">
+                <Button mode="text" onPress={() => setLogoutOpen(false)} disabled={loggingOut} contentStyle={styles.target44} testID="logout-cancel">
                   Mégse
                 </Button>
-                <Button mode="contained" onPress={handleSignOut} loading={loggingOut} disabled={loggingOut} testID="logout-confirm">
+                <Button mode="contained" onPress={handleSignOut} loading={loggingOut} disabled={loggingOut} contentStyle={styles.target44} testID="logout-confirm">
                   Kijelentkezés
                 </Button>
               </View>
