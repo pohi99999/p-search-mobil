@@ -156,7 +156,8 @@ export async function handleReminders(req: Request, deps: ReminderDeps): Promise
         // the whole e-mail is marked, not only the subject: the trial paragraph would otherwise read as real
         content.subject = `[MINTA] ${content.subject}`;
         content.text = `${SAMPLE_NOTE}\n\n${content.text}`;
-        content.html = `<p><strong>${SAMPLE_NOTE}</strong></p>${content.html}`;
+        // inside <body>, not before the doctype (Ellenőr 10585: the e-mail was not a valid document)
+        content.html = content.html.replace(/<body[^>]*>/i, (tag) => `${tag}<p><strong>${SAMPLE_NOTE}</strong></p>`);
       }
       await deps.send({
         from: DIGEST_FROM,
