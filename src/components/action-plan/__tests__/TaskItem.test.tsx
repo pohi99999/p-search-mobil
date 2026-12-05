@@ -65,6 +65,16 @@ describe('TaskItem: one step on the "Út a beadásig" line (B) Idővonal, PR 4)'
     expect(done.onSetStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), 'todo');
   });
 
+  // Marveen 10686: a step stored in progress (old "Elkezd") is never quietly put back to todo.
+  it('a step stored in progress is unchecked, and its node and "Kész" both mark it done', () => {
+    const started = { ...TASK, status: 'in_progress' } as ActionTask;
+    const s = renderStep('current', started);
+    expect(s.byId('task-node-t1').props['aria-checked']).toBe(false);
+    act(() => s.byId('task-node-t1').props.onPress());
+    act(() => s.byId('task-done-t1').props.onPress());
+    expect(s.onSetStatus.mock.calls.map((c) => c[1])).toEqual(['done', 'done']);
+  });
+
   // Card 83c9d624: "Megfelelőség-viz|sgálat" - on Android the title broke in the middle of a word.
   it('the title wraps at word boundaries on Android, and is not cut to one line', () => {
     for (const state of ['todo', 'current'] as const) {
