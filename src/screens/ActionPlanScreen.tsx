@@ -11,6 +11,7 @@ import { logger } from '../utils/logger';
 import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
 import { useProfileGate } from '../hooks/useProfileGate';
 import { notify } from '../lib/notify';
+import { tokens } from '../config/tokens';
 
 
 const STATUS_TRANSITION: Record<ActionTaskStatus, ActionTaskStatus> = {
@@ -113,7 +114,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: '#1A237E' }}>Pályázati felkészülés</Text>
+        <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: tokens.heading }}>Pályázati felkészülés</Text>
         <Button mode="text" onPress={refetch} compact>Frissítés</Button>
       </View>
 
@@ -136,7 +137,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
       {error && (
         <Surface style={styles.errorBanner} elevation={1}>
           {/* Card [J]: the raw error (often an English server text) stays in the log, not on screen. */}
-          <Text style={{ color: '#B71C1C' }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
+          <Text style={{ color: tokens.bad }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
         </Surface>
       )}
 
@@ -146,7 +147,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           {matchId ? (
             generating ? (
               <>
-                <ActivityIndicator size="large" color="#1A237E" style={{ marginBottom: 16 }} />
+                <ActivityIndicator size="large" color={tokens.heading} style={{ marginBottom: 16 }} />
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Akcióterv generálása folyamatban...
                 </Text>
@@ -267,14 +268,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderBottomWidth: 1,
     borderBottomColor: '#E0E0E0',
     elevation: 1,
   },
   errorBanner: {
     padding: 12,
-    backgroundColor: '#FFEBEE',
+    backgroundColor: tokens.badSoft,
     marginHorizontal: 16,
     marginVertical: 8,
     borderRadius: 8,
@@ -292,7 +293,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   primaryButton: {
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.heading,
     borderRadius: 8,
     paddingHorizontal: 8,
   },

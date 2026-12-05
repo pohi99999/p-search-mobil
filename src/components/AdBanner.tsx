@@ -6,6 +6,7 @@ import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
 import { useBilling } from '../context/BillingContext';
 import { BANNER_AD_UNIT_ID } from '../config/env';
 import { logger } from '../utils/logger';
+import { tokens } from '../config/tokens';
 
 type AdBannerProps = {
   /** Reports the banner's on-screen height (0 when it is not shown), so a screen can keep its
@@ -61,7 +62,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({ onHeightChange, bottomInset 
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     borderTopWidth: 1,
     borderTopColor: '#e0e0e0',
   },

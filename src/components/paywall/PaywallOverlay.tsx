@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
+import { tokens } from '../../config/tokens';
 
 interface PaywallOverlayProps {
   purchasing: boolean;
@@ -12,7 +13,7 @@ export const PaywallOverlay = ({ purchasing }: PaywallOverlayProps) => {
   return (
     <View style={styles.purchasingOverlay}>
       <View style={styles.overlayCard}>
-        <ActivityIndicator size="large" color="#1A237E" style={{ marginBottom: 16 }} />
+        <ActivityIndicator size="large" color={tokens.heading} style={{ marginBottom: 16 }} />
         <Text variant="titleMedium" style={styles.overlayTitle}>Feldolgozás...</Text>
         <Text variant="bodyMedium" style={styles.overlaySubtitle}>
           Kérjük, ne zárd be az appot.
@@ -31,7 +32,7 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   overlayCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     borderRadius: 20,
     padding: 32,
     alignItems: 'center',
@@ -43,7 +44,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   overlayTitle: {
-    color: '#1A237E',
+    color: tokens.heading,
     fontWeight: 'bold',
     marginBottom: 4,
   },

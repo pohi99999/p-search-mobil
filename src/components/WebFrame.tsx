@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import { tokens } from '../config/tokens';
 
 /** The widest the app's content gets in a browser (a laptop showed a 1192 px wide button, 2026-11-13). */
 export const WEB_MAX_CONTENT_WIDTH = 960;
@@ -17,6 +18,6 @@ export function WebFrame({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  outer: { flex: 1, backgroundColor: '#f5f5f5' },
+  outer: { flex: 1, backgroundColor: tokens.bg },
   column: { flex: 1, width: '100%', maxWidth: WEB_MAX_CONTENT_WIDTH, alignSelf: 'center' },
 });

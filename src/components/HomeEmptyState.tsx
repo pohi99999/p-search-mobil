@@ -3,6 +3,7 @@ import { StyleSheet, ActivityIndicator } from 'react-native';
 import { Text, Button, Surface } from 'react-native-paper';
 import { lookedText, type SearchRunResult } from '../lib/searchSummary';
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 // Card [D] (review 2026-10-25): the empty home always showed a spinner and "Keresés folyamatban...", also when
 // nothing ran and after a search that found nothing. Three states now; texts: Stratéga (szovegek-stratega.md).
@@ -89,7 +90,7 @@ const styles = StyleSheet.create({
   surface: {
     padding: 24,
     borderRadius: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     alignItems: 'center',
   },
   spinner: {
@@ -102,18 +103,18 @@ const styles = StyleSheet.create({
   looked: {
     textAlign: 'center',
     marginBottom: 8,
-    color: '#1B5E20',
+    color: tokens.good,
     fontWeight: '600',
   },
   body: {
     textAlign: 'center',
     marginBottom: 24,
-    color: '#616161',
+    color: tokens.ink3,
   },
   note: {
     textAlign: 'center',
     marginTop: 16,
-    color: '#616161',
+    color: tokens.ink3,
   },
   secondary: {
     marginTop: 8,

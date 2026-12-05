@@ -8,6 +8,7 @@ import { AuthIntro } from '../components/auth/AuthIntro';
 import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { logger } from '../utils/logger';
 import { notify } from '../lib/notify';
+import { tokens } from '../config/tokens';
 
 /** The minimum the sign-up check below enforces; shown under the password field before the user types. */
 export const PASSWORD_MIN_LENGTH = 8;
@@ -269,7 +270,7 @@ export function AuthScreen() {
         <View style={styles.promise} testID="auth-promise">
           {AUTH_PROMISE_LINES.map(({ icon, title, text }) => (
             <View key={icon} style={styles.promiseRow}>
-              <MaterialCommunityIcons name={icon} size={20} color="#1565C0" />
+              <MaterialCommunityIcons name={icon} size={20} color={tokens.accentInk} />
               <Text variant="bodyMedium" style={styles.promiseText}>
                 <Text style={styles.promiseTitle}>{title}</Text>
                 {` ${text}`}
@@ -473,7 +474,7 @@ function openLegal(url: string) {
 const styles = StyleSheet.create({
   hint: {
     marginTop: -8,
-    color: '#616161',
+    color: tokens.ink3,
   },
   // Under its field, in the form's 16 px gap. Paper's error red #B3261E on white is 6.5:1.
   fieldError: {
@@ -483,7 +484,7 @@ const styles = StyleSheet.create({
   // Inline links stay in the sentence (WCAG 2.5.8 inline exception, Kenshin 10196); a 24 px line makes them easier
   // to hit, and the 44 px ÁSZF / privacy links stand under the card as well (AuthTrustFooter).
   consent: {
-    color: '#424242',
+    color: tokens.ink2,
     textAlign: 'center',
     lineHeight: 24,
   },
@@ -493,8 +494,8 @@ const styles = StyleSheet.create({
     margin: 0,
   },
   notice: {
-    color: '#1B5E20',
-    backgroundColor: '#E8F5E9',
+    color: tokens.good,
+    backgroundColor: tokens.goodSoft,
     padding: 12,
     borderRadius: 8,
   },
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 8,
-    backgroundColor: '#FFF8E1',
+    backgroundColor: tokens.warnSoft,
   },
   unconfirmedText: {
     color: '#5D4037',
@@ -516,19 +517,19 @@ const styles = StyleSheet.create({
   },
   resendOk: {
     marginTop: 8,
-    color: '#1B5E20',
+    color: tokens.good,
   },
   resendError: {
     marginTop: 8,
-    color: '#B71C1C',
+    color: tokens.bad,
   },
   link: {
-    color: '#1565C0',
+    color: tokens.accentInk,
     textDecorationLine: 'underline',
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   scrollContent: {
     flexGrow: 1,
@@ -543,7 +544,7 @@ const styles = StyleSheet.create({
     // 20, not 24 (round 12-03): with the intro the sign-in button has to stay in the first screen at 360x780.
     padding: 20,
     borderRadius: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   promise: {
     marginBottom: 12,
@@ -557,7 +558,7 @@ const styles = StyleSheet.create({
   // #424242 on white is 10.4:1.
   promiseText: {
     flex: 1,
-    color: '#424242',
+    color: tokens.ink2,
   },
   // #263238 on white is 15.4:1.
   promiseTitle: {
@@ -579,7 +580,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   input: {
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   button: {
     marginTop: 8,

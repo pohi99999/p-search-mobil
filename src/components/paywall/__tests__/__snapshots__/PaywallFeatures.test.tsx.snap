@@ -5,7 +5,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
   mode="outlined"
   style={
     {
-      "backgroundColor": "#ffffff",
+      "backgroundColor": "#FFFFFF",
       "borderColor": "#E3F2FD",
       "borderRadius": 16,
       "borderWidth": 1.5,

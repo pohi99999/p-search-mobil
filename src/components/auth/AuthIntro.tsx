@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import { FREE_DAILY_SEARCHES } from '../../lib/planLimits';
+import { tokens } from '../../config/tokens';
 
 /**
  * The free line on the opening screen. The numbers are the server's (planLimits = entitlement.ts, owner line GO 17591).
@@ -29,13 +30,13 @@ export const AuthIntro = () => (
           <Text variant="labelMedium" style={styles.scoreText}>Egyezés: 87%</Text>
         </View>
         <View style={[styles.pill, styles.deadlinePill]}>
-          <Icon source="calendar-clock" size={14} color="#424242" />
+          <Icon source="calendar-clock" size={14} color={tokens.ink2} />
           <Text variant="labelMedium" style={styles.deadlineText}>Még 45 nap</Text>
         </View>
       </View>
     </View>
     <View style={styles.freeRow} testID="auth-free-line">
-      <Icon source="gift-outline" size={18} color="#1B5E20" />
+      <Icon source="gift-outline" size={18} color={tokens.good} />
       <Text variant="bodyMedium" style={styles.freeText}>{AUTH_FREE_LINE}</Text>
     </View>
   </View>
@@ -46,9 +47,9 @@ export const AuthIntro = () => (
 export const AUTH_INTRO_COLORS = {
   sampleLabel: ['#546E7A', '#FFFFFF'],
   title: ['#263238', '#F7F9FC'],
-  score: ['#1B5E20', '#E8F5E9'],
-  deadline: ['#424242', '#F1F3F5'],
-  free: ['#1B5E20', '#FFFFFF'],
+  score: [tokens.good, tokens.goodSoft],
+  deadline: [tokens.ink2, '#F1F3F5'],
+  free: [tokens.good, '#FFFFFF'],
 } as const;
 
 const styles = StyleSheet.create({

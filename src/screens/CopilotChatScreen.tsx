@@ -8,6 +8,7 @@ import { splitBold } from '../lib/inlineBold';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CopilotChat'>;
@@ -140,7 +141,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
           right={
             <TextInput.Icon
               icon="send"
-              color={inputText.trim() ? '#1A237E' : '#9E9E9E'}
+              color={inputText.trim() ? tokens.heading : '#9E9E9E'}
               onPress={handleSend}
               disabled={!inputText.trim() || isTyping}
               accessibilityLabel="Üzenet küldése"
@@ -168,7 +169,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderBottomWidth: 1,
     borderBottomColor: '#E0E0E0',
     elevation: 1,
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   // #4CAF50 was 2.78:1 on white; #2E7D32 keeps the green and is 5.13:1.
   headerSubtitle: {
@@ -207,15 +208,15 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
   },
   userBubble: {
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.heading,
     borderBottomRightRadius: 4,
   },
   aiBubble: {
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderBottomLeftRadius: 4,
   },
   errorBubble: {
-    backgroundColor: '#FFEBEE',
+    backgroundColor: tokens.badSoft,
     borderWidth: 1,
     borderColor: '#FFCDD2',
   },
@@ -244,7 +245,7 @@ const styles = StyleSheet.create({
     color: '#C5CAE9',
   },
   aiTimestamp: {
-    color: '#616161',
+    color: tokens.ink3,
   },
   typingContainer: {
     flexDirection: 'row',
@@ -258,7 +259,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 20,
     borderBottomLeftRadius: 4,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   typingIndicator: {
     marginRight: 8,
@@ -271,13 +272,13 @@ const styles = StyleSheet.create({
   inputContainer: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderTopWidth: 1,
     borderTopColor: '#E0E0E0',
   },
   textInput: {
     maxHeight: 100,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   textInputOutline: {
     borderRadius: 24,
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
   // the tag may be at most as wide as the bubble and its text wraps.
   sourceTag: {
     maxWidth: '100%',
-    backgroundColor: '#ECEFF1',
+    backgroundColor: tokens.surface2,
     borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 2,

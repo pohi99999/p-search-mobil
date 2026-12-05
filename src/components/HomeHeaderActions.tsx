@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { tokens } from '../config/tokens';
 
 // Round 6 (Lumen P1-3, Kenshin 9171): the home header's three ways on had icons only, 38 x 38 px, and two of them
 // (the followed grants and the document upload) were reachable nowhere else. Now each has its label under the icon,
@@ -20,7 +21,7 @@ export type HomeHeaderAction = {
 };
 
 /** #424242 on white is 10.05:1; the icon the same colour. */
-const INK = '#424242';
+const INK = tokens.ink2;
 
 export function HomeHeaderActions({ actions }: { actions: HomeHeaderAction[] }) {
   return (

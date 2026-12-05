@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Text, Button, Surface } from 'react-native-paper';
+import { tokens } from '../config/tokens';
 
 // Round 4 P1-1, P1-2: a failed read on the home is its own state. It used to look like an empty company profile or
 // like "no grant fits you", and the only button there started a new AI search.
@@ -36,7 +37,7 @@ const styles = StyleSheet.create({
   surface: {
     padding: 24,
     borderRadius: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     alignItems: 'center',
   },
   title: {
@@ -46,6 +47,6 @@ const styles = StyleSheet.create({
   body: {
     textAlign: 'center',
     marginBottom: 24,
-    color: '#616161',
+    color: tokens.ink3,
   },
 });

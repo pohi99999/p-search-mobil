@@ -1,5 +1,6 @@
 import { MD3LightTheme } from 'react-native-paper';
 import { BRAND_BLUE } from './brand';
+import { ACTIVE_TOKEN_SET, TOKEN_SETS, type TokenSetName } from './tokens';
 
 // The app's colour scheme (Lumen, round 6, 2026-11-25). Before this the theme set only `primary` and `secondary`,
 // and every other MD3 role kept the default purple palette: lavender cards and dialogs (elevation levels), pinkish
@@ -10,7 +11,8 @@ import { BRAND_BLUE } from './brand';
 
 export { BRAND_BLUE };
 
-export const appTheme = {
+/** Today's scheme, unchanged: the `current` token set's theme. */
+const currentTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
@@ -47,3 +49,61 @@ export const appTheme = {
     },
   },
 };
+
+/**
+ * The Paper roles from an Iránytű token set (12-05). Night blue (accentInk) is the primary: filled buttons and the
+ * selected chips are night blue with white text, as in the prototype; saffron (accent) stays a highlight, never a
+ * fill under white text. The input outline is a solid colour, at least 3:1 on the surface (WCAG 1.4.11; the token
+ * lineStrong is a translucent hairline, too faint for a field's edge). Elevation levels are warm paper tones.
+ */
+function iranytuTheme(name: 'iranytuLight'): typeof currentTheme {
+  const t = TOKEN_SETS[name];
+  return {
+    ...currentTheme,
+    colors: {
+      ...currentTheme.colors,
+      primary: t.accentInk,
+      onPrimary: '#FFFFFF',
+      primaryContainer: '#DDE5EF',
+      onPrimaryContainer: '#13243B',
+      secondary: t.ink2,
+      onSecondary: '#FFFFFF',
+      secondaryContainer: t.surface2,
+      onSecondaryContainer: t.ink,
+      tertiary: t.good,
+      onTertiary: '#FFFFFF',
+      tertiaryContainer: t.goodSoft,
+      onTertiaryContainer: '#173A2A',
+      error: t.bad,
+      onError: '#FFFFFF',
+      errorContainer: t.badSoft,
+      onErrorContainer: '#4A100B',
+      background: t.bg,
+      onBackground: t.ink,
+      surface: t.surface,
+      onSurface: t.ink,
+      surfaceVariant: t.surface2,
+      onSurfaceVariant: t.ink2,
+      outline: '#8A8376',
+      outlineVariant: '#E3DCCF',
+      inverseSurface: t.ink,
+      inverseOnSurface: t.bg,
+      inversePrimary: '#F0C27A',
+      elevation: {
+        level0: 'transparent',
+        level1: t.surface,
+        level2: '#FCF8F0',
+        level3: '#FAF5EC',
+        level4: '#F9F3E9',
+        level5: '#F8F2E7',
+      },
+    },
+  };
+}
+
+export function themeFor(name: TokenSetName): typeof currentTheme {
+  // The dark set waits for its own round (Marveen 10533): the app stays light (app.json userInterfaceStyle).
+  return name === 'iranytuLight' || name === 'iranytuDark' ? iranytuTheme('iranytuLight') : currentTheme;
+}
+
+export const appTheme = themeFor(ACTIVE_TOKEN_SET);

@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import { freshnessLine, newMatchesLine, type GrantFreshness } from '../lib/homeStatusText';
+import { tokens } from '../config/tokens';
 
 interface HomeStatusHeaderProps {
   /** Matches newer than the previous visit (#2). 0 shows no line. */
@@ -45,7 +46,7 @@ const styles = StyleSheet.create({
   newRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E3F2FD',
+    backgroundColor: tokens.accentSoft,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,

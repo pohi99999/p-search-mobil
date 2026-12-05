@@ -1,9 +1,10 @@
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { Card, List } from 'react-native-paper';
+import { tokens } from '../../config/tokens';
 
 /** The feature titles' blue (#1565C0, 5.75:1 on white). */
-const ICON_COLOR = '#1565C0';
+const ICON_COLOR = tokens.accentInk;
 
 /** The Pro features, the strongest first. */
 export const PAYWALL_FEATURES: { icon: string; title: string; description: string }[] = [
@@ -70,16 +71,16 @@ const styles = StyleSheet.create({
   featureCard: {
     width: '100%',
     marginBottom: 24,
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     borderRadius: 16,
-    borderColor: '#E3F2FD',
+    borderColor: tokens.accentSoft,
     borderWidth: 1.5,
     elevation: 0,
   },
   featureTitle: {
     fontWeight: 'bold',
     fontSize: 16,
-    color: '#1565C0',
+    color: tokens.accentInk,
   },
   featureDesc: {
     fontSize: 13,

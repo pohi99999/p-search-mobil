@@ -17,6 +17,7 @@ import { logger } from '../utils/logger';
 import { track } from '../services/events';
 import { getErrorMessage } from '../utils/error';
 import type { DocumentUploadScreenProps } from '../types/navigation';
+import { tokens } from '../config/tokens';
 
 // The process-master-document cap (supabase/functions/_shared/input-limits.ts MAX_DOCUMENT_BYTES):
 // a bigger file is refused with 413 anyway, so say why before uploading it (SECURITY_AUDIT.md H1).
@@ -327,14 +328,14 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     padding: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   loadingText: {
     marginTop: 16,
@@ -343,14 +344,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   scrollContent: {
     padding: 16,
@@ -374,7 +375,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     marginLeft: 12,
-    color: '#1A237E',
+    color: tokens.heading,
   },
   primaryButton: {
     backgroundColor: '#1976D2',

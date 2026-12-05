@@ -10,6 +10,7 @@ import { TaskItem } from './TaskItem';
 import { useProfileGate } from '../../hooks/useProfileGate';
 import { notify } from '../../lib/notify';
 import { BRAND_BLUE } from '../../config/brand';
+import { tokens } from '../../config/tokens';
 
 interface ActionPlanCardProps {
   plan: ActionPlan;
@@ -176,7 +177,7 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
     marginVertical: 10,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     borderRadius: 16,
     elevation: 3,
     shadowColor: '#000',
@@ -192,7 +193,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontWeight: 'bold',
     fontSize: 18,
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 4,
   },
   cardSubtitle: {
@@ -213,7 +214,7 @@ const styles = StyleSheet.create({
   },
   progressValue: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   progressBar: {
     height: 8,
@@ -228,11 +229,11 @@ const styles = StyleSheet.create({
     marginVertical: 0,
   },
   taskDivider: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: tokens.bg,
   },
   noTasksText: {
     fontStyle: 'italic',
-    color: '#616161',
+    color: tokens.ink3,
     padding: 16,
     textAlign: 'center',
   },

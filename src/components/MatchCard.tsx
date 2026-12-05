@@ -9,6 +9,7 @@ import { formatDeadline } from '../lib/deadline';
 import { GrantKindBadge } from './GrantKindBadge';
 import { MatchPills } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
+import { tokens } from '../config/tokens';
 
 // The round search button floats over the list's right edge: 56 px wide with a 16 px margin, and the card itself has
 // a 16 px margin. The actions keep out of that column at any scroll position, on any screen width (P2-3).
@@ -141,7 +142,7 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
     marginVertical: 8,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   // Card.Title centres its content in a fixed 72 px row; a 2-line title touched the card's top edge.
   title: {
@@ -185,11 +186,11 @@ const styles = StyleSheet.create({
   staleCard: {
     backgroundColor: STALE_CARD_BG,
     borderWidth: 1,
-    borderColor: '#C3C7CE',
+    borderColor: tokens.line,
   },
   // Round 2 (Lumen P2-7): #9E9E9E was 2.67:1. #424242 on STALE_CARD_BG is 9.28:1.
   staleSubtitle: {
-    color: '#424242',
+    color: tokens.ink2,
   },
   pills: {
     marginBottom: 8,

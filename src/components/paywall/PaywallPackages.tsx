@@ -4,6 +4,7 @@ import { Card, Text, Button } from 'react-native-paper';
 import { PurchasesPackage } from 'react-native-purchases';
 import { formatIntroOffer } from '../../lib/introOffer';
 import { packageDescription, packageLabel } from '../../lib/packageLabel';
+import { tokens } from '../../config/tokens';
 
 interface PaywallPackagesProps {
   packages: PurchasesPackage[];
@@ -80,10 +81,10 @@ const styles = StyleSheet.create({
   },
   packageCard: {
     width: '100%',
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     borderRadius: 16,
     elevation: 4,
-    shadowColor: '#1A237E',
+    shadowColor: tokens.heading,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 12,
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
   },
   packageName: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 4,
   },
   packageDesc: {
@@ -120,7 +121,7 @@ const styles = StyleSheet.create({
   },
   unavailableTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -137,7 +138,7 @@ const styles = StyleSheet.create({
   purchaseButton: {
     width: '90%',
     borderRadius: 12,
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.heading,
   },
   purchaseButtonContent: {
     paddingVertical: 6,

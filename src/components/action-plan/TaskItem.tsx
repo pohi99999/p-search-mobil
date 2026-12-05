@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { List, Checkbox, Button, Text } from 'react-native-paper';
 import { ActionTask, ActionTaskStatus } from '../../types/database';
 import { BRAND_BLUE } from '../../config/brand';
+import { tokens } from '../../config/tokens';
 
 export const TaskItem = memo(({ task, onStatusChange }: { task: ActionTask, onStatusChange: (task: ActionTask, currentStatus: ActionTaskStatus) => void }) => {
   return (
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
   },
   doneTaskTitle: {
     textDecorationLine: 'line-through',
-    color: '#616161',
+    color: tokens.ink3,
   },
   taskDescription: {
     fontSize: 13,

@@ -4,6 +4,7 @@ import { Icon, Text } from 'react-native-paper';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { packageLabel, PRO_BRAND } from '../../lib/packageLabel';
 import { FREE_DAILY_COPILOT_MESSAGES, FREE_DAILY_SEARCHES, FREE_FOLLOW_LIMIT } from '../../lib/planLimits';
+import { tokens } from '../../config/tokens';
 
 type Cell = { text: string; yes?: boolean };
 export type ComparisonRow = { key: string; label: string; free: Cell; pro: Cell };
@@ -50,7 +51,7 @@ export function comparisonRows(packages: PurchasesPackage[], loading = false, pl
 const CellView = ({ cell, pro, testID }: { cell: Cell; pro: boolean; testID: string }) => (
   <View style={[styles.cell, pro && styles.proCell]} testID={testID}>
     {cell.yes !== undefined ? (
-      <Icon source={cell.yes ? 'check-circle' : 'close-circle-outline'} size={18} color={cell.yes ? '#1B5E20' : '#616161'} />
+      <Icon source={cell.yes ? 'check-circle' : 'close-circle-outline'} size={18} color={cell.yes ? tokens.good : tokens.ink3} />
     ) : null}
     <Text variant="bodyMedium" style={[styles.cellText, pro && styles.proText]}>
       {cell.text}
@@ -96,14 +97,14 @@ export const PaywallComparison = ({ packages, loading = false }: { packages: Pur
 
 // Colours on their backgrounds: #263238 on white 15.4:1; #1A237E on #E8EAF6 11.06:1; #1B5E20 on #E8EAF6 6.6:1;
 // #616161 on white 6.2:1 (checked in PaywallComparison.test.tsx).
-export const COMPARISON_COLORS = { text: '#263238', proText: '#1A237E', proBg: '#E8EAF6', bg: '#FFFFFF' };
+export const COMPARISON_COLORS = { text: '#263238', proText: tokens.heading, proBg: '#E8EAF6', bg: '#FFFFFF' };
 
 const styles = StyleSheet.create({
   table: {
     width: '100%',
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#E3F2FD',
+    borderColor: tokens.accentSoft,
     backgroundColor: COMPARISON_COLORS.bg,
     overflow: 'hidden',
     marginBottom: 20,

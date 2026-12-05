@@ -4,6 +4,7 @@ import { Icon, Surface, Text, ProgressBar } from "react-native-paper";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logger } from "../utils/logger";
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 const STORAGE_KEY = "@beta_testing_days";
 const REQUIRED_DAYS = 14;
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 6,
     borderRadius: 12,
-    backgroundColor: "#ffffff",
+    backgroundColor: tokens.surface,
     borderWidth: 1,
     borderColor: "#E8EAF6",
   },
@@ -137,7 +138,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     fontWeight: "bold",
-    color: "#1A237E",
+    color: tokens.heading,
   },
   daysText: {
     fontWeight: "bold",
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
   },
   // #616161 on white: 6.19:1 (#757575 was 4.6:1 at 11 px).
   description: {
-    color: "#616161",
+    color: tokens.ink3,
     marginBottom: 8,
   },
 });

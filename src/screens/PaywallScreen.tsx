@@ -24,6 +24,7 @@ import {
 import type { StartTrialResult, TrialState } from '../context/BillingContext';
 import { notify } from '../lib/notify';
 import { formatDeadline } from '../lib/deadline';
+import { tokens } from '../config/tokens';
 
 /** A context without the trial fields (older tests, or no billing provider) means: no trial to offer. */
 const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
@@ -162,7 +163,7 @@ export const PaywallScreen = () => {
 
         {grantTitle ? (
           <View style={styles.contextBox} testID="paywall-grant-context">
-            <Icon source="calendar-clock" size={22} color="#1A237E" />
+            <Icon source="calendar-clock" size={22} color={tokens.heading} />
             <View style={styles.contextText}>
               <Text variant="labelMedium" style={styles.contextLabel}>Ehhez a kiíráshoz készülsz:</Text>
               <Text variant="bodyMedium" style={styles.contextTitle} numberOfLines={3}>{grantTitle}</Text>
@@ -186,7 +187,7 @@ export const PaywallScreen = () => {
         <PaywallComparison packages={packages} loading={isLoading && !purchasing} />
 
         {isLoading && !purchasing ? (
-          <ActivityIndicator size="large" color="#1A237E" style={styles.loader} />
+          <ActivityIndicator size="large" color={tokens.heading} style={styles.loader} />
         ) : (
           <PaywallPackages
             packages={packages}
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontWeight: 'bold',
-    color: '#1A237E', // Prémium mélykék szín
+    color: tokens.heading, // Prémium mélykék szín
     marginBottom: 8,
     textAlign: 'center',
     letterSpacing: 0.5,
@@ -291,7 +292,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   contextTitle: {
-    color: '#1A237E',
+    color: tokens.heading,
     fontWeight: 'bold',
   },
   contextDeadline: {
@@ -306,14 +307,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   restoreButtonLabel: {
-    color: '#1565C0',
+    color: tokens.accentInk,
     fontSize: 13,
     fontWeight: '600',
   },
   // Card [I]: the renewal terms were #9E9E9E at 11 px, 2.59:1 on #FAFBFD; #616161 at 12 px is 5.98:1.
   disclaimer: {
     textAlign: 'center',
-    color: '#616161',
+    color: tokens.ink3,
     fontSize: 12,
     marginTop: 20,
     lineHeight: 16,

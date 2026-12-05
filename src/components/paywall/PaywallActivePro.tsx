@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Linking } from 'react-native';
 import { Text, Button, IconButton } from 'react-native-paper';
 import { logger } from '../../utils/logger';
+import { tokens } from '../../config/tokens';
 
 // Round 2 (Lumen P1-1): a Pro subscriber opening "Csomagok és visszaállítás" from Settings got the
 // "Sikeres Pro előfizetés! 🎉" screen every time, with no way to manage or restore the subscription.
@@ -58,7 +59,7 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
         disabled={busy}
         style={styles.button}
         contentStyle={styles.target44}
-        textColor="#1565C0"
+        textColor={tokens.accentInk}
         testID="active-pro-restore"
       >
         Vásárlás visszaállítása
@@ -86,12 +87,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginTop: 8,
     marginBottom: 12,
   },
   body: {
-    color: '#424242',
+    color: tokens.ink2,
     lineHeight: 24,
     marginBottom: 24,
   },
@@ -99,7 +100,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   note: {
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: 8,
     marginBottom: 16,
   },

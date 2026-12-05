@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Icon, Text } from 'react-native-paper';
 import { SORT_LABELS, type KindOption, type MatchSort } from '../../lib/matchSort';
 import type { GrantKind } from '../../lib/grantKind';
+import { tokens } from '../../config/tokens';
 
 interface Props {
   /** Matches shown after the filter. */
@@ -74,7 +75,7 @@ export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onK
               <Icon
                 source={s === 'deadline' ? 'calendar-clock' : s === 'amount' ? 'cash' : 'star-outline'}
                 size={size}
-                color={sort === s ? '#FFFFFF' : '#1565C0'}
+                color={sort === s ? '#FFFFFF' : tokens.accentInk}
               />
             )}
             onPress={() => onSort(s)}
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: 46,
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: tokens.surface,
     borderWidth: 1,
     borderColor: '#B0BEC5',
   },
