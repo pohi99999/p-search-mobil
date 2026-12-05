@@ -72,6 +72,10 @@ export function MatchFeedback({ matchId, grantId, score, rank, initial = null, s
           onPress={() => choose(v)}
           accessibilityLabel={v === 'useful' ? 'Hasznos találat' : 'Nem releváns találat'}
           accessibilityState={{ selected: on, busy: saving }}
+          // accessibilityState reaches Android/iOS only; React Native Web drops it, so the web gets the aria-* prop too
+          // (measured 12-05: no aria-* in the DOM without it).
+          aria-pressed={on}
+          aria-busy={saving}
           testID={v === 'useful' ? `feedback-useful-${matchId}` : `feedback-not-relevant-${matchId}`}
         />
       );
