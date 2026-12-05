@@ -478,3 +478,23 @@ Deno.test("U1: no leading comma before a capital or a number; U3/U4: only a plai
   ]);
   assertEquals(extractNextSteps(more).map((t) => t.description), ["www.palyazat.hu", "eKAER rendszerben", "kb. 5 millió", "iPhone a terepre", "December 31."]);
 });
+
+// Ellenőr 10591 (repro331_lowercase_phase.ts): a lower-case period word followed by a lower-case word was a group on
+// master and became a single step; with a table under it the rows were lost.
+Deno.test("a lower-case period word, or any 'Fázis', is a group, with bullets or a table under it; 'Hónap végi zárás' is a step", () => {
+  const table = "| # | Feladat | Határidő |\n|---|---|---|\n| 1 | Első | h1 |\n| 2 | Második | h2 |";
+  for (const h of ["1. fázis azonnali teendők", "1. fázis előkészítés", "1. hét első teendői", "2. hónap alapozás", "1. fázis 1-2. hét"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).map((t) => t.title), ["a1", "a2"], h);
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n${table}`).map((t) => t.title), ["Első", "Második"], `${h} + table`);
+  }
+  for (const h of ["1. Fázis előkészítés", "2. Phase setup"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).map((t) => t.title), ["a1", "a2"], h);
+  }
+  // a capitalised non-phase period word is read by what follows it (E1)
+  for (const h of ["2. Hét (december)", "1. Hónap: alapozás", "1. Szakasz – Indulás", "1. Szakasz–Indulás", "1. Hónap, eleje", "1. Hónap Indulás", "3. Negyedév", "1. Ütem - Indulás"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).map((t) => t.title), ["a1", "a2"], h);
+  }
+  for (const h of ["2. Hónap végi zárás", "2. Szakasz-átadás", "2. Hét napon belül", "2. Ütem egyeztetése"]) {
+    assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n- a1\n- a2`).length, 1, h);
+  }
+});
