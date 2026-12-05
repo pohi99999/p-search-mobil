@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.3";
 import { GoogleGenerativeAI } from "npm:@google/generative-ai";
 import { extractJson } from "../_shared/llm.ts";
 import { documentSizeError } from "../_shared/input-limits.ts";

@@ -7,7 +7,7 @@
  * The run itself is _shared/grant-ingest/runIngest.ts (unit-tested); this file only wires the real I/O.
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { fetchActiveTenders, type TendersPage } from '../_shared/grant-ingest/fetchTenders.ts';
 import type { ExistingGrant } from '../_shared/grant-ingest/mapTender.ts';
 import { runIngest, secureCompare } from '../_shared/grant-ingest/runIngest.ts';

@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.3";
 
 // vies-check: looks up a Hungarian tax number in the EU VIES register and
 // returns the registered name/address so the onboarding form can be
