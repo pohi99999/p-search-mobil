@@ -72,6 +72,8 @@ function budapestMidnight(day: string): string {
  * out, the trial ending in 2 days), built by the same functions as a real one, so the owner can see one before any
  * real reminder is due. Only in test runs, so under the switch and the allowlist, and never recorded.
  */
+export const SAMPLE_NOTE = 'MINTA LEVÉL, kitalált adatokkal: a pályázatok és a próba-dátum nem valódiak.';
+
 export function sampleReminders(now: Date): ReminderItem[] {
   const dayIn = (n: number) => budapestDay(new Date(now.getTime() + n * 86_400_000));
   const grant = (id: string, n: number): DigestGrant => ({
@@ -150,7 +152,12 @@ export async function handleReminders(req: Request, deps: ReminderDeps): Promise
       }
       const unsub = unsubscribeUrl(supabaseUrl, r.id, await unsubscribeToken(expected, r.id));
       const content = renderReminder({ companyName: await deps.getCompanyName(r.id), items, appUrl, unsubscribeUrl: unsub });
-      if (sample) content.subject = `[MINTA] ${content.subject}`;
+      if (sample) {
+        // the whole e-mail is marked, not only the subject: the trial paragraph would otherwise read as real
+        content.subject = `[MINTA] ${content.subject}`;
+        content.text = `${SAMPLE_NOTE}\n\n${content.text}`;
+        content.html = `<p><strong>${SAMPLE_NOTE}</strong></p>${content.html}`;
+      }
       await deps.send({
         from: DIGEST_FROM,
         to: email,

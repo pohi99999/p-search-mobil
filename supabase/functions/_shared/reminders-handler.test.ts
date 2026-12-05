@@ -124,11 +124,14 @@ Deno.test('preview: a [MINTA] sample when nothing is due; real items win; only i
   assert(s.sentMails[0].subject.startsWith('[MINTA] P-Search: '));
   assert(s.sentMails[0].text.includes('MINTA: példa pályázat 1 (nem valódi kiírás): beadási határidő 2026. 12. 08. (még 3 nap)'));
   assert(s.sentMails[0].text.includes('A Pro-próbád 2 nap múlva lejár'));
+  assert(s.sentMails[0].text.startsWith('MINTA LEVÉL, kitalált adatokkal'), 'the body says it is a sample, not only the subject');
+  assert(s.sentMails[0].html.startsWith('<p><strong>MINTA LEVÉL, kitalált adatokkal'));
   assertEquals(s.recorded, []);
 
   const real = setup();
   await call(real.deps, { test: true, preview: true });
   assert(!real.sentMails[0].subject.startsWith('[MINTA]'), 'something real is due: the real e-mail');
+  assert(!real.sentMails[0].text.includes('MINTA'));
 
   const notTest = setup({ followed: empty });
   assertEquals((await (await call(notTest.deps, { preview: true })).json()).nothingDue, 1, 'preview without test is nothing');
