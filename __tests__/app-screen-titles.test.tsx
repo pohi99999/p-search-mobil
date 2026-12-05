@@ -15,7 +15,11 @@ jest.mock('../src/lib/supabase', () => ({
 }));
 jest.mock('react-native-google-mobile-ads', () => () => ({ initialize: () => Promise.resolve() }));
 jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
-jest.mock('@react-navigation/native', () => ({ NavigationContainer: ({ children }: any) => children }));
+jest.mock('@react-navigation/native', () => ({
+  NavigationContainer: ({ children }: any) => children,
+  // Feature 6: App reads the current route to widen the web frame on the home screen.
+  useNavigationContainerRef: () => ({ getCurrentRoute: () => undefined }),
+}));
 // The stack renders each registered screen as a plain host element, so the test can read its props.
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({

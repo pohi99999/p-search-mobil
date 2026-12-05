@@ -127,6 +127,10 @@ jest.mock('../../components/HomeLoadError', () => ({
 jest.mock('../../components/MatchCard', () => ({
   MatchCard: 'MatchCard',
 }));
+// Feature 6: the side pane's content has its own tests (GrantDetailScreen); here only what Home hands it.
+jest.mock('../GrantDetailScreen', () => ({
+  GrantDetailView: 'GrantDetailView',
+}));
 jest.mock('../../components/HomeStatusHeader', () => ({
   HomeStatusHeader: 'HomeStatusHeader',
 }));
@@ -994,5 +998,65 @@ describe('UX round 2026-12-03', () => {
     (useHomeData as jest.Mock).mockReturnValue({ ...base, matches: [] });
     const root = render();
     expect(root.root.findByType('AnimatedFAB').props.visible).toBe(true);
+  });
+
+  // Feature 6 (Péter 20014, 12-05): from 1024 px on the web the details sit beside the list.
+  describe('list and details side by side', () => {
+    const withMatches = () =>
+      (useHomeData as jest.Mock).mockReturnValue({
+        loading: false,
+        profile: { company_name: 'Test' },
+        matches: [{ id: '1', grants: {} }, { id: '2', grants: {} }],
+        isPro: false,
+        fetchData: jest.fn(),
+        signOut: jest.fn(),
+        handleNewSearch: jest.fn(),
+      });
+    const pane = (root: renderer.ReactTestRenderer) => root.root.findAll((n) => (n.type as unknown) === 'GrantDetailView');
+    // The test FlatList renders no rows: each card comes from renderItem (unwrapping the entrance animation).
+    const cards = (root: renderer.ReactTestRenderer) => {
+      const list = root.root.findByType('FlatList' as any);
+      return list.props.data.map((item: any, index: number) => {
+        const el = list.props.renderItem({ item, index });
+        return el.props.item ? el : el.props.children;
+      });
+    };
+    const selected = (root: renderer.ReactTestRenderer) => cards(root).map((c: any) => c.props.selected);
+
+    const sideNavigation = { navigate: jest.fn(), replace: jest.fn() } as any;
+    const renderSide = () => {
+      let root!: renderer.ReactTestRenderer;
+      act(() => { root = renderer.create(<HomeScreen navigation={sideNavigation} />); });
+      return root;
+    };
+
+    afterEach(() => { mockLayoutMode = 'compact'; sideNavigation.navigate.mockClear(); });
+
+    it('wide: the first match shows beside the list (not counted as an opening); a picked card replaces it in place', () => {
+      mockLayoutMode = 'wide';
+      withMatches();
+      const root = renderSide();
+      expect(pane(root)).toHaveLength(1);
+      expect(pane(root)[0].props).toMatchObject({ embedded: true, trackOpen: false, rank: 1 });
+      expect(pane(root)[0].props.match.id).toBe('1');
+      expect(selected(root)).toEqual([true, false]);
+
+      const second = cards(root)[1];
+      act(() => { second.props.onPress(); });
+      expect(sideNavigation.navigate).not.toHaveBeenCalled();
+      expect(pane(root)[0].props.match.id).toBe('2');
+      expect(pane(root)[0].props).toMatchObject({ trackOpen: true, rank: 2 });
+      expect(selected(root)).toEqual([false, true]);
+    });
+
+    it('compact: no side pane, and a card opens the details screen', () => {
+      withMatches();
+      const root = renderSide();
+      expect(pane(root)).toHaveLength(0);
+      expect(selected(root)).toEqual([false, false]);
+      const first = cards(root)[0];
+      act(() => { first.props.onPress(); });
+      expect(sideNavigation.navigate).toHaveBeenCalledWith('GrantDetail', { match: expect.objectContaining({ id: '1' }), rank: 1 });
+    });
   });
 });

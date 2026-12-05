@@ -25,6 +25,8 @@ interface MatchCardProps {
   rank?: number;
   /** Round 11-21 (#2): the match came in after the user's previous visit; the card says "Új". */
   isNew?: boolean;
+  /** Feature 6 (12-05): on a wide screen the card whose details show on the right is marked. */
+  selected?: boolean;
 }
 
 /**
@@ -35,7 +37,7 @@ interface MatchCardProps {
  */
 export const STALE_CARD_BG = tokens.surface2;
 
-export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps) {
+export function MatchCard({ item, onPress, rank, isNew = false, selected = false }: MatchCardProps) {
   // Card 378073ce: no invented ranges (placeholder 1 Ft minimum, programme budget as maximum).
   const amountLine = formatGrantAmount(item.grants?.amount_min, item.grants?.amount_max);
   // Card 2428c38f: a match the latest scan did not re-score says so, instead of showing an old
@@ -45,7 +47,7 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
   const deadline = formatDeadline(item.grants?.deadline);
   const hasKind = grantKindLabel(item.grants?.grant_type) !== null;
   return (
-    <Card style={[styles.card, stale && styles.staleCard]} mode="elevated">
+    <Card style={[styles.card, stale && styles.staleCard, selected && styles.selectedCard]} mode="elevated" testID={selected ? 'match-card-selected' : undefined}>
       {/* Péter's test 2026-11-07 (P2-2): only "Részletek" opened the view, a tap on the title did nothing. The buttons
           stay outside this area, so no button sits inside another one. */}
       <TouchableRipple
@@ -54,6 +56,7 @@ export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps
         style={styles.openArea}
         accessibilityRole="button"
         accessibilityHint="Megnyitja a részleteket"
+        accessibilityState={{ selected }}
         testID="match-card-open"
       >
         <View>
@@ -181,6 +184,12 @@ const styles = StyleSheet.create({
   // Card.Content takes this padding from its siblings in the card, and inside the open area it has none.
   content: {
     paddingBottom: 8,
+  },
+  // Feature 6: the selected card (details on the right) has a night blue outline; the text says nothing new, the
+  // outline only connects the two panes. 2 px, at least 3:1 on the page (WCAG 1.4.11).
+  selectedCard: {
+    borderWidth: 2,
+    borderColor: tokens.accentInk,
   },
   // No opacity (it faded the text under AA); a cool grey and a thin outline mark the older result.
   staleCard: {

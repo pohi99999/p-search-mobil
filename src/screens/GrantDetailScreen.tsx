@@ -14,7 +14,8 @@ import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
 import { GrantKindBadge } from '../components/GrantKindBadge';
 import { MatchFeedback } from '../components/MatchFeedback';
-import type { GrantDetailScreenProps } from '../types/navigation';
+import type { GrantDetailScreenProps, RootStackNavigationProp } from '../types/navigation';
+import type { MatchWithGrant } from '../hooks/useHomeData';
 import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
 
@@ -34,8 +35,24 @@ export function isOpenableUrl(url: string | null | undefined): url is string {
 }
 
 export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps) {
+  return <GrantDetailView match={route.params.match} rank={route.params.rank} navigation={navigation} />;
+}
+
+export interface GrantDetailViewProps {
+  match: MatchWithGrant;
+  rank?: number;
+  navigation: Pick<RootStackNavigationProp, 'navigate' | 'canGoBack' | 'goBack'>;
+  /**
+   * Feature 6 (12-05): the right pane of the home screen on a wide web window. No back button (the list is beside
+   * it), the heading is a level-2 heading under the home screen's, and no bottom inset (no phone edge there).
+   */
+  embedded?: boolean;
+  /** match_open is counted for an opening the user asked for; the pane's first, automatic selection is not one. */
+  trackOpen?: boolean;
+}
+
+export function GrantDetailView({ match, rank, navigation, embedded = false, trackOpen = true }: GrantDetailViewProps) {
   const insets = useSafeAreaInsets();
-  const { match, rank } = route.params;
   const grant = match.grants;
   const { isPro } = useBilling();
   const { profile } = useProfile();
@@ -55,8 +72,9 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
 
   // [G2]: one match_open per opening of the view (rank 0 = opened from somewhere other than the home list).
   useEffect(() => {
+    if (!trackOpen) return;
     track('match_open', { match_id: match.id, grant_id: match.grant_id, rank: rank ?? 0, score_band: scoreBand(match.match_score) });
-  }, [match.id, match.grant_id, match.match_score, rank]);
+  }, [match.id, match.grant_id, match.match_score, rank, trackOpen]);
 
   const openSource = () => {
     if (!sourceUrl) return;
@@ -70,6 +88,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        {embedded ? null : (
         <IconButton
           icon="arrow-left"
           size={24}
@@ -79,12 +98,13 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
           // UX round 2026-12-03 (Lumen #5): Paper's 40 px icon button, now a 44 px target.
           style={styles.backButton}
         />
-        <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
+        )}
+        <Text role="heading" aria-level={embedded ? 2 : 1} variant="titleLarge" style={[styles.headerTitle, embedded && styles.headerTitleEmbedded]}>
           Részletek
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 32 + insets.bottom }]} testID="grant-detail-scroll">
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 32 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-scroll">
         <Card style={styles.card} mode="elevated">
           <Card.Content>
             <GrantKindBadge grantType={grant?.grant_type} variant="detail" style={styles.kind} />
@@ -305,6 +325,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontWeight: 'bold',
     color: tokens.heading,
+  },
+  // Without the back button the title keeps the card's left edge.
+  headerTitleEmbedded: {
+    paddingLeft: 8,
   },
   scrollContent: {
     padding: 16,
