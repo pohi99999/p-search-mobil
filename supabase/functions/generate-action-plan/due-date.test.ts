@@ -94,3 +94,20 @@ Deno.test("an offset from the submission deadline is counted from it; working da
   assertEquals(parseDueText("a beadási határidő előtt", TODAY, GRANT), GRANT);
   assertEquals(parseDueText("2027. 01. 10. (a beadási határidő előtt 3 héttel)", TODAY, GRANT), "2027-01-10");
 });
+
+// Ellenőr 10550 points 2 and 3: an offset from an event other than the submission deadline is counted from that event,
+// which we do not know; it gave today + n. An ordinal week before the deadline gave the deadline itself.
+Deno.test("an offset before/after an unknown event, or an ordinal week, is no date; 'legkésőbb 5 napon belül' still is", () => {
+  const TODAY = "2026-12-05", GRANT = "2027-03-15";
+  for (const t of [
+    "a hiánypótlási határidő előtt 3 nappal",
+    "a támogatói okirat kézhezvétele előtt 2 héttel",
+    "a projekt kezdete után 2 héttel",
+    "a szerződéskötést követő 30 napon belül",
+    "a beadási határidő előtti 2. héten",
+  ]) assertEquals(parseDueText(t, TODAY, GRANT), null, t);
+  assertEquals(parseDueText("legkésőbb 5 napon belül", TODAY, GRANT), "2026-12-10");
+  assertEquals(parseDueText("legkorábban 2 hét múlva", TODAY, GRANT), "2026-12-19");
+  assertEquals(parseDueText("2 hét", TODAY, GRANT), "2026-12-19");
+  assertEquals(parseDueText("a beadási határidő előtt 2 héttel", TODAY, GRANT), "2027-03-01");
+});

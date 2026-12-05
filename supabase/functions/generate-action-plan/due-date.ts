@@ -23,6 +23,10 @@ const NOW = /\b(azonnal|haladéktalanul|ma\b|még ma)/i;
 const SUBMISSION = /beadási\s+határid/i;
 /** "a beadási határidő előtt 2 héttel", "... után 3 hónappal": an offset from the submission deadline (Ellenőr 10529). */
 const OFFSET = new RegExp(`${NOT_AFTER_LETTER}${COUNT}\\s*(?:teljes\\s+)?(munkanap|nap|hét|het|hónap|honap)`, "i");
+/** "2. héten", "3. napon": an ordinal period. */
+const ORDINAL_OFFSET = /(?<![\d.])\d{1,2}\.\s*(?:hét|het|nap|hónap|honap)/i;
+/** Before/after an event ("előtt", "után"); not "legkésőbb", "korábban", which say nothing of the starting point. */
+const ANCHORED = /(?<![a-záéíóöőúüű])(?:előtt|után|megelőző|követő)/i;
 const BEFORE = /előtt|megelőző|korábban/i;
 const AFTER = /után|követő|később/i;
 
@@ -77,6 +81,8 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
     return day && day < today ? isoDay(year + 1, monthIndex(mName[1]), +mName[2]) : day;
   }
   if (SUBMISSION.test(text)) {
+    // "a beadási határidő előtti 2. héten": an ordinal week is not a date we can name (Ellenőr 10550 point 3)
+    if (ORDINAL_OFFSET.test(text)) return null;
     const off = text.match(OFFSET);
     const sign = BEFORE.test(text) ? -1 : AFTER.test(text) ? 1 : 0;
     if (off && sign) {
@@ -88,7 +94,9 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
     if (grantDeadline) return grantDeadline;
   }
   const rel = text.match(RELATIVE);
-  if (rel) {
+  // "a projekt kezdete előtt 2 héttel", "a hiánypótlás után 3 nappal": counted from an event we do not know, not from
+  // today (Ellenőr 10550 point 2: these gave today + n)
+  if (rel && !ANCHORED.test(text)) {
     const n = countOf(rel[1]);
     const unit = rel[2].toLowerCase();
     if (n > 0 && n <= 366) return shift(today, n, unit);
