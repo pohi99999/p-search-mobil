@@ -116,6 +116,14 @@ describe('the timeline card', () => {
     expect(area.props.accessibilityLabel).toContain('Összeg: 10–100 millió forint');
   });
 
+  // The web: the card open in the wide layout's side panel is marked current (accessibilityState does not reach the DOM).
+  it('the card open in the side panel is aria-current; the others carry no aria-current', () => {
+    const on = open(render({ selected: true }).t);
+    expect(on.props.accessibilityState).toEqual({ selected: true });
+    expect(on.props['aria-current']).toBe('true');
+    expect(open(render({ selected: false }).t).props['aria-current']).toBeUndefined();
+  });
+
   it('no button inside the open area; the feedback sits outside it and does not open the details', () => {
     const { t, onPress } = render({ rank: 2 });
     const area = open(t);
@@ -222,8 +230,14 @@ describe('the quiet feedback (Marveen 10667: on every card, quiet, the card stay
       expect([st.width, st.height]).toEqual([44, 44]);
     }
     expect(notRel.props.accessibilityState.selected).toBe(true);
+    // the web: React Native Web drops accessibilityState, so the state also goes as aria-* (measured 12-05)
+    expect([useful.props['aria-pressed'], notRel.props['aria-pressed']]).toEqual([false, true]);
+    expect(notRel.props['aria-busy']).toBe(false);
     expect(notRel.props.containerColor).toBe(QUIET_SELECTED_BG);
     expect(notRel.props.containerColor).not.toBe(tokens.fill);
+    // Ellenőr 10677 (M1b): the grey step must differ from the card it sits on, or only the filled icon would show it.
+    expect([tokens.surface, tokens.bg]).not.toContain(QUIET_SELECTED_BG);
+    expect(contrastRatio(QUIET_SELECTED_BG, tokens.surface)).toBeGreaterThanOrEqual(1.5);
     expect(notRel.props.icon).toBe('thumb-down');
     expect(useful.props.icon).toBe('thumb-up-outline');
     // the chosen icon is readable on its grey step (a non-text graphic needs 3:1; it meets text AA)

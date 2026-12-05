@@ -91,6 +91,9 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
         accessibilityLabel={spoken}
         accessibilityHint="Megnyitja a részleteket"
         accessibilityState={{ selected }}
+        // accessibilityState reaches Android/iOS only; React Native Web drops it, so the web gets the aria-* prop too
+        // (measured 12-05: no aria-* in the DOM without it).
+        aria-current={selected ? 'true' : undefined}
         testID="match-card-open"
       >
         <View style={styles.row}>
