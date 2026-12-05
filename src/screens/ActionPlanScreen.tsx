@@ -110,6 +110,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           size={24}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="action-plan-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: '#1A237E' }}>Pályázati felkészülés</Text>
@@ -239,6 +240,11 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
 
 
 const styles = StyleSheet.create({
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',

@@ -98,6 +98,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
             }}
             accessibilityLabel={`Követés leállítása: ${title}`}
             testID="followed-remove"
+            style={styles.iconTarget44}
           />
         </View>
       </Card>
@@ -113,6 +114,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           accessibilityLabel="Vissza"
           testID="followed-back-button"
+          style={styles.iconTarget44}
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
           {FOLLOWED_TITLE}
@@ -160,6 +162,11 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
 }
 
 const styles = StyleSheet.create({
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   header: { flexDirection: 'row', alignItems: 'center', padding: 8, backgroundColor: 'white', elevation: 2, marginBottom: 8 },
   // Round 6 (Lumen P2-4): the same heading as the detail and the settings screens (navy, bold; #1A237E is 13.24:1 on white).

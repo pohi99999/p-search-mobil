@@ -261,6 +261,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           size={24}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="settings-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza a főoldalra"
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
@@ -347,6 +348,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
         {/* Round 6 (Lumen P2-3): Mentés sits right under the choice it saves; it was under the read-only status block,
             a screen away from the radios on a phone. */}
         <Button
+          contentStyle={styles.target44}
           mode="contained"
           onPress={handleSave}
           loading={saving}
@@ -453,6 +455,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                   {DELETE_PRO_WARNING}
                 </Text>
                 <Button
+                  contentStyle={styles.target44}
                   mode="outlined"
                   icon="open-in-new"
                   onPress={() => { void Linking.openURL(PLAY_SUBSCRIPTIONS_URL); }}
@@ -466,6 +469,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             )}
             {!deleteOpen ? (
               <Button
+                contentStyle={styles.target44}
                 mode="outlined"
                 textColor="#B71C1C"
                 onPress={() => setDeleteOpen(true)}
@@ -491,6 +495,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 />
                 <View style={styles.dangerRow}>
                   <Button
+                    contentStyle={styles.target44}
                     mode="text"
                     onPress={() => {
                       setDeleteOpen(false);
@@ -502,6 +507,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     Mégse
                   </Button>
                   <Button
+                    contentStyle={styles.target44}
                     mode="contained"
                     buttonColor="#B71C1C"
                     onPress={handleDeleteAccount}
@@ -535,6 +541,15 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  // Paper's Button is 40 px tall; 44 px is the smallest comfortable touch target (visual review 12-05).
+  target44: {
+    minHeight: 44,
+  },
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   cardTitle: {
     paddingVertical: 8,
   },

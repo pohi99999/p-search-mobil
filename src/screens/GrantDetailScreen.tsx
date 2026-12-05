@@ -201,7 +201,7 @@ export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps)
         </Card>
         <Card style={styles.card} mode="elevated" testID="grant-detail-more">
           <Card.Content>
-            <Field label="Kinek szól">
+            <Field label="Kinek szól" first>
               <Text variant="bodyMedium" style={grant?.eligibility_criteria ? styles.body : styles.missing}>
                 {grant?.eligibility_criteria || 'A jogosultsági feltételeket a hivatalos kiírás tartalmazza.'}
               </Text>
@@ -267,9 +267,11 @@ function OfferLine({ icon, children }: { icon: string; children: React.ReactNode
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+// first: the top field of a card has no top margin; the card already pads it (an empty 16 px strip above
+// "Kinek szól" before, visual review 12-05).
+function Field({ label, children, first }: { label: string; children: React.ReactNode; first?: boolean }) {
   return (
-    <View style={styles.field}>
+    <View style={first ? styles.fieldFirst : styles.field}>
       <Text variant="labelMedium" style={styles.label}>{label}</Text>
       {children}
     </View>
@@ -324,6 +326,9 @@ const styles = StyleSheet.create({
   },
   field: {
     marginTop: 16,
+  },
+  fieldFirst: {
+    marginTop: 0,
   },
   foldButton: {
     alignSelf: 'flex-start',

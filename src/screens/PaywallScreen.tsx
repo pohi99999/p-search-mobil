@@ -140,7 +140,14 @@ export const PaywallScreen = () => {
         </View>
 
         {/* Decoration only (UX round 2026-12-03, Lumen #10): it was a 76 px IconButton with no name and no action. */}
-        <View style={styles.crownIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="paywall-crown">
+        <View
+          style={styles.crownIcon}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          // aria-hidden: the two props above only work on Android/iOS; on the web the crown was read out (12-05).
+          aria-hidden
+          testID="paywall-crown"
+        >
           <Icon source="crown" color="#FFD700" size={60} />
         </View>
 
