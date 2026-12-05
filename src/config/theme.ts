@@ -1,6 +1,7 @@
 import { MD3DarkTheme, MD3LightTheme } from 'react-native-paper';
 import { BRAND_BLUE } from './brand';
 import { ACTIVE_TOKEN_SET, TOKEN_SETS, tokens, type TokenSetName } from './tokens';
+import { appFonts } from './fonts';
 
 // The app's colour scheme (Lumen, round 6, 2026-11-25). Before this the theme set only `primary` and `secondary`,
 // and every other MD3 role kept the default purple palette: lavender cards and dialogs (elevation levels), pinkish
@@ -63,7 +64,7 @@ function iranytuTheme(name: 'iranytuLight' | 'iranytuDark'): typeof currentTheme
   return {
     ...base,
     dark,
-    fonts: currentTheme.fonts,
+    fonts: appFonts,
     colors: {
       ...base.colors,
       primary: t.fill,
