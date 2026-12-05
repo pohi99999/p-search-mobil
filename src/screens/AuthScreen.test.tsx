@@ -407,6 +407,40 @@ describe('AuthScreen', () => {
     expect(Alert.alert).toHaveBeenCalledWith('Nem sikerült a kérés', expect.stringContaining('Túl sok kérés'));
   });
 
+  // Ellenőr 10695 (C11, C12, C13): holes the whole suite let through.
+  describe('the two text links (Ellenőr 10695)', () => {
+    const links = (c) => c.root.findAllByType(AuthTextButton).map((b) => b.props.children);
+    const forgotOf = (c) => c.root.findAllByType(AuthTextButton).find((b) => b.props.children === 'Elfelejtett jelszó?');
+
+    it('the mode switch says the other mode, and back (C11)', async () => {
+      let c;
+      act(() => { c = renderer.create(<AuthScreen />); });
+      expect(links(c)).toContain('Nincs még fiókod? Regisztrálj!');
+      const sw = () => c.root.findAllByType(AuthTextButton).find((b) => b.props.testID === 'auth-mode-switch');
+      await act(async () => { sw().props.onPress(); });
+      expect(sw().props.children).toBe('Már van fiókod? Lépj be!');
+      expect(links(c)).not.toContain('Nincs még fiókod? Regisztrálj!');
+      await act(async () => { sw().props.onPress(); });
+      expect(sw().props.children).toBe('Nincs még fiókod? Regisztrálj!');
+    });
+
+    it('"Elfelejtett jelszó?" is named for assistive technology (C13) and disabled while its request runs (C12)', async () => {
+      let c;
+      act(() => { c = renderer.create(<AuthScreen />); });
+      expect(forgotOf(c).props.accessibilityLabel).toBe('Elfelejtett jelszó, visszaállító levél kérése');
+      expect(forgotOf(c).props.disabled).toBe(false);
+      act(() => { c.root.findAllByType(TextInput)[0].props.onChangeText('user@example.com'); });
+      let finish: (v: unknown) => void = () => {};
+      (supabase.auth.resetPasswordForEmail as jest.Mock).mockReturnValueOnce(new Promise((r) => { finish = r; }));
+      let pending: Promise<unknown> = Promise.resolve();
+      await act(async () => { pending = forgotOf(c).props.onPress(); });
+      expect(forgotOf(c).props.disabled).toBe(true);
+      await act(async () => { finish({ data: {}, error: null }); await pending; });
+      expect(forgotOf(c).props.disabled).toBe(false);
+      expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('forgot password button is hidden in sign-up mode', async () => {
     let component;
     act(() => {
