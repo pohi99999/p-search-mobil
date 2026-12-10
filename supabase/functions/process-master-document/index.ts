@@ -39,7 +39,7 @@ serve((req) => {
     getProfile: async (id) => {
       const { data, error } = await admin
         .from("business_profiles")
-        .select("id, user_id, company_name, tax_number, yearly_revenue, net_revenue, raw_ocr_json")
+        .select("id, user_id, company_name, tax_number, yearly_revenue, net_revenue, ebitda, equity, employee_count, raw_ocr_json")
         .eq("id", id)
         .maybeSingle();
       if (error) console.error("Profil nem olvasható:", error.code);

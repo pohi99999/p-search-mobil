@@ -517,7 +517,7 @@ describe('AuthScreen', () => {
       'Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
     ]);
     // the web has no store packages: Pro is named as the mobile app's
-    expect(lines('web')[2]).toBe('Pro, ha komolyra fordul. Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.');
+    expect(lines('web')[2]).toBe('Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz, 14 napig ingyen, kártya nélkül.');
     // the weekly e-mail sentence only once #302 is live
     expect(WEEKLY_EMAIL_LIVE).toBe(false);
     expect(lines('android').join(' ')).not.toMatch(/hetente e-mailben/i);
