@@ -22,7 +22,7 @@ jest.mock('../../lib/eligibilityData', () => ({
 }));
 const mockPlans = ['m1', 'm2', 'm3'].map((m, i) => ({ id: `p${i + 1}`, match_id: m, title: `Terv ${m}`, ai_context: {}, created_at: '2026-12-01T00:00:00Z' }));
 jest.mock('../../hooks/useActionPlan', () => ({
-  useActionPlan: () => ({ plans: mockPlans, tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn() }),
+  useActionPlan: () => ({ plans: mockPlans, tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(), isPlanRunning: () => false }),
 }));
 let mockStart: BusinessProfile;
 jest.mock('../../context/ProfileContext', () => ({
