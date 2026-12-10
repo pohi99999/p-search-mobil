@@ -30,6 +30,7 @@ jest.mock('../../lib/supabase', () => ({
     functions: {
       invoke: jest.fn(),
     },
+    from: jest.fn(),
   },
 }));
 
@@ -95,60 +96,6 @@ describe('DocumentUploadScreen', () => {
       ],
     });
   });
-
-  it('uploads a selected document and renders extracted values', async () => {
-    (supabase.functions.invoke as jest.Mock).mockResolvedValue({
-      data: {
-        success: true,
-        document_id: 'document-1',
-        message: 'Sikeres feldolgozás',
-        extracted_data: {
-          net_revenue: 12345678,
-          ebitda: 2345678,
-          equity: 3456789,
-          employee_count: 12,
-          document_year: 2025,
-          extraction_confidence: 'high',
-          notes: 'Teszt megjegyzés',
-        },
-      },
-      error: null,
-    });
-
-    let component: renderer.ReactTestRenderer;
-    await act(async () => {
-      component = renderDocumentUploadScreen();
-    });
-
-    const uploadButton = component!.root.findAllByType(Button).find(
-      (button) => button.props.children === 'Dokumentum kiválasztása'
-    );
-
-    await act(async () => {
-      await uploadButton!.props.onPress();
-    });
-
-    expect(supabase.functions.invoke).toHaveBeenCalledWith('process-master-document', {
-      body: {
-        business_profile_id: 'business-profile-1',
-        file_base64: 'pdf-base64',
-        mime_type: 'application/pdf',
-        file_name: 'merleg.pdf',
-      },
-    });
-    expect(refreshProfile).toHaveBeenCalled();
-
-    const tree = JSON.stringify(component!.toJSON());
-    expect(tree).toContain((12345678).toLocaleString('hu-HU'));
-    expect(tree).toContain((2345678).toLocaleString('hu-HU'));
-    expect(tree).toContain((3456789).toLocaleString('hu-HU'));
-    expect(tree).toContain('2025');
-    expect(tree).toContain('Magas');
-    // Card [G2]
-    expect(trackCalls('document_uploaded')).toEqual([['document_uploaded', { ok: true }]]);
-    expect(metasOutsideWhitelist()).toEqual([]);
-  });
-
 
   it('shows snackbar and prevents upload when profile is missing', async () => {
     (useProfile as jest.Mock).mockReturnValue({
@@ -358,19 +305,7 @@ describe('DocumentUploadScreen', () => {
     await act(async () => { await retry.onPress(); });
     expect(supabase.functions.invoke).toHaveBeenCalledTimes(2);
     expect(text()).not.toContain('Nem sikerült feldolgozni a dokumentumot');
-    expect(text()).toContain('Dokumentum sikeresen feldolgozva.');
-  });
-
-  it('a new upload clears the low-quality banner of the previous one', async () => {
-    const data = (confidence: string) => ({
-      data: { success: true, document_id: 'd', message: '', extracted_data: { net_revenue: null, ebitda: null, equity: null, employee_count: null, document_year: null, extraction_confidence: confidence, notes: null } },
-      error: null,
-    });
-    const { press, text } = await upload({ answer: data('low') });
-    expect(text()).toContain('A dokumentum minősége nem megfelelő');
-    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: null, error: new Error('boom') });
-    await press();
-    expect(text()).not.toContain('A dokumentum minősége nem megfelelő');
+    expect(text()).toContain('Ezeket olvastuk ki. Jó így?');
   });
 
   it('backing out of the file picker keeps the error', async () => {
@@ -388,5 +323,135 @@ describe('DocumentUploadScreen', () => {
     expect(raw.text()).not.toContain('GoogleGenerativeAI');
     const bare = await upload({ answer: refused(429, null) });
     expect(bare.text()).toContain('Mára elérted a dokumentumfeltöltések keretét.');
+  });
+
+  // Round 12-10, B1: the figures are shown first, and only the user's Save writes the profile.
+  describe('review before saving', () => {
+    const extracted = {
+      net_revenue: 7341000, ebitda: 905000, equity: null, employee_count: 5, document_year: 2025, extraction_confidence: 'high',
+      notes: null, document_type: 'balance_sheet', unit_factor: 1000, employee_count_printed: 4.5,
+    };
+    const answer = (over: object = {}) => ({
+      data: { success: true, saved: false, document_id: 'd1', message: '', extracted_data: extracted, document_company: 'MINTA KFT.', warnings: ['unit_converted'], ...over },
+      error: null,
+    });
+    const profile = { id: 'business-profile-1', company_name: 'Teszt Kft.', yearly_revenue: 180000000, employee_count: 4, goals: 'gép' };
+    let update: jest.Mock;
+    let eq: jest.Mock;
+    let written: { data: unknown; error: unknown };
+
+    beforeEach(() => {
+      written = { data: [{ id: 'business-profile-1' }], error: null };
+      eq = jest.fn(() => ({ select: () => Promise.resolve(written) }));
+      update = jest.fn(() => ({ eq }));
+      (supabase.from as jest.Mock).mockReturnValue({ update });
+      (useProfile as jest.Mock).mockReturnValue({ profile, loading: false, refreshProfile });
+    });
+
+    const byId = (c: renderer.ReactTestRenderer, testID: string) => c.root.findAll((n) => n.props.testID === testID)[0];
+    const type = (c: renderer.ReactTestRenderer, field: string, text: string) =>
+      act(async () => { byId(c, `statement-field-${field}`).props.onChangeText(text); });
+    const tap = (c: renderer.ReactTestRenderer, testID: string) => act(async () => { await byId(c, testID).props.onPress(); });
+
+    it('asks the function only to read, and writes nothing until Save', async () => {
+      const { component, text } = await upload({ answer: answer() });
+      expect(supabase.functions.invoke).toHaveBeenCalledWith('process-master-document', {
+        body: { business_profile_id: 'business-profile-1', file_base64: 'pdf-base64', mime_type: 'application/pdf', file_name: 'merleg.pdf', review: true },
+      });
+      expect(byId(component, 'statement-field-revenue').props.value).toBe((7341000).toLocaleString('hu-HU'));
+      expect(text()).toContain('MINTA KFT.');
+      expect(text()).toContain('ezer forintban');
+      expect(text()).toContain(`Most a profilodban: ${(180000000).toLocaleString('hu-HU')} Ft`);
+      expect(text()).toContain('Ebben az iratban nem találtuk.');
+      expect(text()).not.toContain('Dokumentum kiválasztása');
+      expect(supabase.from).not.toHaveBeenCalled();
+      expect(refreshProfile).not.toHaveBeenCalled();
+      expect(trackCalls('document_uploaded')).toEqual([['document_uploaded', { ok: true }]]);
+    });
+
+    it('Save writes the corrected figures to the own profile, then reloads it', async () => {
+      const { component, text } = await upload({ answer: answer() });
+      await type(component, 'revenue', '7 500 000');
+      await tap(component, 'statement-save');
+      expect(supabase.from).toHaveBeenCalledWith('business_profiles');
+      expect(eq).toHaveBeenCalledWith('id', 'business-profile-1');
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update.mock.calls[0][0]).toEqual({
+        yearly_revenue: 7500000, net_revenue: null, ebitda: 905000, employee_count: 5,
+        raw_ocr_json: { ...extracted, net_revenue: 7500000 },
+      });
+      expect(refreshProfile).toHaveBeenCalledTimes(1);
+      expect(text()).not.toContain('Ezeket olvastuk ki');
+      expect(text()).toContain('Elmentett adatok');
+      expect(text()).toContain((7500000).toLocaleString('hu-HU'));
+      expect(trackCalls('profile_updated')).toEqual([['profile_updated', expect.objectContaining({ has_revenue: true, has_goals: true })]]);
+      expect(metasOutsideWhitelist()).toEqual([]);
+    });
+
+    it('a wrong number stops the save and is named at its field', async () => {
+      const { component, text } = await upload({ answer: answer() });
+      await type(component, 'employees', '4,5');
+      await tap(component, 'statement-save');
+      expect(update).not.toHaveBeenCalled();
+      expect(text()).toContain('Csak egész számot írj, például 5.');
+      await type(component, 'employees', '5');
+      expect(text()).not.toContain('Csak egész számot írj, például 5.');
+    });
+
+    it.each([
+      ['an error', { data: null, error: new Error('permission denied') }],
+      ['no updated row', { data: [], error: null }],
+    ])('a save that ends with %s keeps the corrections and says so', async (_name, result) => {
+      written = result;
+      const { component, text } = await upload({ answer: answer() });
+      await type(component, 'revenue', '7 500 000');
+      await tap(component, 'statement-save');
+      expect(text()).toContain('A mentés nem sikerült, a cégprofilod nem változott.');
+      expect(text()).not.toContain('permission denied');
+      expect(byId(component, 'statement-field-revenue').props.value).toBe('7 500 000');
+      expect(trackCalls('profile_updated')).toEqual([]);
+      written = { data: [{ id: 'business-profile-1' }], error: null };
+      await tap(component, 'statement-save');
+      expect(text()).toContain('Elmentett adatok');
+    });
+
+    it('"Nem mentem" writes nothing and brings the upload back', async () => {
+      const { component, text } = await upload({ answer: answer() });
+      await tap(component, 'statement-cancel');
+      expect(update).not.toHaveBeenCalled();
+      expect(text()).toContain('Dokumentum kiválasztása');
+      expect(text()).not.toContain('Elmentett adatok');
+    });
+
+    it("another company's statement is named, and the button says it", async () => {
+      const other = await upload({ answer: answer({ document_company: 'Másik Zrt.', warnings: ['other_company'] }) });
+      expect(other.text()).toContain('Másik Zrt.');
+      expect(other.text()).toContain('A te céged: „Teszt Kft.”');
+      expect(other.text()).toContain('Mégis mentem');
+      const own = await upload({ answer: answer() });
+      expect(own.text()).not.toContain('Mégis mentem');
+    });
+
+    it('a background refresh of the profile keeps a half-corrected review', async () => {
+      const { component } = await upload({ answer: answer() });
+      await type(component, 'revenue', '7 500 000');
+      const rerender = () => act(async () => {
+        component.update(
+          <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <DocumentUploadScreen navigation={createNavigationMock()} route={{ key: 'document-upload', name: 'DocumentUpload' }} />
+          </SafeAreaProvider>
+        );
+      });
+      (useProfile as jest.Mock).mockReturnValue({ profile, loading: true, refreshProfile });
+      await rerender();
+      (useProfile as jest.Mock).mockReturnValue({ profile, loading: false, refreshProfile });
+      await rerender();
+      expect(byId(component, 'statement-field-revenue').props.value).toBe('7 500 000');
+    });
+
+    it('a server without warnings or a company name still gives a review', async () => {
+      const { text } = await upload({ answer: answer({ warnings: undefined, document_company: undefined }) });
+      expect(text()).toContain('Éves beszámoló, 2025');
+    });
   });
 });

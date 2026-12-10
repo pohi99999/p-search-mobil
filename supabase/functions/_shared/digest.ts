@@ -132,6 +132,8 @@ export interface DigestMatch {
   match_score: number;
   status: string;
   created_at: string;
+  /** The user's answer on the match; a 'not_relevant' one is not sent. */
+  feedback?: string | null;
   grants: DigestGrant | null;
 }
 
@@ -154,9 +156,9 @@ export function isOpenGrant(g: DigestGrant, now: Date): boolean {
   return !Number.isNaN(d) && d >= startOfLocalDay(now);
 }
 
-/** A match the app shows: not stale, at or above the threshold, a financial grant, still open. */
+/** A match the app shows: not rejected by the user, not stale, at or above the threshold, a financial grant, still open. */
 export function isVisibleMatch(m: DigestMatch, now: Date): boolean {
-  if (!m.grants || m.status === 'stale' || m.match_score < MIN_MATCH_SCORE) return false;
+  if (!m.grants || m.feedback === 'not_relevant' || m.status === 'stale' || m.match_score < MIN_MATCH_SCORE) return false;
   if (!candidateVerdict(m.grants).keep) return false;
   return isOpenGrant(m.grants, now);
 }
