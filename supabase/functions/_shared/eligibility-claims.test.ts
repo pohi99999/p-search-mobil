@@ -28,6 +28,23 @@ Deno.test('a promise, or a condition told to be fine, is seen whatever the resul
   ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(claimsEligibility(t, a), `${a?.verdict}: ${t}`);
 });
 
+// Ellenőr 11535 (F1): the shapes of a model's table and checklist.
+Deno.test('a condition ticked off in a table or in a list is a claim', () => {
+  for (const t of [
+    '| Létszám | rendben |', '| Létszám | ✅ |', '| Létszám | Megfelel |', '| Létszám | 4 fő | megfelelő |', '| Árbevétel | 60 M Ft | elegendő |', '| Létszám | 4 fő | ✅ |', '- Létszám ✅', '- ✅ Létszám',
+    '| **Éves árbevétel** | legalább 42 857 143 Ft | 60 M Ft | ✔️ |', '| ✅ | Székhely |', '| Átlagos statisztikai létszám | Rendben (4 fő) |', '| Saját tőke | ✅ rendben van |', '| Lezárt üzleti évek | 3 | OK |',
+    '- [x] ✅ Átlagos létszám', '✅ Árbevétel (60 M Ft)', '1. Létszám 4 fő ✔', '☑ Cégméret', '| Létszám (fő) | 4 | teljesül |', '| Árbevétel: 60 M Ft | eléri |',
+  ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+});
+
+Deno.test('a table of facts, bad news and tasks gets through', () => {
+  for (const t of [
+    '| Létszám | legalább 3 fő |', '| Feltétel | A kiírásban | A cégnél |', '|---|---|---|', '| Létszám | 4 fő | nem megfelelő |', '| Létszám | 2 fő | ❌ |', '| Árbevétel | 5 M Ft | nem elég |', '| Létszám | Megfelel? |',
+    '| Árbevétel | elég, ha a beszámolóban szerepel |', '| Árbevétel | nem tudjuk |', '| Létszám igazolása | ✅ |', '| ✅ | Árbevétel-kimutatás a könyvelőtől |', '- ✅ Létszám igazolása', '- ✅ Kérd el a létszám igazolását',
+    '✅ Árbevételi beszámoló feltöltése', '| Költségvetés | ✅ |', '| Önerő | 30% | rendben |', '- ✅ Két árajánlat', '| Mellékletek | megfelelő formában |', '- [x] Létszám', '| Helyszín | megfelelő telephely kell |',
+  ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(!claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+});
+
 Deno.test('"there is no such condition" is a claim unless the call we read has none', () => {
   // The read call sets no revenue limit, and asks for a headcount.
   const call = structuredClone(CALLS.find((c) => c.call_code === 'GINOP_PLUSZ-2.1.3-24')!);
@@ -97,6 +114,9 @@ Deno.test('the claiming sentences go, the rest stays as it was', () => {
   // The sub-points of a list item too, but not the next item.
   assertEquals(withoutClaims(`1. A cég jogosult, add be.\n   - Írd alá a kérelmet.\n2. ${also}\n   - Ebből egy legyen hazai.`, EXCLUDED).text, `2. ${also}\n   - Ebből egy legyen hazai.`);
   assertEquals(withoutClaims('| Feltétel | Állapot |\n|---|---|\n| Létszám | Rendben van. Kérd el az igazolást. |\n| Önerő | 30% |', EXCLUDED).text, '| Feltétel | Állapot |\n|---|---|\n| Önerő | 30% |');
+  const facts = '| Önerő | Arány |\n|---|---|\n| Legalább | 30% |';
+  assertEquals(withoutClaims(`${keep}\n\n| Feltétel | Állapot |\n| :--- | :---: |\n| Létszám | ✅ |\n| Árbevétel | megfelelő |\n\n${facts}\n\n${also}`, EXCLUDED).text, `${keep}\n\n${facts}\n\n${also}`, 'a table without rows goes too');
+  assertEquals(withoutClaims(`${keep} ${also}\n\n| Feltétel | Állapot |\n|---|---|\n| Létszám | ✅ |`, EXCLUDED).text, `${keep} ${also}`);
 });
 
 Deno.test('a short rest, or one smaller than what was taken out, cannot stand alone', () => {

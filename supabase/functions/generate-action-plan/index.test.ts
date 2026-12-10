@@ -88,6 +88,7 @@ Deno.test('a plan that claims eligibility is asked again once, with the reminder
   const r = await plan([md('Nincs árbevételi küszöb, add be'), CLEAN]);
   assertEquals([r.prompts.length, r.titles, r.markdown], [2, [FIRST, ...CLEAN_TITLES], CLEAN]);
   assert(r.prompts[1].startsWith(r.prompts[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
+  assertEquals((await plan([md('Nincs ilyen feltétel', ...CLEAN_TITLES), CLEAN])).prompts.length, 2, 'a claim only next to the answer');
 });
 
 Deno.test('claimed again: neither the tasks nor the stored text have it, and its sub-points move under no other step', async () => {

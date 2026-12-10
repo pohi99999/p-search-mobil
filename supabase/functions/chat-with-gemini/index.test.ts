@@ -191,6 +191,14 @@ Deno.test('a reply that claims eligibility is asked again once, with a reminder'
   assert(r.prompts[1].startsWith(r.prompts[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
 });
 
+// "Nincs ilyen feltétel." is a claim only next to the answer (Ellenőr 11535, H1).
+Deno.test('a claim that the answer makes one is asked again too', async () => {
+  const rest = 'A kiírás legalább 3 főt kér.';
+  const r = await chat({}, [says(`Nincs ilyen feltétel. ${rest}`), says(rest)]);
+  assertEquals(r.prompts.length, 2);
+  assert(r.reply.endsWith(`\n\n${rest}`) && !r.reply.includes('Nincs ilyen'), r.reply);
+});
+
 Deno.test("claimed twice, or the second call fails: the check's own words go out", async () => {
   for (const second of [says('A céged jogosult.'), null, 'Nem JSON: megfelelsz.']) {
     const r = await chat({}, [says('Megfelelsz.'), second]);
