@@ -104,3 +104,35 @@ Deno.test('a claim goes out of the answer; when too little is left, our whole te
   assertEquals(chatReply(`Megfelelsz. ${REST}`, ASK, null, []), `${chatAnswerText(null)}\n\n${REST}`);
   assert(!claimsEligibility(chatAnswerText(null)));
 });
+
+// The live answer of 2026-12-10 with made-up figures (Marveen 11545): its judging cells are right and in our words.
+Deno.test('the live table: told once, every right cell stays, no orphan point', () => {
+  const call = CALLS.find((c) => c.call_code === 'DIMOP_PLUSZ-1.2.3/A-24')!;
+  const a = grantAnswer(
+    { source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=${encodeURIComponent(call.call_code)}` },
+    [{ ...call, rules: call.rules.map((r) => (r.condition === 'equity' ? { ...r, active: true } : r)) }], FULL, NOW,
+  )!;
+  assertEquals([a.verdict, a.results.find((r) => r.condition === 'equity')?.answer], ['nothing_found', 'no_condition']);
+  const none = 'Nincs ilyen feltétel';
+  const points = [
+    '- **Digitális érettségi felmérés:** csak nagyon alacsony vagy alacsony eredménnyel pályázhatsz. Ezt még nem ellenőriztük, a felmérést el kell végezned.',
+    '- **Megvalósítás helye:** a fejlesztés helyszínének legalább egy éve bejegyzettnek kell lennie. Ezt nem ellenőriztük, a bejegyzés dátumát még meg kell nézned.',
+  ].join('\n');
+  const reply = [
+    'Az ellenőrzés a felhívás 2024. 12. 06-i szövege alapján ezekben a feltételekben nem talált kizáró okot.', '',
+    '| Feltétel | Kiírás | Cég adata | Eredmény |', '|---|---|---|---|',
+    '| Éves árbevétel | Legalább 3 000 000 Ft | 90 000 000 Ft | Nem találtunk kizáró okot |',
+    `| Létszám | ${none} | 4 fő | ${none} a felhívásban |`, `| Saját tőke | ${none} | – | ${none} a felhívásban |`, '',
+    'Ezt még nézd meg (a táblán kívüli feltételek):', points,
+    '- Ha még nem kaptál ebből támogatást, pályázhatsz. Ezt nem ellenőriztük.', '',
+    'Ha új árbevételt vagy létszámot adsz meg, az ellenőrzést újraszámoljuk.',
+  ].join('\n');
+  assertEquals(chatReply(reply, 'Megfelel a cégem a feltételeknek?', a, []), [
+    answerLead(a), '',
+    '- **Éves árbevétel:** Kiírás: Legalább 3 000 000 Ft; Cég adata: 90 000 000 Ft; Eredmény: Nem találtunk kizáró okot',
+    `- **Létszám:** Kiírás: ${none}; Cég adata: 4 fő; Eredmény: ${none} a felhívásban`,
+    `- **Saját tőke:** Kiírás: ${none}; Cég adata: –; Eredmény: ${none} a felhívásban`, '',
+    'Ezt még nézd meg (a táblán kívüli feltételek):', points, '',
+    'Ha új árbevételt vagy létszámot adsz meg, az ellenőrzést újraszámoljuk.',
+  ].join('\n'));
+});
