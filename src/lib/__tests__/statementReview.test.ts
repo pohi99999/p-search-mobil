@@ -1,4 +1,4 @@
-import { formFromStatement, parseWhole, reviewUpdates, statementTitle, warningText, type ReviewForm, type Statement } from '../statementReview';
+import { formFromStatement, hasOperatingRow, parseWhole, reviewUpdates, statementFromProfile, statementTitle, warningText, type ReviewForm, type Statement } from '../statementReview';
 import type { BusinessProfile } from '../../types/database';
 
 // Round 12-10, B1. Made-up figures.
@@ -59,6 +59,34 @@ describe('reviewUpdates', () => {
 
   it('a form with only the year has nothing to save', () => {
     expect(errorsOf(form({ revenue: '', ebitda: '', equity: '', employees: '' }))).toHaveProperty('form');
+  });
+});
+
+describe('the operating result', () => {
+  const read: Statement = { ...STATEMENT, operating_result: -1200000 };
+  const save = (text: string, options: { operating?: boolean; clearEmpty?: boolean }) => {
+    const r = reviewUpdates({ ...formFromStatement(read), operating: text }, read, NOW, options);
+    return 'errors' in r ? r.errors : r.updates;
+  };
+
+  it('is a row only when there is one and the profile has the column', () => {
+    expect(hasOperatingRow(read, { ...PROFILE, operating_result: null })).toBe(true);
+    expect(hasOperatingRow(read, PROFILE)).toBe(false);
+    expect(hasOperatingRow(STATEMENT, { ...PROFILE, operating_result: 5 })).toBe(false);
+    expect(hasOperatingRow({ ...read, operating_result: null }, { ...PROFILE, operating_result: 5 })).toBe(false);
+  });
+
+  it('saves the corrected figure, a loss too, and nothing when the row is not there', () => {
+    expect(save('-1 300 000', { operating: true })).toMatchObject({ operating_result: -1300000, raw_ocr_json: { operating_result: -1300000 } });
+    expect(save('-1 300 000', {})).not.toHaveProperty('operating_result');
+    expect(save('', { operating: true })).not.toHaveProperty('operating_result');
+    expect(save('', { operating: true, clearEmpty: true })).toHaveProperty('operating_result', null);
+    expect(save('sok', { operating: true })).toHaveProperty('operating');
+  });
+
+  it('the profile\'s own value is edited, not the last document\'s', () => {
+    expect(statementFromProfile({ ...PROFILE, raw_ocr_json: read, operating_result: 7 } as BusinessProfile).operating_result).toBe(7);
+    expect(statementFromProfile({ ...PROFILE, raw_ocr_json: read } as BusinessProfile).operating_result).toBeNull();
   });
 });
 

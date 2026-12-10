@@ -395,6 +395,21 @@ describe('DocumentUploadScreen', () => {
       expect(metasOutsideWhitelist()).toEqual([]);
     });
 
+    it('the operating result read from the statement can be corrected, once the profile has the column', async () => {
+      const withResult = answer({ extracted_data: { ...extracted, operating_result: 400000 } });
+      const before = await upload({ answer: withResult });
+      expect(byId(before.component, 'statement-field-operating')).toBeUndefined();
+      await tap(before.component, 'statement-save');
+      expect(update.mock.calls[0][0]).not.toHaveProperty('operating_result');
+
+      (useProfile as jest.Mock).mockReturnValue({ profile: { ...profile, operating_result: null }, loading: false, setProfile });
+      const after = await upload({ answer: withResult });
+      expect(byId(after.component, 'statement-field-operating').props.value).toBe((400000).toLocaleString('hu-HU'));
+      await type(after.component, 'operating', '-50 000');
+      await tap(after.component, 'statement-save');
+      expect(update.mock.calls[1][0]).toMatchObject({ operating_result: -50000, ebitda: 905000 });
+    });
+
     it('a computed EBITDA says what it was made of, until the user writes their own', async () => {
       const COMPUTED = 'Üzemi eredmény + értékcsökkenés, számolt érték.';
       const { component, text } = await upload({ answer: answer({ extracted_data: { ...extracted, ebitda_computed: true } }) });
