@@ -26,6 +26,7 @@ import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
 import { companyRevenue } from './company-context.ts';
 import { type ExclusionCheck, loadExclusionCheck } from './exclusion-check.ts';
+import { type GrantWindow, loadGrantWindows, withGrantWindow } from './grant-windows.ts';
 
 /** Minimal shape of the Supabase client methods this module relies on. */
 // deno-lint-ignore no-explicit-any
@@ -52,6 +53,8 @@ export interface GrantRow {
   amount_min: number | null;
   amount_max: number | null;
   deadline: string | null;
+  /** Set by withGrantWindow: the call cannot be submitted before this. */
+  opens_at?: string | null;
   eligibility_criteria: string | null;
   source_url?: string | null;
 }
@@ -128,6 +131,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
  * `exclusion`: why the company surely cannot apply (exclusion-check.ts). Such a grant met before the places are full
  * takes none either; it comes back in `excluded` with its reason, for the app's list (the versions before vc27 hide it).
+ * `windows`: the submission windows (grant-windows.ts); the model gets the closing that counts now, not the last one.
  */
 export async function collectCandidateGrants(
   supabase: SupabaseClient,
@@ -136,6 +140,7 @@ export async function collectCandidateGrants(
   embed: (text: string, apiKey: string) => Promise<number[]> = generateEmbedding,
   rejected: ReadonlySet<string> = new Set(),
   exclusion: ExclusionCheck = () => null,
+  windows: readonly GrantWindow[] = [],
 ): Promise<{ candidates: GrantRow[]; excluded: MatchResult[] }> {
   const nowIso = openGrantCutoffIso();
   const orderedIds: string[] = [];
@@ -207,7 +212,7 @@ export async function collectCandidateGrants(
     if (candidates.length === MAX_CANDIDATES) break;
     if (rejected.has(grant.id) || !isSmeCandidate(grant)) continue;
     const reason = exclusion(grant);
-    if (reason === null) candidates.push(grant);
+    if (reason === null) candidates.push(withGrantWindow(grant, windows));
     else excluded.push({ grant_id: grant.id, match_score: 0, match_reasoning: reason });
   }
   return { candidates, excluded };
@@ -274,6 +279,7 @@ export async function scoreCandidates(
         // Copilot card: the app's amount and deadline rules, not the raw values (grant-text.ts).
         `Támogatás: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'Nincs megadva'}`,
         `Határidő: ${formatDeadlineHu(g.deadline) ?? 'Nincs megadva'}`,
+        ...(g.opens_at ? [`Még nem adható be, a benyújtás kezdete: ${formatDeadlineHu(g.opens_at)}`] : []),
         `Jogosultsági feltételek: ${g.eligibility_criteria ?? 'Nincs megadva'}`,
         `Leírás: ${(g.description ?? 'Nincs megadva').slice(0, 1200)}`,
       ].join('\n'),
@@ -363,7 +369,8 @@ export async function runMatchingForProfile(
   const profileText = buildProfileText(profile as BusinessProfileRow);
   const rejected = await rejectedGrantIds(supabase, businessProfileId);
   const exclusion = await loadExclusionCheck(supabase, businessProfileId);
-  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion);
+  const windows = await loadGrantWindows(supabase);
+  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows);
   const candidates = found.candidates;
   const excluded = await withoutApplied(supabase, businessProfileId, found.excluded);
 
