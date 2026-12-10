@@ -4,7 +4,7 @@ import { Button, Icon, Text } from 'react-native-paper';
 import { callTextSource } from '../../lib/eligibilityData';
 import type { GrantEligibility } from '../../lib/matchExclusion';
 import type { BusinessProfile } from '../../types/database';
-import { questionOf } from '../detail/EligibilityPanel';
+import { MAX_ACTION_FONT_SCALE, questionOf } from '../detail/EligibilityPanel';
 import { EligibilityQuestionForm } from '../detail/EligibilityQuestionForm';
 import { unbreakableAmount } from '../detail/GrantHero';
 import { tokens } from '../../config/tokens';
@@ -51,6 +51,7 @@ export function PlanExclusionBand({ eligibility, profile, onProfile, onEditCompa
           compact
           onPress={() => (question ? setOpen(opened ? null : failed.condition) : onEditCompany())}
           contentStyle={styles.target}
+          maxFontSizeMultiplier={MAX_ACTION_FONT_SCALE}
           textColor={tokens.accentInk}
           testID="plan-exclusion-fix"
         >

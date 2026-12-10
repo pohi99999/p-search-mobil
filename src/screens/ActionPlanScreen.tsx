@@ -168,7 +168,8 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>Pályázati felkészülés</Text>
+        {/* Above this "felkészülés" is wider than the room between the icons at 320 px, and pushed the Copilot off it. */}
+        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Pályázati felkészülés</Text>
         <IconButton
           icon="refresh"
           size={24}
