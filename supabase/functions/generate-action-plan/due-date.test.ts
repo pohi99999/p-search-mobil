@@ -174,3 +174,12 @@ Deno.test("a period of its own beside the submission deadline counts from today,
     assertEquals(parseDueText(t, TODAY, GRANT), "2027-03-29", t);
   }
 });
+
+Deno.test("the edges: today itself, 'ma', a year ahead at most, and the 'Ütemezés:' line", () => {
+  assertEquals(parseDueText("december 5.", TODAY, null), TODAY);
+  assertEquals(parseDueText("még ma", TODAY, null), TODAY);
+  assertEquals(parseDueText("ma", TODAY, null), TODAY);
+  assertEquals(parseDueText("366 nap", TODAY, null), "2027-12-06");
+  assertEquals(parseDueText("367 nap", TODAY, null), null);
+  assertEquals(dueDateOf("Költségvetés.\nÜtemezés: 1 hét", TODAY, GRANT), "2026-12-12");
+});

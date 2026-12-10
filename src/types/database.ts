@@ -67,6 +67,8 @@ export interface GrantMatch {
   exclusion_reason?: string | null;
   /** Not a column: excluded at the last search, not any more; the next search scores it (awaitingScore.ts). */
   awaits_score?: boolean;
+  /** Not a column: we have not read this call, so its conditions are not checked (matchExclusion.ts). */
+  conditions_unread?: true;
 }
 
 export interface UserProfile {

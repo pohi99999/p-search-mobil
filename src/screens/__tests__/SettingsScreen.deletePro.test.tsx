@@ -112,6 +112,14 @@ describe('account deletion: a running Play subscription, and the local chat hist
     expect(byLabel(c, MANAGE_SUBSCRIPTION_LABEL)).toBeUndefined();
   });
 
+  it('a purchase on record while isPro is false (phone, RevenueCat silent, no running trial): warning and button shown', async () => {
+    mockIsPro = false;
+    mockPurchase = true;
+    const c = await render();
+    expect(has(c, 'delete-account-pro-warning')).toBe(true);
+    expect(byLabel(c, MANAGE_SUBSCRIPTION_LABEL)).toBeDefined();
+  });
+
   it('free account: no warning, no subscription button', async () => {
     const c = await render();
     expect(has(c, 'delete-account-pro-warning')).toBe(false);
