@@ -1,0 +1,143 @@
+// The "is this right?" step after a financial statement was read (round 12-10, B1): what the user may correct, how
+// their text becomes numbers, and what exactly is saved. No React here.
+import type { BusinessProfile } from '../types/database';
+
+export type StatementWarning =
+  | 'other_company'
+  | 'older_year'
+  | 'ledger_over_statement'
+  | 'magnitude'
+  | 'unit_converted'
+  | 'unit_unknown'
+  | 'headcount_rounded'
+  | 'low_confidence';
+
+/** The process-master-document function's extracted_data (supabase/functions/process-master-document/statement.ts). */
+export interface Statement {
+  net_revenue: number | null;
+  ebitda: number | null;
+  equity: number | null;
+  employee_count: number | null;
+  document_year: number | null;
+  extraction_confidence: 'high' | 'medium' | 'low' | null;
+  notes: string | null;
+  document_type?: 'balance_sheet' | 'general_ledger' | 'income_statement' | 'other';
+  unit_factor?: 1 | 1000 | 1000000;
+  employee_count_printed?: number | null;
+}
+
+export type ReviewField = 'revenue' | 'ebitda' | 'equity' | 'employees' | 'year';
+export type ReviewForm = Record<ReviewField, string>;
+
+export const formatWhole = (value: number): string => value.toLocaleString('hu-HU');
+
+const asText = (value: number | null): string => (value === null ? '' : formatWhole(value));
+
+export function formFromStatement(s: Statement): ReviewForm {
+  return {
+    revenue: asText(s.net_revenue),
+    ebitda: asText(s.ebitda),
+    equity: asText(s.equity),
+    employees: asText(s.employee_count),
+    year: s.document_year === null ? '' : String(s.document_year),
+  };
+}
+
+/** "45 000 000 Ft", "45.000.000" or "-300" as a whole number; null for empty, undefined for anything else. */
+export function parseWhole(text: string): number | null | undefined {
+  let t = text.replace(/\s/g, '').replace(/(?:ft|fő)\.?$/i, '').replace(/[−–]/g, '-');
+  if (!t) return null;
+  if (/^-?\d{1,3}(?:\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  return /^-?\d{1,15}$/.test(t) ? Number(t) : undefined;
+}
+
+/** The profile columns a confirmed statement writes. `yearly_revenue` is the one revenue of the company. */
+export type ReviewUpdates = Partial<Pick<BusinessProfile, 'yearly_revenue' | 'net_revenue' | 'ebitda' | 'equity' | 'employee_count'>> & {
+  raw_ocr_json: Statement;
+};
+
+export type ReviewErrors = Partial<Record<ReviewField | 'form', string>>;
+
+/**
+ * What to save from the form. An empty field changes nothing: "not in this document" must not erase what we know.
+ * The confirmed revenue replaces `yearly_revenue`, the figure the user sees and edits in the profile; the older
+ * `net_revenue` column is emptied with it, so that two different revenues never stand side by side.
+ */
+export function reviewUpdates(form: ReviewForm, statement: Statement, now: Date): { updates: ReviewUpdates } | { errors: ReviewErrors } {
+  const errors: ReviewErrors = {};
+  const money = (field: 'revenue' | 'ebitda' | 'equity'): number | null => {
+    const n = parseWhole(form[field]);
+    if (n === undefined || (field === 'revenue' && n !== null && n < 0)) errors[field] = 'Csak egész számot írj forintban, például 50 000 000.';
+    return n ?? null;
+  };
+  const revenue = money('revenue');
+  const ebitda = money('ebitda');
+  const equity = money('equity');
+  const employees = parseWhole(form.employees);
+  if (employees === undefined || (employees !== null && (employees < 0 || employees > 1000000))) errors.employees = 'Csak egész számot írj, például 5.';
+  const year = parseWhole(form.year);
+  if (year === undefined || (year !== null && (year < 1990 || year > now.getFullYear() + 1))) errors.year = 'Négyjegyű évszámot írj, például 2025.';
+  if (Object.keys(errors).length > 0) return { errors };
+  if (revenue === null && ebitda === null && equity === null && (employees ?? null) === null) {
+    return { errors: { form: 'Írj be legalább egy adatot, vagy válaszd a „Nem mentem” gombot.' } };
+  }
+  return {
+    updates: {
+      ...(revenue !== null ? { yearly_revenue: revenue, net_revenue: null } : {}),
+      ...(ebitda !== null ? { ebitda } : {}),
+      ...(equity !== null ? { equity } : {}),
+      ...(employees !== null ? { employee_count: employees } : {}),
+      raw_ocr_json: { ...statement, net_revenue: revenue, ebitda, equity, employee_count: employees ?? null, document_year: year ?? null },
+    },
+  };
+}
+
+const DOCUMENT_NAMES = {
+  balance_sheet: 'Éves beszámoló',
+  income_statement: 'Eredménykimutatás',
+  general_ledger: 'Főkönyvi kivonat',
+  other: 'Feltöltött irat',
+} as const;
+
+/** "Éves beszámoló, 2025, Minta Kft." */
+export function statementTitle(s: Statement, company: string | null): string {
+  const what = DOCUMENT_NAMES[s.document_type ?? 'other'];
+  return [what, s.document_year, company].filter(Boolean).join(', ');
+}
+
+export interface WarningText {
+  text: string;
+  /** true: likely wrong data, look before saving; false: only tells what we did. */
+  serious: boolean;
+}
+
+export function warningText(code: StatementWarning, s: Statement, company: string | null, profile: BusinessProfile): WarningText | null {
+  switch (code) {
+    case 'other_company':
+      return {
+        serious: true,
+        text: `Ezen az iraton másik cég szerepel${company ? `: „${company}”` : ''}. A te céged: „${profile.company_name}”. Csak akkor mentsd, ha biztosan a te cégedé.`,
+      };
+    case 'older_year': {
+      const saved = profile.raw_ocr_json?.document_year;
+      return { serious: true, text: `Ez régebbi évről szól (${s.document_year}), mint amit korábban mentettél${saved ? ` (${saved})` : ''}.` };
+    }
+    case 'ledger_over_statement':
+      return { serious: true, text: 'Ez főkönyvi kivonat, a mentett adataid viszont lezárt éves beszámolóból vannak. A beszámoló a pontosabb.' };
+    case 'magnitude':
+      return { serious: true, text: 'Az árbevétel nagyságrendje egészen más, mint amit korábban megadtál. Nézd meg, hogy forintban vagy ezer forintban van-e.' };
+    case 'unit_unknown':
+      return { serious: true, text: 'Nem találtuk az iraton, hogy forintban vagy ezer forintban vannak-e az összegek. Nézd meg a nagyságrendjüket.' };
+    case 'low_confidence':
+      return { serious: true, text: 'Az irat nehezen olvasható, ezért nézd át figyelmesen a számokat.' };
+    case 'unit_converted':
+      return { serious: false, text: `Az iraton ${s.unit_factor === 1000000 ? 'millió' : 'ezer'} forintban vannak az összegek, mi átváltottuk forintra.` };
+    case 'headcount_rounded':
+      return typeof s.employee_count_printed === 'number'
+        ? { serious: false, text: `Az iraton ${s.employee_count_printed.toLocaleString('hu-HU')} fő szerepel, egészre kerekítettük.` }
+        : null;
+    // A newer server may know more codes than this app.
+    default:
+      return null;
+  }
+}
