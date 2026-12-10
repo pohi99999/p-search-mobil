@@ -28,10 +28,10 @@ describe('WebFrame', () => {
     expect(WIDE_MAX_WIDTH).toBeGreaterThan(WEB_MAX_CONTENT_WIDTH);
   });
 
-  it('fills the window for a main screen beside the side menu, also on the home screen (round 12-10)', () => {
+  it('fills the window for the sign-in screen, and for a main screen beside the side menu (round 12-10)', () => {
     expect(frameWidth(false, true)).toBe('100%');
     expect(frameWidth(true, true)).toBe('100%');
     const app = readFileSync(join(__dirname, '../../../App.tsx'), 'utf8');
-    expect(app).toContain("full={layout === 'wide' && TABS.some((t) => t.route === routeName)}");
+    expect(app).toContain("<WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && TABS.some((t) => t.route === routeName))}>");
   });
 });

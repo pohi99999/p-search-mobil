@@ -32,6 +32,7 @@ export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operat
         mode="text"
         compact
         onPress={() => open(TERMS_URL)}
+        style={styles.link}
         contentStyle={styles.target}
         labelStyle={styles.linkLabel}
         accessibilityRole="link"
@@ -43,6 +44,7 @@ export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operat
         mode="text"
         compact
         onPress={() => open(PRIVACY_POLICY_URL)}
+        style={styles.link}
         contentStyle={styles.target}
         labelStyle={styles.linkLabel}
         accessibilityRole="link"
@@ -58,10 +60,13 @@ export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operat
 export const AUTH_FOOTER_COLORS = { link: tokens.accentInk, operator: tokens.ink2 } as const;
 
 const styles = StyleSheet.create({
+  // One row where it fits (round 12-10); it wraps on a narrow phone or at a large font.
   wrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    marginTop: 16,
-    gap: 4,
+    justifyContent: 'center',
+    columnGap: 4,
   },
   operator: {
     color: AUTH_FOOTER_COLORS.operator,
@@ -71,12 +76,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
+    columnGap: 4,
+  },
+  link: {
+    minWidth: 0,
   },
   target: {
     minHeight: 44,
   },
   linkLabel: {
+    marginHorizontal: 6,
+    fontSize: 12,
     color: AUTH_FOOTER_COLORS.link,
     textDecorationLine: 'underline',
   },
