@@ -2,7 +2,7 @@
 // (callTexts.json); the profiles are made up.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { CallText, EligibilityProfile } from './eligibility.ts';
-import { answerPrompt, answerTask, answerText, budapestDay, chatAnswerText, claimsEligibility, grantAnswer, loadCallTexts } from './eligibility-answer.ts';
+import { answerLead, answerPrompt, answerTask, answerText, budapestDay, grantAnswer, loadCallTexts } from './eligibility-answer.ts';
 
 const CALLS = JSON.parse(await Deno.readTextFile(new URL('../../../src/lib/__tests__/fixtures/callTexts.json', import.meta.url))) as CallText[];
 const grant = (code: string) => ({ source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=${encodeURIComponent(code)}` });
@@ -25,6 +25,7 @@ Deno.test('the live case: the revenue rules 2.1.3 out, and the model gets the th
 Deno.test('the text for the user: the reason, its explanation, the open points and the date of the call text', () => {
   const t = answerText(answer(SMALL)).split('\n');
   assertEquals(t.length, 3);
+  assertEquals(answerLead(answer(SMALL)), t.slice(0, 2).join('\n'), 'the lead is the same without the open points');
   assert(/^Kizáró ok: éves árbevétel .* \(a felhívás 2026\. 11\. 13-i szövege alapján\)\.$/.test(t[0]), t[0]);
   assert(t[1].startsWith('Számított küszöb: legalább 30 M Ft támogatás'), t[1]);
   assert(t[2].startsWith('Ezt még nézd meg: A kért támogatás'), t[2]);
@@ -56,19 +57,6 @@ Deno.test('a condition the text does not have is told so, one whose rule is off 
 Deno.test('the task of the plan names the reason first only when there is one', () => {
   assertEquals(answerTask(answer(SMALL)), { title: 'Kizáró ok: ezt nézd meg először', description: answerText(answer(SMALL)) });
   for (const p of [FINE, null]) assertEquals(answerTask(answer(p)).title, 'Nézd át a jogosultsági feltételeket');
-});
-
-Deno.test('a claim about eligibility is seen, the app\'s own texts and other uses of the words are not', () => {
-  for (const t of [
-    'A létszámnál megfelelsz.', 'A céged jogosult a támogatásra.', 'Jogosult vagy.', 'Nem vagy jogosult.', 'A cég a létszám alapján megfelel.',
-    'Megfelelsz a feltételeknek', 'Teljesíted a létszámfeltételt, mert teljesíted a 3 fős küszöböt.', '{"reply":"A céged megfelel."}', 'A jogosultak közé tartozol',
-  ]) assert(claimsEligibility(t), t);
-  for (const t of [
-    'Nézd meg, hogy a cég jogosult-e.', 'Írasd alá a cégjegyzésre jogosult személlyel.', 'Az aláírásra jogosult neve', 'A képviseletre jogosult adatai', 'Jogosultsági feltételek',
-    'Győződj meg róla, hogy a gép megfelel az előírásnak.', 'Megfelelsz-e a feltételnek, azt a felhívás mondja meg.', 'A cég adatai kellenek. A számla megfelel.',
-  ]) assert(!claimsEligibility(t), t);
-  for (const call of CALLS) for (const p of [SMALL, FINE, {}]) assert(!claimsEligibility(answerText(answer(p, call.call_code))), call.call_code);
-  for (const t of [answerText(answer(null, 'X')), chatAnswerText(null)]) assert(!claimsEligibility(t), t);
 });
 
 Deno.test('the day is the one in Budapest', () => {

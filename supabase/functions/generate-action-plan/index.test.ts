@@ -1,0 +1,115 @@
+// Marveen 11376, 11443: the plan follows the eligibility check. The real handler runs over a fake database and a fake
+// model, both at fetch, so the order of the tasks, the second call and the stored text are measured, not the source.
+import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import CALLS from '../../../src/lib/__tests__/fixtures/callTexts.json' with { type: 'json' };
+import { handler } from './index.ts';
+
+const USER = '00000000-0000-4000-8000-000000000001';
+const GRANT = {
+  id: 'g1', title: 'GINOP Plusz 2.1.3', grant_type: 'VNT', deadline: '2099-05-03T22:00:00Z',
+  source_url: 'https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=GINOP_PLUSZ-2.1.3-24',
+};
+const WINDOW = { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '4', opens_at: null, closes_at: '2098-02-02T11:00:00Z', amount_min: null, amount_max: null, checked_on: '2026-12-10' };
+const ENV = { SUPABASE_URL: 'http://db.test', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'g' };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+interface Task { order_index: number; title: string; description: string }
+
+async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean; windows?: object[] } = {}) {
+  const prompts: string[] = [];
+  let tasks: Task[] = [];
+  let markdown = '';
+  const rows: Record<string, unknown[]> = {
+    profiles: [{ id: USER, subscription_tier: 'pro', trial_ends_at: null }],
+    business_profiles: [{ id: 'b1', user_id: USER, company_name: 'Minta Kft.', yearly_revenue: o.revenue ?? 5_000_000 }],
+    grant_matches: [{ id: 'm1', business_id: 'b1', grants: GRANT }],
+    grant_call_texts: CALLS,
+    grant_windows: o.windows ?? [],
+  };
+  const real = { fetch: globalThis.fetch, env: Object.keys(ENV).map((k) => [k, Deno.env.get(k)] as const) };
+  for (const [k, v] of Object.entries(ENV)) Deno.env.set(k, v);
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    if (url.hostname !== 'db.test') {
+      prompts.push(body.contents.at(-1).parts[0].text);
+      const reply = replies[prompts.length - 1];
+      if (typeof reply !== 'string') return Promise.resolve(json({ error: { code: 400, message: 'x', status: 'INVALID_ARGUMENT' } }, 400));
+      return Promise.resolve(json({ candidates: [{ content: { parts: [{ text: reply }] }, finishReason: 'STOP' }] }));
+    }
+    if (url.pathname.startsWith('/auth/')) return Promise.resolve(json({ id: USER }));
+    const table = url.pathname.split('/').pop()!;
+    if (init?.method === 'POST' && table === 'action_plans') {
+      markdown = body[0].ai_context.markdown_plan;
+      return Promise.resolve(json(body.map((r: object, i: number) => ({ id: `p${i}`, ...r })), 201));
+    }
+    if (init?.method === 'POST' && table === 'action_tasks') {
+      tasks = body;
+      return Promise.resolve(json(body, 201));
+    }
+    const single = new Headers(init?.headers).get('Accept')?.includes('object');
+    return Promise.resolve(json(single ? (rows[table] ?? [])[0] ?? null : rows[table] ?? []));
+  }) as typeof fetch;
+  try {
+    const res = await handler(new Request('http://x/generate-action-plan', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer jwt', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ business_profile_id: 'b1', ...(o.match === false ? {} : { match_id: 'm1' }) }),
+    }));
+    await res.text();
+    return { status: res.status, prompts, tasks, markdown, titles: tasks.map((t) => t.title) };
+  } finally {
+    globalThis.fetch = real.fetch;
+    for (const [k, v] of real.env) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+  }
+}
+const md = (...steps: string[]) => `# Terv\n\n## Következő lépések\n${steps.map((s) => `- ${s}`).join('\n')}`;
+const FIRST = 'Kizáró ok: ezt nézd meg először';
+const CLEAN = md('Gyűjtsd össze a mellékleteket', 'Készítsd el a költségvetést');
+const CLEAN_TITLES = ['Gyűjtsd össze a mellékleteket', 'Készítsd el a költségvetést'];
+
+Deno.test("the model gets the check for this company, and the check's own words are the first task", async () => {
+  const r = await plan([CLEAN]);
+  assertEquals([r.status, r.prompts.length, r.titles], [200, 1, [FIRST, ...CLEAN_TITLES]]);
+  assertEquals(r.tasks.map((t) => t.order_index), [1, 2, 3]);
+  assert(/^Kizáró ok: éves árbevétel \(a kiírásban: legalább 42.857.143 Ft, a profilodban: 5.000.000 Ft\) \(a felhívás 2026\. 11\. 13-i szövege alapján\)\.\n/.test(r.tasks[0].description), r.tasks[0].description);
+  assertStringIncludes(r.prompts[0], '\nEredmény: Kizáró ok: éves árbevétel');
+  assertStringIncludes(r.prompts[0], 'A fenti ellenőrzésnek soha ne mondj ellent.');
+  assertEquals(r.markdown, CLEAN);
+  assertEquals((await plan([CLEAN], { revenue: 90_000_000 })).titles[0], 'Nézd át a jogosultsági feltételeket', 'the own figure decides');
+});
+
+Deno.test('the plan is timed to the window that counts now, and without windows to the one deadline', async () => {
+  assertStringIncludes((await plan([CLEAN], { windows: [WINDOW] })).prompts[0], 'Beadási határidő: 2098. 02. 02. 12:00');
+  assertStringIncludes((await plan([CLEAN])).prompts[0], 'Beadási határidő: 2099. 05. 04.');
+});
+
+Deno.test('a plan that claims eligibility is asked again once, with the reminder', async () => {
+  const r = await plan([md('Nincs árbevételi küszöb, add be'), CLEAN]);
+  assertEquals([r.prompts.length, r.titles, r.markdown], [2, [FIRST, ...CLEAN_TITLES], CLEAN]);
+  assert(r.prompts[1].startsWith(r.prompts[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
+});
+
+Deno.test('claimed again: neither the tasks nor the stored text have it, and its sub-points move under no other step', async () => {
+  const bad = `# Terv\nA céged jogosult a támogatásra. A cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- A létszámod megfelelő, add be\n  - Írd alá a kérelmet\n- **Gyűjtsd össze a mellékleteket:** Beadhatod a kérelmet. Kérj két árajánlatot.`;
+  const r = await plan([bad, bad]);
+  assertEquals(r.titles, [FIRST, 'Készítsd el a költségvetést', 'Gyűjtsd össze a mellékleteket']);
+  assertEquals(r.tasks[2].description, 'Kérj két árajánlatot.');
+  assert(!r.tasks[1].description.includes('Írd alá'), r.tasks[1].description);
+  assertEquals(r.markdown, '# Terv\nA cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- Kérj két árajánlatot.', 'a label goes with the sentence it introduces');
+});
+
+Deno.test('the second call fails: the first plan stays, without its claims', async () => {
+  const r = await plan([md('A cég jogosult, add be', ...CLEAN_TITLES), null]);
+  assertEquals([r.status, r.prompts.length, r.titles], [200, 2, [FIRST, ...CLEAN_TITLES]]);
+  assertEquals(r.markdown, CLEAN);
+  assertEquals((await plan([null])).status, 500, 'a failed first call is still an error');
+});
+
+Deno.test('a plan without a call: no check in it, and the claims are still taken out', async () => {
+  const r = await plan([CLEAN], { match: false });
+  assertEquals(r.titles, CLEAN_TITLES);
+  assert(!r.prompts[0].includes('JOGOSULTSÁGI ELLENŐRZÉS'));
+  const bad = md('Pályázhatsz a GINOP-ra', ...CLEAN_TITLES);
+  assertEquals((await plan([bad, bad], { match: false })).titles, CLEAN_TITLES);
+});
