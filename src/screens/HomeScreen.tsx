@@ -158,14 +158,18 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
-  // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `freshAll` and `freshShown`.
+  // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `counted` and `freshShown`.
   const { fresh: freshAll } = splitFreshAndStale(visible);
   const { fresh: freshListed, stale } = splitFreshAndStale(listed);
-  const kinds = kindOptions(freshAll);
+  // Round 12-10 (C3): a surely excluded grant stays on the list, at its end, but it is not a match any number counts.
+  const counted = freshAll.filter((m) => !m.exclusion_reason);
+  // One that waits for its first score is on the list, but the AI has not said yet that it fits.
+  const fitting = counted.filter((m) => !m.awaits_score);
+  const kinds = kindOptions(counted);
   // A filter for a kind no longer on the list (after a new search) is dropped, so the list is never empty by a filter.
   const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
   const fresh = sortMatches(filterByKind(freshListed, activeKind), sort);
-  const freshShown = filterByKind(freshAll, activeKind);
+  const freshShown = filterByKind(counted, activeKind);
   const staleExpanded = staleOpen ?? fresh.length === 0;
   // Feature 6: list and details side by side from 1024 px (web). Until a card is picked the first one shows; a pick
   // that left the list (a new search, a filter) falls back to the first one too.
@@ -181,10 +185,12 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
         navigation={navigation}
         embedded
         trackOpen={Boolean(pickedItem)}
+        // The grant being answered stays beside the list, even when the answer sends it to the list's end.
+        onAnswered={() => setPicked({ id: shownItem.id, rank: pickedItem && picked ? picked.rank : 1 })}
       />
     </View>
   ) : null;
-  const newCount = visible.filter((m) => isNewMatch(m, previousVisit)).length;
+  const newCount = visible.filter((m) => !m.exclusion_reason && isNewMatch(m, previousVisit)).length;
   // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
   // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
   const countdown = trialCountdown(billing.trial, billing.subscribed);
@@ -198,8 +204,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     openCount: freshness?.openCount ?? null,
     // With every match rejected, "egyik sem illik" would be the user's own doing, not the search's result.
     lastSearch: visible.length === 0 && matches.length > 0 ? null : (lastSearch ?? null),
-    matchCount: freshAll.length,
-    nearestDays: nearestDeadlineDays(freshAll),
+    matchCount: fitting.length,
+    nearestDays: nearestDeadlineDays(fitting),
   });
   const listHeader = (
     <View testID="home-list-header">
@@ -208,10 +214,10 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       ) : null}
       {funnel ? <SearchFunnel funnel={funnel} /> : null}
       {statusLine}
-      {freshAll.length > 0 ? (
+      {counted.length > 0 ? (
         <MatchListControls
           shown={freshShown.length}
-          total={freshAll.length}
+          total={counted.length}
           sort={sort}
           onSort={setSort}
           kinds={kinds}

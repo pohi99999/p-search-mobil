@@ -64,6 +64,8 @@ export interface GrantMatch {
   feedback?: 'useful' | 'not_relevant' | null;
   /** Not a column: why the company surely cannot apply, set on loading (matchExclusion.ts). */
   exclusion_reason?: string | null;
+  /** Not a column: excluded at the last search, not any more; the next search scores it (awaitingScore.ts). */
+  awaits_score?: boolean;
 }
 
 export interface UserProfile {

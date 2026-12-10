@@ -324,4 +324,15 @@ describe('ProfileContext', () => {
 
     expect(getContext().profile).toEqual(mockProfile);
   });
+
+  // useHomeData's load depends on it: a new function on every render would load the list again and again.
+  it('setProfile stays the same function after a change', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: null } });
+    const { getContext } = await renderProvider();
+    const before = getContext().setProfile;
+    await act(async () => {
+      before({ id: 'p' } as any);
+    });
+    expect(getContext().setProfile).toBe(before);
+  });
 });

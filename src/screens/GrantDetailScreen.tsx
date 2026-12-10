@@ -5,12 +5,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
+import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
+import { useCallTexts } from '../lib/callTexts';
+import { callTextSource } from '../lib/eligibilityData';
+import { grantEligibility } from '../lib/matchExclusion';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { grantDeadline, reopensLine } from '../lib/grantSchedule';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
+import { EligibilityPanel } from '../components/detail/EligibilityPanel';
 import { GrantHero } from '../components/detail/GrantHero';
 import { MainActionButton } from '../components/detail/MainActionButton';
 import { MatchFeedback } from '../components/MatchFeedback';
@@ -50,13 +55,15 @@ export interface GrantDetailViewProps {
   embedded?: boolean;
   /** match_open is counted for an opening the user asked for; the pane's first, automatic selection is not one. */
   trackOpen?: boolean;
+  /** An answer of the quick check was saved; it may move the grant on the list beside this view. */
+  onAnswered?: () => void;
 }
 
-export function GrantDetailView({ match, rank, navigation, embedded = false, trackOpen = true }: GrantDetailViewProps) {
+export function GrantDetailView({ match, rank, navigation, embedded = false, trackOpen = true, onAnswered }: GrantDetailViewProps) {
   const insets = useSafeAreaInsets();
   const grant = match.grants;
   const { isPro } = useBilling();
-  const { profile } = useProfile();
+  const { profile, setProfile } = useProfile();
   // Only a Pro user gets the plan button, so only then is it worth asking whether a plan exists.
   const { plans } = useActionPlan(isPro ? profile?.id : undefined);
   const hasPlan = plans.some((p) => p.match_id === match.id);
@@ -65,6 +72,16 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const expired = deadline.tone === 'expired';
   const amount = formatGrantAmount(grant?.amount_min, grant?.amount_max);
   const stale = match.status === STALE_MATCH_STATUS;
+  // Round 12-10 (C3): checked here again, not taken from the list: an answer given on this view counts at once.
+  const calls = useCallTexts();
+  const eligibility = profile && grant ? grantEligibility(grant, calls, profile) : null;
+  const wasExcluded = storedAsExcluded(match);
+  const excluded = eligibility ? eligibility.verdict === 'excluded' : wasExcluded;
+  const unscored = excluded || wasExcluded;
+  const showCheck = !!eligibility && !expired;
+  // The panel says the reason itself; without it (an expired grant, rules that did not load) it stands alone.
+  const reason = eligibility ? `${eligibility.text}. ${callTextSource(eligibility.call)}.` : match.match_reasoning;
+  const unscoredText = !excluded ? AWAITS_SCORE : showCheck ? null : reason;
   const rawUrl = grant?.source_url;
   const sourceUrl = isOpenableUrl(rawUrl) ? rawUrl.trim() : null;
   const description = grant?.description?.trim() || '';
@@ -77,18 +94,19 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
     track('match_open', { match_id: match.id, grant_id: match.grant_id, rank: rank ?? 0, score_band: scoreBand(match.match_score) });
   }, [match.id, match.grant_id, match.match_score, rank, trackOpen]);
 
-  const openSource = () => {
-    if (!sourceUrl) return;
+  const openSource = (url: string) => {
+    if (!isOpenableUrl(url)) return;
     track('source_link_open', { grant_id: match.grant_id });
-    Linking.openURL(sourceUrl).catch((err) => {
+    Linking.openURL(url).catch((err) => {
       logger.error('A hivatalos kiírás nem nyílt meg:', err);
       notify('Hiba', 'Nem sikerült megnyitni a kiírást. Próbáld újra később.');
     });
   };
 
   // "B) Idővonal" PR 3: the view's one main action stays in reach at the bottom (Pro: the plan, free: the upgrade);
-  // an expired grant has none, only the Copilot.
-  const mainAction = expired
+  // an expired grant has none, only the Copilot. A surely excluded one offers neither a plan nor Pro (Marveen 11373),
+  // but a plan already made stays in reach.
+  const mainAction = expired || (excluded && !hasPlan)
     ? null
     : isPro
       ? {
@@ -128,7 +146,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} testID="grant-detail-scroll">
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" testID="grant-detail-scroll">
         <GrantHero
           title={grant?.title || 'Ismeretlen pályázat'}
           grantType={grant?.grant_type}
@@ -138,6 +156,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           amount={amount}
           score={match.match_score}
           stale={stale}
+          unscored={unscored}
           titleLevel={embedded ? 3 : 2}
         />
 
@@ -156,7 +175,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               <Button
                 mode="outlined"
                 icon="open-in-new"
-                onPress={openSource}
+                onPress={() => openSource(sourceUrl)}
                 contentStyle={styles.target44}
                 accessibilityLabel="A hivatalos kiírás megnyitása a böngészőben"
                 testID="grant-detail-source"
@@ -167,10 +186,29 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           </View>
         ) : null}
 
+        {showCheck && eligibility && profile ? (
+          <EligibilityPanel
+            eligibility={eligibility}
+            profile={profile}
+            onProfile={(p) => {
+              onAnswered?.();
+              setProfile(p);
+            }}
+            onEditCompany={() => navigation.navigate('Onboarding', { edit: true })}
+            onOpenSource={openSource}
+            headingLevel={embedded ? 3 : 2}
+          />
+        ) : null}
+
         {/* [G2]: the feedback answer under the reasoning, where the user has just read why it was recommended. Quiet
             here too (Marveen 10667): the chosen answer is a grey step, the main action is the only emphasis. */}
         <View style={styles.panel} testID="grant-detail-why">
-          {match.match_reasoning ? (
+          {/* Excluded: the AI's recommendation would contradict the reason above; not scored yet: there is none. */}
+          {unscored ? (
+            unscoredText ? (
+              <Text variant="bodyLarge" style={styles.body} testID="grant-detail-unscored">{unscoredText}</Text>
+            ) : null
+          ) : match.match_reasoning ? (
             <>
               <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Miért ajánljuk</Text>
               <Text variant="bodyLarge" style={styles.body}>{match.match_reasoning}</Text>
@@ -196,7 +234,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               Ez a kiírás lezárult, beadni már nem lehet. A hasonló, nyitott lehetőségeket a kezdőlapon találod.
             </Text>
           </View>
-        ) : isPro ? null : (
+        ) : isPro || excluded ? null : (
           <View style={styles.panel} testID="grant-detail-offer">
             <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Készülj fel a beadásra</Text>
             <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>
