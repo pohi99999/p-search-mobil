@@ -1,0 +1,128 @@
+// Round 12-10 (A2): the user asks for the plan on the screen before ("Akcióterv készítése" on the grant, "Elkészítem az
+// akciótervet" after starting the trial), so it is made on opening, not behind a second button with the same label. It
+// must run once, only when the plans were read and there is none yet for this grant.
+import React from 'react';
+import renderer, { act } from 'react-test-renderer';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Button } from 'react-native-paper';
+import { ActionPlanScreen } from '../ActionPlanScreen';
+import type { ActionPlanScreenProps } from '../../types/navigation';
+
+const mockGenerate = jest.fn();
+let mockPlan: { plans: unknown[]; loading: boolean; error: string | null };
+jest.mock('../../hooks/useActionPlan', () => ({
+  useActionPlan: () => ({ ...mockPlan, tasks: {}, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: mockGenerate }),
+}));
+// one object for every render, as the real context gives
+const mockProfile = { profile: { id: 'bp-1' }, loading: false };
+jest.mock('../../context/ProfileContext', () => ({ useProfile: () => mockProfile }));
+let mockGate: (action: () => void) => void;
+jest.mock('../../hooks/useProfileGate', () => ({ useProfileGate: () => ({ gate: (a: () => void) => mockGate(a), dialog: null }) }));
+jest.mock('../../hooks/useInterstitialAd', () => ({ useInterstitialAd: () => ({ showAdIfAvailable: (cb: () => void) => cb() }) }));
+jest.mock('../../components/action-plan/ActionPlanCard', () => ({ ActionPlanCard: () => null }));
+jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }));
+
+const DEADLINE = '2026-12-20T00:00:00.000Z';
+type Params = ActionPlanScreenProps['route']['params'];
+const mounted: renderer.ReactTestRenderer[] = [];
+
+/** Mounts the screen; setParams feeds the new params back, as the navigator does. */
+async function open(initial: Params) {
+  let params = initial;
+  let tree: renderer.ReactTestRenderer | undefined;
+  const navigation = { navigate: jest.fn(), setParams: jest.fn((p: Partial<Params>) => { params = { ...params, ...p }; }) };
+  const element = () => (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <ActionPlanScreen navigation={navigation as unknown as ActionPlanScreenProps['navigation']} route={{ key: 'plan', name: 'ActionPlan', params }} />
+    </SafeAreaProvider>
+  );
+  await act(async () => { tree = renderer.create(element()); });
+  mounted.push(tree!);
+  const update = async (plan: Partial<typeof mockPlan> = {}, next: Partial<Params> = {}) => {
+    mockPlan = { ...mockPlan, ...plan };
+    params = { ...params, ...next };
+    await act(async () => { tree!.update(element()); });
+  };
+  return { tree: tree!, navigation, update };
+}
+
+describe('ActionPlanScreen opened with the request to make the plan', () => {
+  beforeEach(() => {
+    jest.useFakeTimers(); // Paper's snackbar and spinner animate
+    jest.clearAllMocks();
+    mockGenerate.mockResolvedValue(undefined);
+    mockGate = (a) => a();
+    // the first render of the real hook: nothing read yet, and nothing loading yet either
+    mockPlan = { plans: [], loading: false, error: null };
+  });
+  afterEach(() => { act(() => { mounted.splice(0).forEach((t) => t.unmount()); }); jest.useRealTimers(); });
+
+  it('makes it once, after the plans were read and there is none', async () => {
+    const { navigation, update } = await open({ matchId: 'm-1', deadline: DEADLINE, create: true });
+    expect(mockGenerate).not.toHaveBeenCalled();
+    await update({ loading: true });
+    expect(mockGenerate).not.toHaveBeenCalled();
+    await update({ loading: false });
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+    expect(mockGenerate).toHaveBeenCalledWith('bp-1', 'm-1');
+    expect(navigation.setParams).toHaveBeenCalledWith({ create: undefined });
+    // "Frissítés" and later renders do not ask again
+    await update({ loading: true });
+    await update({ loading: false });
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a plan that exists is shown, not made again', async () => {
+    const { update } = await open({ matchId: 'm-1', create: true });
+    await update({ loading: true });
+    await update({ loading: false, plans: [{ id: 'p-1', match_id: 'm-1' }] });
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('a plan of another grant does not stop it', async () => {
+    const { update } = await open({ matchId: 'm-1', create: true });
+    await update({ loading: true });
+    await update({ loading: false, plans: [{ id: 'p-2', match_id: 'm-2' }] });
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('when the plans could not be read it does not start (there may be one)', async () => {
+    const { update } = await open({ matchId: 'm-1', create: true });
+    await update({ loading: true });
+    await update({ loading: false, error: 'Network Error' });
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('without the request nothing starts by itself; the button does', async () => {
+    const { tree, update } = await open({ matchId: 'm-1' });
+    await update({ loading: true });
+    await update({ loading: false });
+    expect(mockGenerate).not.toHaveBeenCalled();
+    const button = tree.root.findAllByType(Button).find((b) => b.props.children === 'Akcióterv készítése')!;
+    await act(async () => { button.props.onPress(); });
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('the Pro gate sends the grant along to the paywall, and the request from there starts it on the open screen', async () => {
+    mockGenerate.mockRejectedValueOnce(Object.assign(new Error('Pro'), { proRequired: true }));
+    const { navigation, update } = await open({ matchId: 'm-1', deadline: DEADLINE, create: true });
+    await update({ loading: true });
+    await update({ loading: false });
+    expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: 'm-1', deadline: DEADLINE });
+    // the hook keeps the gate's message as its error; the trial was started, the paywall popped to this screen
+    await update({ error: 'A Copilot akcióterv a Pro csomag része.' });
+    await update({}, { create: true });
+    expect(mockGenerate).toHaveBeenCalledTimes(2);
+  });
+
+  it('missing company data are asked first, as with the button', async () => {
+    let asked: (() => void) | null = null;
+    mockGate = (a) => { asked = a; };
+    const { update } = await open({ matchId: 'm-1', create: true });
+    await update({ loading: true });
+    await update({ loading: false });
+    expect(mockGenerate).not.toHaveBeenCalled();
+    await act(async () => { asked!(); });
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+});
