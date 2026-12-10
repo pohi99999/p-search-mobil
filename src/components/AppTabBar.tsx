@@ -20,16 +20,21 @@ export type TabRoute = 'Home' | 'FollowedGrants' | 'DocumentUpload' | 'Settings'
 type Tab = {
   route: TabRoute;
   label: string;
+  /**
+   * The spoken name, where the short label differs from the title of the screen it opens: it has both, the visible
+   * label first (WCAG 2.5.3).
+   */
+  fullName?: string;
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   activeIcon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 };
 
 export const TABS: Tab[] = [
   { route: 'Home', label: 'Találatok', icon: 'format-list-bulleted', activeIcon: 'format-list-bulleted' },
-  { route: 'FollowedGrants', label: 'Követett', icon: 'bookmark-multiple-outline', activeIcon: 'bookmark-multiple' },
+  { route: 'FollowedGrants', label: 'Követett', fullName: 'Követett: Saját pályázataim', icon: 'bookmark-multiple-outline', activeIcon: 'bookmark-multiple' },
   // "B) Idővonal" (Marveen 10667): "Iratok", not "Dokumentumok": the long word was cut to "Dokumen..." on Péter's
   // phone at a large font, and it is the shorter, everyday word for the papers the user keeps here.
-  { route: 'DocumentUpload', label: 'Iratok', icon: 'file-document-outline', activeIcon: 'file-document' },
+  { route: 'DocumentUpload', label: 'Iratok', fullName: 'Iratok: Dokumentum feltöltése', icon: 'file-document-outline', activeIcon: 'file-document' },
   { route: 'Settings', label: 'Beállítások', icon: 'cog-outline', activeIcon: 'cog' },
 ];
 
@@ -74,7 +79,7 @@ export function AppTabBar({ current, navigation }: Props) {
             }}
             role="tab"
             accessibilityRole="tab"
-            accessibilityLabel={t.label}
+            accessibilityLabel={t.fullName ?? t.label}
             accessibilityState={{ selected: active }}
             aria-selected={active}
             testID={`tab-${t.route}`}

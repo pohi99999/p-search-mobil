@@ -7,7 +7,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DocumentUploadScreen } from '../DocumentUploadScreen';
 import { FollowedGrantsScreen } from '../FollowedGrantsScreen';
 import { SettingsScreen } from '../SettingsScreen';
-import { MENU_FULL_NAME } from '../../components/SideMenu';
 import { TABS } from '../../components/AppTabBar';
 
 let mockMode: 'wide' | 'compact' = 'wide';
@@ -61,10 +60,11 @@ describe.each(SCREENS)('%s', (name, Screen, id) => {
     expect(header).toMatchObject({ paddingHorizontal: 16, elevation: 0 });
   });
 
-  it("the menu's name for it has the screen's title", async () => {
+  it("the spoken name of its menu item and tab has the screen's title", async () => {
     mockMode = 'wide';
     const { title } = await open(Screen as never, name);
-    expect(MENU_FULL_NAME[name] ?? TABS.find((tab) => tab.route === name)!.label).toContain(title);
+    const tab = TABS.find((x) => x.route === name)!;
+    expect(tab.fullName ?? tab.label).toContain(title);
   });
 
   it('a phone: the back arrow is there and goes back', async () => {

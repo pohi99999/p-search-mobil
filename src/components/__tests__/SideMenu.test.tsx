@@ -2,7 +2,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet, Text, useWindowDimensions } from 'react-native';
-import { FULL_MENU_MIN_WIDTH, MENU_FULL_NAME, openFromMenu, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
+import { FULL_MENU_MIN_WIDTH, openFromMenu, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
 import { TABS, type TabRoute } from '../AppTabBar';
 import { withTabBar } from '../withTabBar';
 import { WEB_MAX_CONTENT_WIDTH } from '../WebFrame';
@@ -40,7 +40,7 @@ describe('SideMenu', () => {
     for (const tab of TABS) {
       const item = button(`menu-${tab.route}`);
       // a "link" without an href does not open on Enter in a browser (measured 12-10)
-      expect(item.props).toMatchObject({ accessibilityRole: 'button', accessibilityLabel: MENU_FULL_NAME[tab.route] ?? tab.label, 'aria-current': tab.route === 'DocumentUpload' ? 'page' : undefined });
+      expect(item.props).toMatchObject({ accessibilityRole: 'button', accessibilityLabel: tab.fullName ?? tab.label, 'aria-current': tab.route === 'DocumentUpload' ? 'page' : undefined });
       expect(text(`menu-${tab.route}`)).toBe(tab.label);
       // WCAG 2.5.3: the visible label opens the name
       expect(item.props.accessibilityLabel.startsWith(tab.label)).toBe(true);
