@@ -168,7 +168,8 @@ const EXCLUDED = /^Kizáró ok: éves árbevétel \(a kiírásban: legalább 42.
 
 Deno.test('the model gets the check of the discussed grant for this company, and the closing that counts', async () => {
   const r = await chat({}, [says('Kizáró ok: éves árbevétel.')]);
-  assertEquals([r.status, r.reply, r.prompts.length], [200, 'Kizáró ok: éves árbevétel.', 1]);
+  assertEquals([r.status, r.prompts.length], [200, 1]);
+  assertMatch(r.reply, EXCLUDED);
   assertMatch(r.prompts[0], /\nEredmény: Kizáró ok: éves árbevétel \(a kiírásban: legalább 42.857.143 Ft, a profilodban: 5.000.000 Ft\)\n/);
   assertStringIncludes(r.prompts[0], 'Beadási határidő: 2098. 02. 02. 12:00');
   const unknown = await chat({ profile: {} }, [says('Nem tudjuk.')]);
@@ -177,14 +178,16 @@ Deno.test('the model gets the check of the discussed grant for this company, and
 
 Deno.test('a database before the migrations: the chat answers, and says that nothing was checked', async () => {
   const r = await chat({ tables: {} }, [says('Szia!')]);
-  assertEquals(r.reply, 'Szia!');
+  assert(/^Ennek a kiírásnak a jogosultsági feltételeit nem ellenőriztük, .*\n\nSzia!$/.test(r.reply), r.reply);
   assertStringIncludes(r.prompts[0], 'Eredmény: ennek a kiírásnak a feltételeit nem ellenőriztük');
   assertStringIncludes(r.prompts[0], 'Beadási határidő: 2099. 05. 04.');
 });
 
 Deno.test('a reply that claims eligibility is asked again once, with a reminder', async () => {
-  const r = await chat({}, [says('A létszámnál megfelelsz.'), says('Kizáró ok: éves árbevétel.')]);
-  assertEquals([r.reply, r.prompts.length], ['Kizáró ok: éves árbevétel.', 2]);
+  const r = await chat({}, [says('A létszámnál megfelelsz.'), says('A kiírás legalább 3 főt kér.')]);
+  assertEquals(r.prompts.length, 2);
+  assertMatch(r.reply, EXCLUDED);
+  assert(r.reply.endsWith('\n\nA kiírás legalább 3 főt kér.'), r.reply);
   assert(r.prompts[1].startsWith(r.prompts[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
 });
 
@@ -196,6 +199,34 @@ Deno.test("claimed twice, or the second call fails: the check's own words go out
   }
   const general = await chat({ matchBusinessId: null }, [says('Megfelelsz.'), says('Megfelelsz.')], {});
   assertEquals(general.reply.startsWith('Azt, hogy a céged indulhat-e egy pályázaton, itt nem tudom megmondani.'), true, general.reply);
+});
+
+Deno.test('the live sentence of 12-10: asked again, and when it stays, it is taken out and the rest goes out', async () => {
+  const rest = 'A beadási határidő 2098. 02. 02. 12:00, a támogatás aránya pedig legfeljebb 70% lehet a projekt költségéből.';
+  const live = says(`Nincs árbevételi küszöb. ${rest}`);
+  const r = await chat({}, [live, live]);
+  assertEquals(r.prompts.length, 2);
+  assertMatch(r.reply, EXCLUDED);
+  assert(r.reply.endsWith(`\n\n${rest}`) && !r.reply.includes('Nincs árbevételi'), r.reply);
+});
+
+Deno.test("the check's sentence stands in front by the question or by the answer, and once in a conversation", async () => {
+  const closing = 'A határidő 2098. 02. 02. 12:00.';
+  assertEquals((await chat({}, [says(closing)], { match_id: 'm-own', message: 'Mennyi a határidő?' })).reply, closing);
+  const byAnswer = await chat({}, [says('A kiírás legalább 3 fős létszámot kér.')], { match_id: 'm-own', message: 'És az én esetemben?' });
+  assertMatch(byAnswer.reply, EXCLUDED);
+  const history = [{ id: '1', sender: 'user', text: 'Elég?' }, { id: '2', sender: 'ai', text: byAnswer.reply }];
+  const again = await chat({}, [says('Nézd meg a felhívást.')], { match_id: 'm-own', history });
+  assertEquals(again.reply, 'A kizáró ok továbbra is fennáll: éves árbevétel.\n\nNézd meg a felhívást.');
+});
+
+Deno.test('a figure given now: the answer goes out with the result for that one', async () => {
+  const reply = JSON.stringify({ reply: 'Rögzítettem az árbevételt.', profile_updates: { revenue: 90_000_000 } });
+  const r = await chat({}, [reply], { match_id: 'm-own', message: 'Az árbevételünk 90 millió.' });
+  assertStringIncludes(r.prompts[0], 'Eredmény: Kizáró ok: éves árbevétel');
+  assert(r.reply.startsWith('Nem tudjuk, hiányzik: ') && r.reply.endsWith('\n\nRögzítettem az árbevételt.'), r.reply);
+  const other = await chat({ profile: { yearly_revenue: 5_000_000, avg_headcount: 1 } }, [reply], { match_id: 'm-own', message: 'Az árbevételünk 90 millió.' });
+  assert(other.reply.startsWith('Kizáró ok: létszám (a kiírásban: legalább 3 fő, a profilodban: 1 fő) ('), other.reply);
 });
 
 Deno.test('without a match, the similar grants have the closing that counts too', async () => {
