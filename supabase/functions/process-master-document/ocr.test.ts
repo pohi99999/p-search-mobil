@@ -26,12 +26,4 @@ Deno.test("the log lines carry sizes and field names, not values", () => {
   assert(b.includes("net_revenue:number") && b.includes("company:string(10)"), b);
 });
 
-Deno.test("the handler logs the OCR answer only through these helpers (no raw text, no stringified figures)", async () => {
-  const src = await Deno.readTextFile(new URL("./index.ts", import.meta.url));
-  // Every log call that touches the OCR text goes through ocrAnswerLog (sizes only).
-  const calls = src.split("\n").filter((l) => /console\.\w+\(/.test(l) && /rawOcrText/.test(l));
-  assert(calls.length > 0 && calls.every((l) => /console\.\w+\(ocrAnswerLog\(rawOcrText\)\)/.test(l)), calls.join("\n"));
-  assert(!/console\.\w+\([^)]*JSON\.stringify\(extracted\)/.test(src), "the extracted figures are logged");
-  assert(!/rawOcrText\.slice/.test(src), "a slice of the OCR text goes into a message");
-  assert(!/console\.\w+\(`[^`]*\$\{profile\.company_name\}/.test(src), "the company name is logged");
-});
+// What the whole flow logs is measured in handler.test.ts.

@@ -46,6 +46,12 @@ interface BillingContextType {
    * "manage on Google Play". isPro stays "purchase OR running trial".
    */
   subscribed: boolean;
+  /**
+   * A purchase is known from either side, the store or the server's mirror of it. Wider than `subscribed` on the
+   * phone, where RevenueCat may not answer: for a warning that must reach every paying user (account deletion).
+   * A running trial alone does not set it.
+   */
+  purchaseOnRecord: boolean;
   packages: PurchasesPackage[];
   purchasePackage: (pack: PurchasesPackage) => Promise<PurchaseResult>;
   restorePurchases: () => Promise<RestoreResult>;
@@ -59,6 +65,7 @@ const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, in
 const BillingContext = createContext<BillingContextType>({
   isPro: false,
   subscribed: false,
+  purchaseOnRecord: false,
   packages: [],
   purchasePackage: async () => 'unavailable',
   restorePurchases: async () => { throw new Error('RevenueCat is not configured.'); },
@@ -396,6 +403,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         isPro,
         subscribed: __DEV__ ? true : purchasePro,
+        purchaseOnRecord: __DEV__ ? true : storePro || server?.tier === 'pro',
         packages,
         purchasePackage,
         restorePurchases,

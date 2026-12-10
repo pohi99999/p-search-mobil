@@ -103,6 +103,9 @@ function attachmentBlock(a: Attachment) {
 
 type ClaudeRequest = { system?: string; turns: Turn[]; attachment?: Attachment; maxTokens?: number };
 
+/** Cuts any long base64 run: Gemini quotes the refused file in its 400 (2026-12-10); Claude's answer must not either. */
+export const withoutFileData = (text: string): string => text.replace(/[A-Za-z0-9+/=_-]{48,}/g, '[...]');
+
 /** One Claude Messages call. Throws ClaudeUnavailableError on every failure; no retry here. */
 export async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: LlmDeps, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
   const messages = req.turns.map((t, i) => {
@@ -131,8 +134,8 @@ export async function claudeCall(req: ClaudeRequest, key: string, model: string,
   }
   if (!res.ok) {
     const body = (await res.text()).slice(0, 500);
-    // the body goes to the function log only; it can echo request metadata
-    console.error(`Claude ${model} hiba (${res.status}):`, body);
+    // the body goes to the function log only; it can echo request metadata, but never a piece of the sent file
+    console.error(`Claude ${model} hiba (${res.status}):`, withoutFileData(body));
     throw new ClaudeUnavailableError(res.status, classifyFailure(res.status, body));
   }
   const json = await res.json();
