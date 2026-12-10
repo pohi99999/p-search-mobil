@@ -15,7 +15,12 @@ import { resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
 // the new card's terms: no invented amounts (378073ce), a stale match says so and fades nothing (2428c38f, 9293), the
 // deadline leads ([A]), the open area holds no button (P2-2), "Új" (11-21 #2), the feedback stays on every card ([G2]).
 
-const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+// calendar days: 207 times 24 hours crosses the spring clock change, and late in the evening that is a day more
+const day = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toISOString();
+};
 const match = (over: Partial<MatchWithGrant> = {}, grants: Record<string, unknown> = {}): MatchWithGrant =>
   ({
     id: 'm1',
