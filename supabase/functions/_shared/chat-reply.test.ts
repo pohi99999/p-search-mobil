@@ -72,14 +72,19 @@ Deno.test("the model's near copy of the result goes too", () => {
   const day = answerLead(clear).match(/\d{4}\. \d{2}\. \d{2}/)![0];
   assertEquals(chatReply(`Az ellenőrzés a felhívás ${day}-i szövege alapján ezekben a feltételekben nem talált kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`);
   assertEquals(chatReply(`Ezekben a feltételekben nem találtunk kizáró okot. A felhívás szövege alapján nem találtunk kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`, 'twice');
+  const again = 'A felhívás szövege alapján nem találtunk kizáró okot.';
+  assertEquals(chatReply(`${again} ${again} ${again} ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${again} ${REST}`, 'two at most');
+  assertEquals(chatReply(`Az elvégzett vizsgálat a felhívás szövege alapján ezekben a feltételekben nem talált kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`, 'a few words of its own');
   assertEquals(chatReply(`Az ellenőrzött feltételekben továbbra sem találtunk kizáró okot. ${REST}`, ASK, clear, [turn(answerLead(clear))]), `${shortLead(clear)}\n\n${REST}`);
   for (const [a, t] of [
     [clear, 'Nem találtunk kizáró okot, de a digitális felmérést ki kell töltened a beadás előtt.'],
     [clear, 'Nem ellenőriztük a korábbi támogatásaidat.'],
+    [clear, 'Nem ellenőriztük a felmérésed eredményét.'],
     [excluded, 'A kizáró ok megszűnik, ha a következő beszámolódban nagyobb lesz a bevétel.'],
     [excluded, 'A kizáró ok az árbevétel, amelynek 99 000 000 Ft a küszöbe.'],
     [excluded, 'Az éves árbevétel a felhívás szövegében is benne van.'],
     [excluded, 'Éves árbevétel!'],
+    [excluded, 'A kizáró ok továbbra is fennáll: éves árbevétel, és érdemes más kiírást keresni a megyédben.'],
     [unknown, 'Az hiányzik még, hogy a beszámolódat feltöltsd a profilodba.'],
     [unread, 'A kizáró okok listája a felhívás 4. fejezetében van.'],
   ] as const) assertEquals(chatReply(`${t} ${REST}`, ASK, a, []), `${answerLead(a)}\n\n${t} ${REST}`, 'says more than ours');

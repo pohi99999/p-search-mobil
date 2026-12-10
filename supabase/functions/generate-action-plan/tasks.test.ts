@@ -503,3 +503,14 @@ Deno.test("a period word in any case, followed by anything, is a group, with bul
     assertEquals(extractNextSteps(`## Következő lépések\n### ${h}\n${table}`).map((t) => t.title), ["Első", "Második"], `${h} + table`);
   }
 });
+
+Deno.test('clean: the rest of a title stays with its sub-points, a step with nothing left goes with them', () => {
+  const clean = (s: string) => s.split(/(?<=\.)\s+/).filter((x) => !x.includes('ROSSZ')).join(' ');
+  const steps = (...lines: string[]) => extractNextSteps(`## Következő lépések\n${lines.join('\n')}`, clean);
+  const long = 'Gyűjtsd össze a mellékleteket a könyvelőddel, és kérd el a mérleget is';
+  assertEquals(steps('- Ez ROSSZ. Ezeket csatold a pályázathoz: mérleg, nyilatkozat.', '  - Ez is ROSSZ. Kérj igazolást.', '- Ez ROSSZ', '  - elveszik', '- Ez ROSSZ. Igen.', '- Rövid', `- ${long}, ROSSZ`), [
+    { title: 'Ezeket csatold a pályázathoz: mérleg, nyilatkozat.', description: 'Kérj igazolást.' },
+    { title: 'Rövid', description: '' },
+    { title: 'Gyűjtsd össze a mellékleteket a könyvelőddel, és kérd el a…', description: '' },
+  ]);
+});

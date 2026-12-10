@@ -219,9 +219,7 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
           markdown: withoutClaims(markdown, eligibility).text,
           // Only the "Következő lépések" section: title = the step, description = its sub-points (card a815756f). Read from
           // the whole text, so the sub-points of a step that is left out do not end up under another one.
-          steps: extractNextSteps(markdown)
-            .filter((t) => !claimsEligibility(t.title, eligibility))
-            .map((t) => ({ title: t.title, description: withoutClaims(t.description, eligibility).text })),
+          steps: extractNextSteps(markdown, (text) => withoutClaims(text, eligibility).text),
         };
       })
     );
