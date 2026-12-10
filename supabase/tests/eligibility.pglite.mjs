@@ -1,4 +1,4 @@
-// The quick check's migrations (20261210180000, and the four sentences of 20261210190000) on a real Postgres engine (PGlite): the new answers on the profile, the
+// The quick check's migrations (20261210180000, and the five sentences of 20261210190000) on a real Postgres engine (PGlite): the new answers on the profile, the
 // rules read from the calls, who may read and write them (two users, a visitor), the switch of the two conditions that
 // wait for their verification, and the rollback the migration's header describes.
 //
@@ -197,10 +197,10 @@ test('two users: each reads and writes only the own answers, both read the same 
 // The statements of a migration's "-- ROLLBACK" comment.
 const rollbackOf = (sql, end) => sql.slice(sql.indexOf('-- ROLLBACK'), sql.indexOf(end)).split('\n').slice(1).filter((l) => l.startsWith('--   ')).map((l) => l.replace(/^--/, '')).join('\n');
 
-test('the second check changes four sentences and nothing else, and its rollback puts them back', async () => {
+test('the second check changes five sentences and nothing else, and its rollback puts them back', async () => {
   const now = await rows(CHECKS);
   const changed = now.filter((x, i) => x.sentence !== firstChecks[i].sentence);
-  assert.deepEqual(changed.map((x) => `${x.call_code} ${x.position}`), ['2025-1.1.1-BAY_VOUCHER 4', 'GINOP_PLUSZ-2.1.3-24 1', 'KEHOP_PLUSZ-4.1.6-25 3', 'KEHOP_PLUSZ-5.1.0-26 2']);
+  assert.deepEqual(changed.map((x) => `${x.call_code} ${x.position}`), ['2025-1.1.1-BAY_VOUCHER 4', 'GINOP_PLUSZ-2.1.3-24 1', 'GINOP_PLUSZ-2.1.3-24 4', 'KEHOP_PLUSZ-4.1.6-25 3', 'KEHOP_PLUSZ-5.1.0-26 2']);
   assert.deepEqual(now.map((x, i) => ({ ...x, sentence: firstChecks[i].sentence })), firstChecks);
   await db.exec('begin');
   await db.exec(rollbackOf(SENTENCES, 'DO $$'));
@@ -208,10 +208,10 @@ test('the second check changes four sentences and nothing else, and its rollback
   await db.exec('rollback');
 });
 
-test('without one of the four rows the sentences stop with an error and change nothing', async () => {
+test('without one of the five rows the sentences stop with an error and change nothing', async () => {
   const before = await rows(CHECKS);
   await db.exec(`begin; delete from public.grant_call_checks where call_code = 'KEHOP_PLUSZ-5.1.0-26' and position = 2`);
-  await assert.rejects(db.exec(SENTENCES), /4 rows expected, 3 found/);
+  await assert.rejects(db.exec(SENTENCES), /5 rows expected, 4 found/);
   await db.exec('rollback');
   assert.deepEqual(await rows(CHECKS), before);
 });
