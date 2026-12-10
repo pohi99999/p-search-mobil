@@ -10,6 +10,7 @@ import {
   IconButton,
   Snackbar,
   Text,
+  HelperText,
 } from 'react-native-paper';
 import { supabase } from '../lib/supabase';
 import { useProfile } from '../context/ProfileContext';
@@ -19,7 +20,7 @@ import { getErrorMessage } from '../utils/error';
 import { profileFlags } from '../services/eventMeta';
 import type { BusinessProfile } from '../types/database';
 import { StatementReview } from '../components/StatementReview';
-import { formatWhole, hasFinancials, statementFromProfile, type ReviewUpdates, type Statement, type StatementWarning } from '../lib/statementReview';
+import { differingStatementRevenue, formatWhole, hasFinancials, statementFromProfile, type ReviewUpdates, type Statement, type StatementWarning } from '../lib/statementReview';
 import type { DocumentUploadScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
 
@@ -185,7 +186,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
     }
   };
 
-  const handleSaveReview = async (updates: ReviewUpdates) => {
+  const saveFigures = async (updates: Partial<ReviewUpdates>) => {
     if (!profile) return;
     setSaving(true);
     setSaveError(null);
@@ -218,6 +219,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
   };
 
   const known = profile && hasFinancials(profile) ? statementFromProfile(profile) : null;
+  const other = known && profile ? differingStatementRevenue(profile) : null;
 
   // A background refresh of a loaded profile (a renewed session) must not unmount a half-corrected review.
   if (profileLoading && !profile) {
@@ -271,8 +273,11 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
             profile={profile}
             saving={saving}
             saveError={saveError}
-            onSave={handleSaveReview}
-            onCancel={() => setReview(null)}
+            onSave={saveFigures}
+            onCancel={() => {
+              setReview(null);
+              setSaveError(null);
+            }}
           />
         ) : (
           <>
@@ -281,6 +286,26 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                 <Card.Title title="Amit a cégedről tudunk" />
                 <Card.Content>
                   <ResultRow label="Nettó árbevétel" value={figure(known.net_revenue, 'Ft')} />
+                  {other ? (
+                    <View style={styles.otherRevenue} testID="statement-revenue-differs">
+                      <Text variant="bodySmall" style={styles.otherRevenueText}>{`${other.where} ${figure(other.value, 'Ft')} szerepel.`}</Text>
+                      <Button
+                        mode="text"
+                        onPress={() => saveFigures({ yearly_revenue: other.value, net_revenue: null })}
+                        disabled={saving || uploading}
+                        contentStyle={styles.target44}
+                        accessibilityLabel={`Átveszem az árbevételt: ${figure(other.value, 'Ft')}`}
+                        testID="take-statement-revenue"
+                      >
+                        Átveszem
+                      </Button>
+                    </View>
+                  ) : null}
+                  {other && saveError ? (
+                    <View accessibilityRole="alert" accessibilityLiveRegion="assertive" testID="take-statement-revenue-error">
+                      <HelperText type="error" visible>{saveError}</HelperText>
+                    </View>
+                  ) : null}
                   <ResultRow label="EBITDA" value={figure(known.ebitda, 'Ft')} />
                   <ResultRow label="Saját tőke" value={figure(known.equity, 'Ft')} />
                   <ResultRow label="Létszám" value={figure(known.employee_count, 'fő')} />
@@ -297,7 +322,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                       Tovább a kereséshez
                     </Button>
                   ) : null}
-                  <Button mode="text" icon="pencil" onPress={handleEdit} disabled={uploading} style={styles.editButton} contentStyle={styles.target44} testID="edit-figures">
+                  <Button mode="text" icon="pencil" onPress={handleEdit} disabled={uploading || saving} style={styles.editButton} contentStyle={styles.target44} testID="edit-figures">
                     Javítom az adatokat
                   </Button>
                 </Card.Content>
@@ -390,6 +415,17 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     paddingVertical: 8,
+  },
+  // Wraps on a narrow phone: the button then stands under the sentence.
+  otherRevenue: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  otherRevenueText: {
+    flexShrink: 1,
+    color: tokens.ink2,
   },
   container: {
     flex: 1,

@@ -535,6 +535,47 @@ describe('DocumentUploadScreen', () => {
       expect(navigation.navigate).toHaveBeenCalledWith('Home');
     });
 
+    // Marveen 11382.
+    const typed = { ...profile, yearly_revenue: 8000000, net_revenue: 7650000, raw_ocr_json: { document_year: 2025, net_revenue: 7650000 } };
+    it("another revenue in the statement is named, and one tap takes it", async () => {
+      const { component, text } = await open(typed);
+      expect(text()).toContain(`A beszámolóban ${(7650000).toLocaleString('hu-HU')} Ft szerepel.`);
+      written = { data: [{ ...typed, yearly_revenue: 7650000, net_revenue: null }], error: null };
+      await tap(component, 'take-statement-revenue');
+      expect(update.mock.calls).toEqual([[{ yearly_revenue: 7650000, net_revenue: null }]]);
+      expect(eq).toHaveBeenCalledWith('id', 'business-profile-1');
+      expect(text()).not.toContain('A beszámolóban');
+      expect(text()).not.toContain((8000000).toLocaleString('hu-HU'));
+      expect((await open({ ...typed, yearly_revenue: 7650000 })).text()).not.toContain('A beszámolóban');
+    });
+
+    it('a failed take says so and changes nothing; neither button can be pressed meanwhile', async () => {
+      let finish!: (v: unknown) => void;
+      eq.mockReturnValue({ select: () => new Promise((resolve) => { finish = resolve; }) });
+      const { component, text } = await open(typed);
+      const disabled = () => ['take-statement-revenue', 'edit-figures'].map((id) => byId(component, id).props.disabled);
+      expect(disabled()).toEqual([false, false]);
+      await act(async () => { byId(component, 'take-statement-revenue').props.onPress(); });
+      expect(disabled()).toEqual([true, true]);
+      await act(async () => { finish({ data: [], error: null }); });
+      expect(disabled()).toEqual([false, false]);
+      expect(byId(component, 'take-statement-revenue-error').props.accessibilityRole).toBe('alert');
+      expect(text()).toContain('A mentés nem sikerült');
+      expect(text()).toContain((8000000).toLocaleString('hu-HU'));
+      expect(setProfile).not.toHaveBeenCalled();
+    });
+
+    it('the error of a left review does not show up on the card', async () => {
+      written = { data: [], error: null };
+      const { component, text } = await open(typed);
+      await tap(component, 'edit-figures');
+      await tap(component, 'statement-save');
+      expect(text()).toContain('A mentés nem sikerült');
+      await tap(component, 'statement-cancel');
+      expect(text()).toContain('A beszámolóban');
+      expect(text()).not.toContain('A mentés nem sikerült');
+    });
+
     it('"Mégsem" while editing writes nothing', async () => {
       const { component, text } = await open(profile);
       await tap(component, 'edit-figures');

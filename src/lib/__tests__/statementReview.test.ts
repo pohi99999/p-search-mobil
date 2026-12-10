@@ -1,4 +1,4 @@
-import { formFromStatement, parseWhole, reviewUpdates, statementTitle, warningText, type ReviewForm, type Statement } from '../statementReview';
+import { differingStatementRevenue, formFromStatement, parseWhole, reviewUpdates, statementTitle, warningText, type ReviewForm, type Statement } from '../statementReview';
 import type { BusinessProfile } from '../../types/database';
 
 // Round 12-10, B1. Made-up figures.
@@ -80,5 +80,23 @@ describe('texts', () => {
     const codes = ['other_company', 'older_year', 'ledger_over_statement', 'magnitude', 'unit_unknown', 'low_confidence', 'unit_converted', 'headcount_rounded'] as const;
     expect(codes.filter((c) => !warningText(c, STATEMENT, null, PROFILE)!.serious)).toEqual(['unit_converted', 'headcount_rounded']);
     expect(warningText('new_code' as never, STATEMENT, null, PROFILE)).toBeNull();
+  });
+});
+
+// Marveen 11382: the typed revenue stood above "Melyik évről szól", as if the statement said it.
+describe('differingStatementRevenue', () => {
+  const of = (o: object) => differingStatementRevenue({ company_name: 'X', yearly_revenue: 8000000, net_revenue: null, raw_ocr_json: null, ...o } as unknown as BusinessProfile);
+  it.each([
+    ['read by the older app', { net_revenue: 7650000, raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, where: 'A beszámolóban' }],
+    ['typed into the company form after the save', { raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, where: 'A beszámolóban' }],
+    ['only the column', { net_revenue: 7650000 }, { value: 7650000, where: 'A beszámolóban' }],
+    ['a ledger', { raw_ocr_json: { net_revenue: 7650000, document_type: 'general_ledger' } }, { value: 7650000, where: 'A főkönyvi kivonatban' }],
+    ['zero in the statement', { raw_ocr_json: { net_revenue: 0 } }, { value: 0, where: 'A beszámolóban' }],
+    ['the same', { net_revenue: 8000000, raw_ocr_json: { net_revenue: 8000000 } }, null],
+    ['no own revenue: the statement one is shown anyway', { yearly_revenue: null, net_revenue: 7650000, raw_ocr_json: { net_revenue: 7650000 } }, null],
+    ['no revenue in the statement', { raw_ocr_json: { net_revenue: null } }, null],
+    ['no statement', {}, null],
+  ])('%s', (_name, o, expected) => {
+    expect(of(o)).toEqual(expected);
   });
 });

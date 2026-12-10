@@ -67,6 +67,17 @@ export const hasFinancials = (p: BusinessProfile): boolean => {
   return s.net_revenue !== null || s.ebitda !== null || s.equity !== null;
 };
 
+/**
+ * The revenue of the last saved statement, when it is not the company's revenue: the user typed another one since, or
+ * before. The card names the statement's year, so without this the typed figure would look like the statement's.
+ */
+export function differingStatementRevenue(p: BusinessProfile): { value: number; where: string } | null {
+  const last = p.raw_ocr_json as Partial<Statement> | null | undefined;
+  const value = last?.net_revenue ?? p.net_revenue;
+  if (typeof value !== 'number' || value === profileRevenue(p)) return null;
+  return { value, where: last?.document_type === 'general_ledger' ? 'A főkönyvi kivonatban' : 'A beszámolóban' };
+}
+
 /** "45 000 000 Ft", "45.000.000" or "-300" as a whole number; null for empty, undefined for anything else. */
 export function parseWhole(text: string): number | null | undefined {
   let t = text.replace(/\s/g, '').replace(/(?:ft|fő)\.?$/i, '').replace(/[−–]/g, '-');
