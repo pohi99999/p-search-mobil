@@ -13,9 +13,9 @@ const WINDOW = { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '4', opens_at: null, 
 const ENV = { SUPABASE_URL: 'http://db.test', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'g' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-interface Task { order_index: number; title: string; description: string }
+interface Task { order_index: number; title: string; description: string; due_date?: string | null }
 
-async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean; windows?: object[] } = {}) {
+async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean; windows?: object[]; oldTasks?: boolean } = {}) {
   const prompts: string[] = [];
   let tasks: Task[] = [];
   let markdown = '';
@@ -44,6 +44,7 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
       return Promise.resolve(json(body.map((r: object, i: number) => ({ id: `p${i}`, ...r })), 201));
     }
     if (init?.method === 'POST' && table === 'action_tasks') {
+      if (o.oldTasks && 'due_date' in body[0]) return Promise.resolve(json({ code: 'PGRST204', message: 'x' }, 400));
       tasks = body;
       return Promise.resolve(json(body, 201));
     }
@@ -113,4 +114,15 @@ Deno.test('a plan without a call: no check in it, and the claims are still taken
   assert(!r.prompts[0].includes('JOGOSULTSÁGI ELLENŐRZÉS'));
   const bad = md('Pályázhatsz a GINOP-ra', ...CLEAN_TITLES);
   assertEquals((await plan([bad, bad], { match: false })).titles, CLEAN_TITLES);
+});
+
+Deno.test("each step has its own date, counted from the window that counts now; the check's own task has none", async () => {
+  const dated = md('Készítsd el a költségvetést\n  - Határidő: 2097. 11. 30.', 'Add be a kérelmet\n  - Határidő: a beadási határidőig', 'Gyűjtsd össze a mellékleteket');
+  const due = (r: { tasks: Task[] }) => r.tasks.map((t) => t.due_date);
+  assertEquals(due(await plan([dated], { windows: [WINDOW] })), [null, '2097-11-30', '2098-02-02', null]);
+  assertEquals(due(await plan([dated])), [null, '2097-11-30', '2099-05-04', null]);
+  // Before the migration: the same tasks in the same order, without the dates.
+  const old = await plan([dated], { oldTasks: true });
+  assertEquals([old.status, old.titles.length, old.tasks.map((t) => t.order_index)], [200, 4, [1, 2, 3, 4]]);
+  assert(old.tasks.every((t) => !('due_date' in t)));
 });
