@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { BusinessProfile, UserProfile, GrantMatch, Grant } from '../types/database';
@@ -9,6 +9,11 @@ import { RootStackNavigationProp } from '../types/navigation';
 import { clearStoredChatHistory } from './useCopilotChat';
 
 import { hasSearchedBefore, isOpenGrant, sortFreshFirst, STALE_MATCH_STATUS, withoutExpired } from '../lib/matchStatus';
+import { withWindows } from '../lib/withWindows';
+import { fetchGrantWindows } from '../lib/grantWindows';
+import { withAwaiting } from '../lib/awaitingScore';
+import { callTexts, loadCallTexts, subscribeCallTexts } from '../lib/callTexts';
+import { withExclusions } from '../lib/matchExclusion';
 import { withoutWeakMatches } from '../lib/matchVisibility';
 import { errorCode, track } from '../services/events';
 import { notify } from '../lib/notify';
@@ -117,11 +122,21 @@ async function triggerSearchWebhook(action: 'new_search_pro' | 'new_search_free'
     .catch((err) => logger.warn('Edge function hívás hiba:', err));
 }
 
+interface LoadedMatches {
+  rows: MatchWithGrant[];
+  /** The matches an action plan hangs on; null when that lookup failed. */
+  planMatchIds: Set<string> | null;
+}
+
 function useHomeDataFetch(navigation: RootStackNavigationProp) {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [matches, setMatches] = useState<MatchWithGrant[]>([]);
+  const [loaded, setLoaded] = useState<LoadedMatches>({ rows: [], planMatchIds: null });
+  // The other screens' profile. They save to it (an answer of the quick check, the profile form), this hook reads the
+  // row again on every load and hands it over, so it is always the newer of the two.
+  const { profile: shared, setProfile: setShared } = useProfile();
+  const calls = useSyncExternalStore(subscribeCallTexts, callTexts);
   // Round 4 P1-1, P1-2: a failed read is not "no profile" and not "no matches"; it gets its own state and a retry.
   const [loadError, setLoadError] = useState<HomeLoadErrorKind | null>(null);
 
@@ -165,25 +180,27 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
 
       if (profileData) {
         setProfile(profileData);
+        setShared(profileData);
         failing = 'matches';
         // Fetch matches, and the matches an action plan hangs on (those stay even when their grant expired).
-        const [{ data: matchesData, error: matchesError }, planMatchIds] = await Promise.all([
+        const [{ data: matchesData, error: matchesError }, planMatchIds, windows] = await Promise.all([
           supabase
             .from('grant_matches')
             .select('*, grants(*)')
             .eq('business_id', profileData.id)
             .order('match_score', { ascending: false }),
           fetchPlanMatchIds(profileData.id),
+          fetchGrantWindows(),
+          loadCallTexts(),
         ]);
 
         if (matchesError) {
           logger.error(matchesError);
           setLoadError('matches');
         } else if (matchesData) {
-          const rows = matchesData as unknown as MatchWithGrant[];
-          // Card [C]: without the plan list nothing is hidden, so a failed lookup never drops a started plan.
-          // Round 6 (Péter 18328): weak (< 50) and non-financial matches are hidden the same way, plans kept.
-          setMatches(sortFreshFirst(planMatchIds ? withoutWeakMatches(withoutExpired(rows, planMatchIds), planMatchIds) : rows));
+          // Round 12-10 (C1): the submission windows first, so everything below decides by the closing that counts.
+          const rows = (matchesData as unknown as MatchWithGrant[]).map((m) => (m.grants ? { ...m, grants: withWindows(m.grants, windows) } : m));
+          setLoaded({ rows, planMatchIds });
         }
       } else {
         navigation.replace('Onboarding');
@@ -194,11 +211,22 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
     } finally {
       setLoading(false);
     }
-  }, [navigation]);
+  }, [navigation, setShared]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const checked = shared && shared.id === profile?.id ? shared : profile;
+  const matches = useMemo(() => {
+    // Round 12-10 (C3): what surely rules the company out, from the profile as it is now: an answer given on a grant's
+    // details moves the grants at once, without a new search.
+    const rows: MatchWithGrant[] = checked ? withAwaiting(withExclusions(loaded.rows, calls, checked), calls) : loaded.rows;
+    const plans = loaded.planMatchIds;
+    // Card [C]: without the plan list nothing is hidden, so a failed lookup never drops a started plan.
+    // Round 6 (Péter 18328): weak (< 50) and non-financial matches are hidden the same way, plans kept.
+    return sortFreshFirst(plans ? withoutWeakMatches(withoutExpired(rows, plans), plans) : rows);
+  }, [loaded, calls, checked]);
 
   return { loading, loadError, profile, userProfile, setUserProfile, matches, fetchData };
 }

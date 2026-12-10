@@ -15,7 +15,8 @@ function startOfToday(now: Date): string {
 /** Reads the freshness; null when either read fails (then the line is not shown, it never shows a guess). */
 export async function fetchGrantFreshness(now: Date = new Date()): Promise<GrantFreshness | null> {
   try {
-    const [latest, open] = await Promise.all([
+    const [checkedAt, latest, open] = await Promise.all([
+      fetchGrantsCheckedAt(),
       supabase.from('grants').select('updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       supabase
         .from('grants')
@@ -26,7 +27,8 @@ export async function fetchGrantFreshness(now: Date = new Date()): Promise<Grant
     if (latest.error || open.error) return null;
     const updatedAt = (latest.data as { updated_at?: string | null } | null)?.updated_at;
     if (!updatedAt || Number.isNaN(new Date(updatedAt).getTime()) || typeof open.count !== 'number') return null;
-    return { updatedAt, openCount: open.count };
+    // The last check is the fresher news: a day without a change is not a day without a check.
+    return { updatedAt: checkedAt ?? updatedAt, openCount: open.count };
   } catch {
     return null;
   }

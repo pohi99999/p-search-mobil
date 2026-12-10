@@ -3,7 +3,7 @@ import { formatDeadline, type DeadlineInfo } from './deadline';
 import { PLACEHOLDER_MIN_FT, PROGRAMME_BUDGET_FT } from './grantAmount';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 
-export type TimelineGroup = 'urgent' | 'months' | 'later' | 'none' | 'expired';
+export type TimelineGroup = 'urgent' | 'months' | 'later' | 'none' | 'expired' | 'excluded';
 
 /** The groups' days: urgent within 30 days, then up to 90 days ("1-3 hónap"), then later. */
 export const URGENT_DAYS = 30;
@@ -15,6 +15,7 @@ export const TIMELINE_LABELS: Record<TimelineGroup, string> = {
   later: 'Később',
   none: 'Határidő nélkül',
   expired: 'Lejárt',
+  excluded: 'Kizáró ok miatt a végén',
 };
 
 export function timelineGroupOf(info: DeadlineInfo): TimelineGroup {
@@ -26,6 +27,8 @@ export function timelineGroupOf(info: DeadlineInfo): TimelineGroup {
 }
 
 export function timelineGroup(m: MatchWithGrant, now: Date = new Date()): TimelineGroup {
+  // Last on the list whatever their deadline is (matchExclusion), so they are one group, not a second "Sürgős".
+  if (m.exclusion_reason) return 'excluded';
   return timelineGroupOf(formatDeadline(m.grants?.deadline, now));
 }
 

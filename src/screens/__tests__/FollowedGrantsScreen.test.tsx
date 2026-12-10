@@ -93,6 +93,30 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     expect(deadlines).toEqual([`Beadás: ${new Date(2026, 10, 30).toLocaleDateString('hu-HU')} (még 9 nap)`, CLOSED_AT_SOURCE]);
   });
 
+  it('round 12-10 (C1): a deadline that moved since, a call that opens later, and an open window', async () => {
+    const day = (d: Date) => d.toLocaleDateString('hu-HU');
+    const link = (code: string) => `https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=${code}`;
+    const late = new Date(2027, 4, 4);
+    const row = (n: number, over: object) => ({ id: `g${n}`, title: `Pályázat ${n}`, deadline: late.toISOString(), source_closed_at: null, ...over });
+    const changed = { previous_deadline: new Date(2026, 10, 30).toISOString(), deadline_changed_at: new Date(2026, 10, 21, 11).toISOString() };
+    setFollowRemoteForTest(createMemoryFollowRemote({ pro: ['u1'] }).remote);
+    for (const n of [1, 2, 3, 4]) await followGrant('u1', match(n, late), true);
+    mockRows = [row(1, changed), row(2, { source_url: link('JTF') }), row(3, { source_url: link('GINOP') }), row(4, { ...changed, source_closed_at: '2026-11-20T00:00:00Z' })];
+    const w = (call_code: string, opens_at: Date, closes_at: Date) => ({ call_code, label: '', opens_at: opens_at.toISOString(), closes_at: closes_at.toISOString(), amount_min: null, amount_max: null, checked_on: '2026-11-21' });
+    const windows = [w('JTF', new Date(2027, 1, 1), new Date(2027, 9, 31)), w('GINOP', new Date(2026, 10, 1), new Date(2027, 1, 2))];
+    (supabase.from as jest.Mock).mockImplementation((t: string) => (t === 'grant_windows' ? { select: () => Promise.resolve({ data: windows, error: null }) } : grantsRead()));
+    const tree = await render();
+    const shown = (id: string) => tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === id).map((n) => n.props.children);
+    expect(shown('followed-deadline')).toEqual([
+      `Beadás: ${day(new Date(2027, 1, 2))} (még 73 nap)`,
+      `Beadás: ${day(late)} (még 164 nap)`,
+      `Nyílik: ${day(new Date(2027, 1, 1))}`,
+      CLOSED_AT_SOURCE,
+    ]);
+    // Only the first one moved: the last is closed, and then nothing else matters.
+    expect(shown('followed-changed').map((x) => x.replace(/\u00a0/g, ' '))).toEqual([`Módosult határidő: ${day(new Date(2026, 10, 30))} helyett ${day(late)}`]);
+  });
+
   it('a tap opens the detail view with the match; the remove button unfollows', async () => {
     await followGrant('u1', match(1, new Date(2026, 11, 20)), false);
     const tree = await render();

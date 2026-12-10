@@ -72,13 +72,19 @@ const source = (a: GrantAnswer): string => {
   return `a felhívás ${y}. ${m}. ${d}-i szövege alapján`;
 };
 
+/** The answer in one sentence, with the date of the text it comes from. Only for a call we have read. */
+const sentence = (a: GrantAnswer): string => `${eligibilityText(a.results)} (${source(a)}).`;
+
+/** The line a generated document carries when the call surely rules the company out; null otherwise. */
+export const documentNotice = (a: GrantAnswer): string | null => (a.verdict === 'excluded' ? `Figyelem! ${sentence(a)}` : null);
+
 /** The result in one sentence, and under it how a figure of ours that rules the company out was counted. */
 export function answerLead(a: GrantAnswer): string {
   if (a.verdict === null) {
     return `Ennek a kiírásnak a jogosultsági feltételeit nem ellenőriztük, ezért nem tudjuk, van-e kizáró ok. Nézd meg a felhívásban: ${a.unchecked.join(', ')}.`;
   }
   const notes = a.results.filter((r) => r.answer === 'fails' && r.derivedNote).map((r) => r.derivedNote);
-  return [`${eligibilityText(a.results)} (${source(a)}).`, ...notes].join('\n');
+  return [sentence(a), ...notes].join('\n');
 }
 
 /** The whole answer for the user, written by code: the first task of the plan, and the chat's last resort. */
