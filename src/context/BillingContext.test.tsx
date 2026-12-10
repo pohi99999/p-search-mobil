@@ -613,6 +613,31 @@ describe('BillingContext', () => {
       expect(await read('android', 'trial-user')).toEqual([true, true, true]);
     });
 
+    it('a purchase with no trial (web and phone) is on record; the phone with RevenueCat silent too', async () => {
+      mockTiers = { 'paid-no-trial': 'pro' };
+      const read = async (os: 'web' | 'android') => {
+        Platform.OS = os;
+        mockSession = { user: { id: 'paid-no-trial' } };
+        const ctx = (await renderProvider()).getContext();
+        return [ctx.isPro, ctx.subscribed, ctx.purchaseOnRecord];
+      };
+      expect(await read('web')).toEqual([true, true, true]);
+      (Purchases.getCustomerInfo as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      // isPro is false here (no trial, the store is silent), yet the purchase is on record: the delete card must warn
+      expect(await read('android')).toEqual([false, false, true]);
+    });
+
+    it('until the server row has answered, nothing is on record', async () => {
+      Platform.OS = 'web';
+      mockSession = { user: { id: 'slow-user' } };
+      mockTiers = { 'slow-user': 'pro' };
+      mockHoldIds = new Set(['slow-user']);
+      const { getContext } = await renderProvider();
+      expect(getContext().purchaseOnRecord).toBe(false);
+      await act(async () => { mockHeld['slow-user'](null); });
+      expect(getContext().purchaseOnRecord).toBe(true);
+    });
+
     it('pure helpers: isTrialActive and chooseSubscriptionOption', () => {
       const now = Date.parse('2026-12-03T12:00:00Z');
       expect(isTrialActive({ tier: 'free', trialStartedAt: 'x', trialEndsAt: '2026-12-03T12:00:01Z' }, now)).toBe(true);
