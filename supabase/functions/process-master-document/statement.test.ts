@@ -48,6 +48,14 @@ Deno.test("a computed EBITDA says so, and the model's 'there is no EBITDA' does 
   assertEquals(read({ notes: "  " }).notes, null);
 });
 
+Deno.test("the operating result is given as printed, never from the EBITDA, and not from a ledger", () => {
+  const result = (o: Record<string, unknown>) => normaliseStatement({ unit: "ezer Ft", document_type: "annual_report", ...o }, NOW).operating_result;
+  assertEquals(result({ operating_result: -500, depreciation: 100 }), -500000);
+  assertEquals(result({ ebitda: 900, depreciation: 100 }), null);
+  assertEquals(result({ operating_result: 500, document_type: "general_ledger" }), null);
+  assertEquals(result({ operating_result: 0, document_type: "income_statement" }), 0);
+});
+
 Deno.test("a zero is a figure, an impossible year or headcount is not", () => {
   const s = normaliseStatement({ unit: "Ft", net_revenue: 0, employee_count: 0, document_year: 2025 }, NOW);
   assertEquals([s.net_revenue, s.employee_count, s.document_year], [0, 0, 2025]);
