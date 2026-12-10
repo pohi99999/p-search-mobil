@@ -112,8 +112,7 @@ export const CHAT_ANSWER_RULE =
   `- Arról, hogy a cég indulhat-e egy pályázaton, csak a lenti JOGOSULTSÁGI ELLENŐRZÉS szerint beszélj, és annak soha ne mondj ellent, akkor sem, ha más adat vagy egy korábbi válaszod mást sugall (azt javítsd ki). Három válasz van: "Kizáró ok: ...", "Ezekben a feltételekben nem találtunk kizáró okot", "Nem tudjuk, hiányzik: ...". A "jogosult" és a "megfelelsz" szót ne írd le, és ne ígérd, hogy a cég indulhat.
 - Ha az ellenőrzés eredménye kizáró ok, és a kérdés a feltételekről vagy a beadásról szól, azzal kezdd a választ. Ha a feltételekről kérdeznek, add hozzá az "Ezt még nézd meg" pontokat és a felhívás dátumát.
 - Amelyik feltételt nem ellenőriztük, arról azt mondd, hogy nem ellenőriztük; ne azt, hogy nincs ilyen feltétel.
-- Ha a felhasználó most ad meg új cégadatot, az ellenőrzés a következő kérdésénél számol vele: ezt mondd meg, és ne számold ki helyette.
-- A cég számait (árbevétel, létszám) pontosan úgy írd, ahogy lent állnak; ha kerekítesz, tedd elé, hogy "kb.".`;
+- Ha a felhasználó most ad meg új cégadatot, az ellenőrzés a következő kérdésénél számol vele: ezt mondd meg, és ne számold ki helyette.`;
 
 /** For the plan: the app writes the answer into its first task, so the model writes the rest around it. */
 export const PLAN_ANSWER_RULE =
