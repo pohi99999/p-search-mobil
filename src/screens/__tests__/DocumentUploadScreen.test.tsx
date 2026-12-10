@@ -335,7 +335,9 @@ describe('DocumentUploadScreen', () => {
 
     it('announced as an alert, with buttons of 44 px', async () => {
       const { component } = await upload();
-      expect(banner(component).props).toMatchObject({ accessibilityRole: 'alert', accessibilityLiveRegion: 'assertive' });
+      // Only the two values: a failed assertion on the whole props would print the native tree and crash jest.
+      const { accessibilityRole, accessibilityLiveRegion } = banner(component).props;
+      expect([accessibilityRole, accessibilityLiveRegion]).toEqual(['alert', 'assertive']);
       const actions = component.root.findByType(Banner).props.actions as { contentStyle: object }[];
       expect(actions.map((a) => StyleSheet.flatten(a.contentStyle))).toEqual([{ minHeight: 44 }, { minHeight: 44 }]);
     });
@@ -387,7 +389,11 @@ describe('DocumentUploadScreen', () => {
     beforeEach(() => {
       const stored = { ...profile, yearly_revenue: 7500001, ebitda: 905000, raw_ocr_json: { document_year: 2025 } };
       written = { data: [stored], error: null };
-      eq = jest.fn(() => ({ select: () => Promise.resolve(written) }));
+      // Like PostgREST: without a list the whole row comes back, with one only its columns.
+      const asked = (columns?: string) => Array.isArray(written.data) && columns && columns !== '*'
+        ? { ...written, data: written.data.map((row: object) => Object.fromEntries(Object.entries(row).filter(([k]) => columns.split(',').includes(k)))) }
+        : written;
+      eq = jest.fn(() => ({ select: (columns?: string) => Promise.resolve(asked(columns)) }));
       update = jest.fn(() => ({ eq }));
       (supabase.from as jest.Mock).mockReturnValue({ update });
       // Like the real context: what the save puts in is what the screen reads next.
@@ -415,6 +421,12 @@ describe('DocumentUploadScreen', () => {
       expect(supabase.from).not.toHaveBeenCalled();
       expect(setProfile).not.toHaveBeenCalled();
       expect(trackCalls('document_uploaded')).toEqual([['document_uploaded', { ok: true }]]);
+    });
+
+    it('the revenue of a profile that only a statement filled is shown as the current one', async () => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: { ...profile, yearly_revenue: null, net_revenue: 7777000 }, loading: false, setProfile });
+      const { text } = await upload({ answer: answer() });
+      expect(text()).toContain(`Most a profilodban: ${(7777000).toLocaleString('hu-HU')} Ft`);
     });
 
     it('Save writes the corrected figures to the own profile, and the screen shows the stored row', async () => {
