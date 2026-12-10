@@ -33,7 +33,7 @@ export function ProfileStrength({ form }: { form: Partial<Record<ProfileFieldKey
       <Text variant="labelMedium" style={styles.label}>
         {`A találatot pontosító adatok: ${filled}/${total}`}
       </Text>
-      {/* A fixed-height box: on web Paper's ProgressBar is height: 100% (see TesterProgress, vc23 L1). */}
+      {/* A fixed-height box: on web Paper's ProgressBar is height: 100% (vc23 L1). */}
       <View style={styles.barBox}>
         <ProgressBar
           progress={filled / total}

@@ -1,12 +1,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { AccessibilityInfo, Animated, Platform } from 'react-native';
-import { HomeListHeader } from '../HomeListHeader';
 import { SearchAnnouncer } from '../SearchSummary';
 import { HomeEmptyState } from '../HomeEmptyState';
 import { AppearIn, APPEAR_MAX_STEPS, APPEAR_STEP_MS } from '../AppearIn';
-
-jest.mock('../TesterProgress', () => ({ TesterProgress: 'TesterProgress' }));
 
 // Every tree is unmounted after its test (the SettingsScreen.round2 "mounted" pattern). An AppearIn left mounted kept
 // its Animated.timing running past the Jest environment's teardown, and the next test file in the same worker failed
@@ -29,58 +26,8 @@ const textOf = (root: renderer.ReactTestRenderer) => JSON.stringify(root.toJSON(
 const has = (root: renderer.ReactTestRenderer, testID: string) =>
   root.root.findAll((n) => n.props.testID === testID).length > 0;
 
-// vc23 (Lumen L3): the "AI keresés kész" modal became a line on the screen.
+// vc23 (Lumen L3): the "AI keresés kész" modal became a line on the screen; round 12-10 (A4): the funnel (SearchFunnel).
 describe('search summary on the home screen', () => {
-  it('the list header shows the counts after a search that found something', async () => {
-    let root!: renderer.ReactTestRenderer;
-    await act(async () => {
-      root = create(<HomeListHeader showTester={false} lastSearch={{ matchesFound: 6, candidatesConsidered: 60 }} />);
-    });
-    expect(has(root, 'search-summary')).toBe(true);
-    expect(textOf(root)).toContain('A cégprofilodhoz legközelebb álló 60 kiírást értékeltük, 6 illik a cégedhez.');
-  });
-
-  // Ellenőr #268: with a list on screen, a search that found nothing gave no answer at all.
-  it('a search that found nothing gets the line too, with the none text', async () => {
-    let root!: renderer.ReactTestRenderer;
-    await act(async () => {
-      root = create(<HomeListHeader showTester={false} lastSearch={{ matchesFound: 0, candidatesConsidered: 54 }} />);
-    });
-    expect(has(root, 'search-summary')).toBe(true);
-    expect(textOf(root)).toContain('A cégprofilodhoz legközelebb álló 54 kiírást értékeltük, most egyik sem illik a cégedhez.');
-  });
-
-  it('the tester card is in the header when asked for, and only then', async () => {
-    let root!: renderer.ReactTestRenderer;
-    await act(async () => { root = create(<HomeListHeader showTester lastSearch={null} />); });
-    expect(root.root.findAll((n) => (n.type as unknown) === 'TesterProgress')).toHaveLength(1);
-    await act(async () => { root.update(<HomeListHeader showTester={false} lastSearch={null} />); });
-    expect(root.root.findAll((n) => (n.type as unknown) === 'TesterProgress')).toHaveLength(0);
-  });
-
-  it('no line before any search in this session', async () => {
-    let root!: renderer.ReactTestRenderer;
-    await act(async () => {
-      root = create(<HomeListHeader showTester={false} lastSearch={null} />);
-    });
-    expect(has(root, 'search-summary')).toBe(false);
-  });
-
-  it('the header keeps a place for the other status lines, below the summary', async () => {
-    const { Text } = require('react-native');
-    let root!: renderer.ReactTestRenderer;
-    await act(async () => {
-      root = create(
-        <HomeListHeader showTester={false} lastSearch={{ matchesFound: 2, candidatesConsidered: 40 }}>
-          <Text testID="other-line">Frissítve</Text>
-        </HomeListHeader>,
-      );
-    });
-    const json = textOf(root);
-    expect(json.indexOf('Frissítve')).toBeGreaterThan(-1);
-    expect(json.indexOf('40 nyitott')).toBeLessThan(json.indexOf('Frissítve'));
-  });
-
   it('the empty state names how many open grants were weighed', async () => {
     jest.useFakeTimers();
     let root!: renderer.ReactTestRenderer;

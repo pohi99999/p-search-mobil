@@ -21,13 +21,6 @@ export function nearestDeadlineDays(matches: MatchWithGrant[], now: Date = new D
   return best;
 }
 
-/** The summary's sentence: "55 nyitott kiírásból 5 illik a cégedhez." / without the open count "5 kiírás illik a cégedhez." */
-export function summaryLine(openCount: number | null, matchCount: number): string {
-  return openCount !== null && openCount >= matchCount
-    ? `${openCount} nyitott kiírásból ${matchCount} illik a cégedhez.`
-    : `${matchCount} kiírás illik a cégedhez.`;
-}
-
 /** "A legközelebbi határidő 9 nap múlva jár le." / "... ma jár le." */
 export function nearestLine(days: number): string {
   return days === 0 ? 'A legközelebbi határidő ma jár le.' : `A legközelebbi határidő ${days} nap múlva jár le.`;

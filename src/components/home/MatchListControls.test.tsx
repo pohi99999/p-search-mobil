@@ -1,7 +1,8 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { MatchListControls, huArticleForNumber, matchCountText } from './MatchListControls';
+import { MatchListControls, matchCountText } from './MatchListControls';
+import { huArticleForNumber } from '../../lib/huArticle';
 import { tokens } from '../../config/tokens';
 
 const kinds = [

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Icon, Modal, Portal, Text } from 'react-native-paper';
 import { SORT_LABELS, type KindOption, type MatchSort } from '../../lib/matchSort';
+import { huArticleForNumber } from '../../lib/huArticle';
 import type { GrantKind } from '../../lib/grantKind';
 import { tokens } from '../../config/tokens';
 
@@ -25,18 +26,6 @@ export const SORT_PHRASES: Record<MatchSort, string> = {
 };
 /** The sheet lists the timeline's own order first. */
 const SHEET_SORTS: MatchSort[] = ['deadline', 'recommended', 'amount'];
-
-/**
- * The Hungarian article before a number written in digits: "az" when the number is read with a vowel first (1 egy,
- * 5 öt, 50 ötven, 500, 1000 ezer, 1 000 000 egymillió), "a" otherwise (2, 10 tíz, 100 száz, 2000 kétezer).
- * Ellenőr 10165 (b): "a 5 közül" was wrong.
- */
-export function huArticleForNumber(n: number): 'a' | 'az' {
-  const s = String(Math.abs(Math.trunc(n)));
-  if (s[0] === '5') return 'az';
-  if (s[0] === '1' && s.length % 3 === 1) return 'az';
-  return 'a';
-}
 
 /** "5 találat" or, with a filter on, "2 találat a 4 közül" / "2 találat az 5 közül". */
 export function matchCountText(shown: number, total: number): string {
