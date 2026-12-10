@@ -24,6 +24,15 @@ export const SIDE_RAIL_WIDTH = 88;
  */
 export const FULL_MENU_MIN_WIDTH = 1200;
 
+/**
+ * Where the menu's short label differs from the title of the screen it opens, its spoken name has both. The visible
+ * label stands first (WCAG 2.5.3).
+ */
+export const MENU_FULL_NAME: Partial<Record<TabRoute, string>> = {
+  FollowedGrants: 'Követett: Saját pályázataim',
+  DocumentUpload: 'Iratok: Dokumentum feltöltése',
+};
+
 type MenuNavigation = Pick<RootStackNavigationProp, 'navigate' | 'popTo' | 'replace'>;
 
 /** The home screen stays in the stack, so the picked grant and the loaded list are there on the way back. */
@@ -85,7 +94,7 @@ export function SideMenu({ current, navigation, isPro, searching = false, onSear
               onPress={() => openFromMenu(navigation, current, t.route)}
               // Not a "link": react-native-web leaves Enter on that role to the browser, which does nothing without an href.
               accessibilityRole="button"
-              accessibilityLabel={t.label}
+              accessibilityLabel={MENU_FULL_NAME[t.route] ?? t.label}
               aria-current={active ? 'page' : undefined}
               testID={`menu-${t.route}`}
               style={({ pressed }) => [item, t.route === 'Settings' && styles.last, (active || pressed) && styles.active]}

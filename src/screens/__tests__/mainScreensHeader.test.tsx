@@ -7,6 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DocumentUploadScreen } from '../DocumentUploadScreen';
 import { FollowedGrantsScreen } from '../FollowedGrantsScreen';
 import { SettingsScreen } from '../SettingsScreen';
+import { MENU_FULL_NAME } from '../../components/SideMenu';
+import { TABS } from '../../components/AppTabBar';
 
 let mockMode: 'wide' | 'compact' = 'wide';
 jest.mock('../../lib/layoutMode', () => ({ ...jest.requireActual('../../lib/layoutMode'), useLayoutMode: () => mockMode }));
@@ -48,7 +50,7 @@ async function open(Screen: React.ComponentType<never>, name: string) {
   const title = t.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading' && n.props['aria-level'] === 1)[0];
   let box = title.parent;
   while (box && StyleSheet.flatten(box.props.style)?.flexDirection !== 'row') box = box.parent;
-  return { t, navigation, header: StyleSheet.flatten(box!.props.style), back: (id: string) => t.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function') };
+  return { t, navigation, title: [title.props.children].flat().join(''), header: StyleSheet.flatten(box!.props.style), back: (id: string) => t.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function') };
 }
 
 describe.each(SCREENS)('%s', (name, Screen, id) => {
@@ -57,6 +59,12 @@ describe.each(SCREENS)('%s', (name, Screen, id) => {
     const { header, back } = await open(Screen as never, name);
     expect(back(id)).toHaveLength(0);
     expect(header).toMatchObject({ paddingHorizontal: 16, elevation: 0 });
+  });
+
+  it("the menu's name for it has the screen's title", async () => {
+    mockMode = 'wide';
+    const { title } = await open(Screen as never, name);
+    expect(MENU_FULL_NAME[name] ?? TABS.find((tab) => tab.route === name)!.label).toContain(title);
   });
 
   it('a phone: the back arrow is there and goes back', async () => {
