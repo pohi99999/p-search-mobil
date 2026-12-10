@@ -119,7 +119,7 @@ export function authPromiseLines(platform: string = Platform.OS, weeklyEmailLive
         : 'A követett pályázataid határidejét egy helyen látod, és kiemeljük a hamarosan lejárókat.',
     },
     platform === 'web'
-      ? { icon: 'file-document-edit-outline', title: 'Pro, ha komolyra fordul.', text: 'Pro a mobilappban: akcióterv és dokumentumvázlat a beadáshoz.' }
+      ? { icon: 'file-document-edit-outline', title: 'Pro, ha komolyra fordul.', text: 'Akcióterv és dokumentumvázlat a beadáshoz, 14 napig ingyen, kártya nélkül.' }
       : {
           icon: 'file-document-edit-outline',
           title: 'Pro, ha komolyra fordul.',

@@ -39,6 +39,9 @@ export interface ProfileRow {
   tax_number: string | null;
   yearly_revenue: number | null;
   net_revenue: number | null;
+  ebitda: number | null;
+  equity: number | null;
+  employee_count: number | null;
   raw_ocr_json: Record<string, unknown> | null;
 }
 
@@ -199,10 +202,15 @@ export async function handleDocument(req: Request, deps: DocumentDeps): Promise<
       saved: profile.raw_ocr_json,
     });
 
+    // A ledger is a working state: next to the saved annual report of the same (or a later) year it may only fill in
+    // what that report left empty. Build 26 and older has no screen to ask on; the newer app shows both figures.
+    const keepReport = warnings.includes('ledger_over_statement');
     if (!review) {
-      const patch: Record<string, unknown> = { raw_ocr_json: statement, updated_at: now.toISOString() };
+      const patch: Record<string, unknown> = { updated_at: now.toISOString() };
+      if (!keepReport) patch.raw_ocr_json = statement;
       for (const field of ['net_revenue', 'ebitda', 'equity', 'employee_count'] as const) {
-        if (statement[field] !== null) patch[field] = statement[field];
+        const known = field === 'net_revenue' ? profile.yearly_revenue ?? profile.net_revenue : profile[field];
+        if (statement[field] !== null && !(keepReport && known !== null)) patch[field] = statement[field];
       }
       await deps.updateProfile(profile.id, patch);
       log(`Cégprofil frissítve a következő mezőkkel: ${Object.keys(patch).join(', ')}`);
@@ -223,6 +231,8 @@ export async function handleDocument(req: Request, deps: DocumentDeps): Promise<
       document_id: docId,
       message: review
         ? 'A dokumentumot elolvastuk. Nézd át a számokat, és mentsd el.'
+        : keepReport
+        ? 'A főkönyvi kivonatot elolvastuk. A mentett éves beszámolód számait megtartottuk, mert az a pontosabb.'
         : `${profile.company_name ?? 'A cég'} pénzügyi adatai sikeresen feldolgozva és frissítve.`,
       extracted_data: statement,
       // As printed on the document, so the user can see whose statement it is. Not stored.
