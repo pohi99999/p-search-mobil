@@ -1,10 +1,12 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { COMPANY_SIZE_LABELS, COUNTIES, LEGAL_FORM_LABELS } from '../eligibility';
-import { callTextSource, ELIGIBILITY_QUESTIONS, fetchCallTexts } from '../eligibilityData';
+import { callTextSource, ELIGIBILITY_QUESTIONS, fetchCallTexts, parseAnswer, saveEligibilityAnswers } from '../eligibilityData';
 
 const mockSelect = jest.fn();
-const mockFrom = jest.fn((_table: string) => ({ select: mockSelect }));
+const mockSaved = jest.fn();
+const mockUpdate = jest.fn((_values: object) => ({ eq: (column: string, id: string) => ({ select: () => ({ single: () => mockSaved(column, id) }) }) }));
+const mockFrom = jest.fn((_table: string) => ({ select: mockSelect, update: mockUpdate }));
 jest.mock('../supabase', () => ({ supabase: { from: (table: string) => mockFrom(table) } }));
 
 const MIGRATION = readFileSync(join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261210180000_eligibility.sql'), 'utf8');
@@ -33,6 +35,42 @@ describe('the questions', () => {
     expect(question('project_county').options.find((o) => o.value === 'Pest')?.label).toBe('Pest vármegye');
     expect(question('project_county').options[0]).toEqual({ value: 'Budapest', label: 'Budapest' });
     for (const q of ELIGIBILITY_QUESTIONS) expect(q.number === null).toBe(q.options.length > 0);
+  });
+});
+
+describe('a typed answer', () => {
+  const parsed = (field: string, texts: string[]) => texts.map((t) => parseAnswer(question(field), t));
+
+  it('the average headcount may be a fraction, with a comma or a dot', () => {
+    expect(parsed('avg_headcount', ['4,5', '4.5 fő', '0', '12 fő', '1.500', '1 500', ''])).toEqual([4.5, 4.5, 0, 12, 1500, 1500, null]);
+    expect(parsed('avg_headcount', ['-1', '-1,5', 'sok', '4,5,6'])).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('closed years are whole, the operating result may be a loss', () => {
+    expect(parsed('closed_years', ['3', '3 év', '0', ' '])).toEqual([3, 3, 0, null]);
+    expect(parsed('closed_years', ['2,5', '-1'])).toEqual([undefined, undefined]);
+    expect(parsed('operating_result', ['-1 200 000 Ft', '\u22125.000.000', '12 000 000', '1,5'])).toEqual([-1200000, -5000000, 12000000, undefined]);
+  });
+
+  it('a question with options has no number', () => {
+    expect(parsed('company_size', ['3'])).toEqual([undefined]);
+  });
+});
+
+describe('saving', () => {
+  it('writes the given answers only, on the own profile, and gives the row back', async () => {
+    mockSaved.mockResolvedValueOnce({ data: { id: 'b1', closed_years: 2, closed_years_on: '2026-12-10' }, error: null });
+    expect(await saveEligibilityAnswers('b1', { closed_years: 2, company_size: null })).toEqual({ id: 'b1', closed_years: 2, closed_years_on: '2026-12-10' });
+    expect(mockFrom).toHaveBeenLastCalledWith('business_profiles');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ closed_years: 2, company_size: null });
+    expect(mockSaved).toHaveBeenLastCalledWith('id', 'b1');
+  });
+
+  it('a refused or lost write is null, never a success', async () => {
+    mockSaved.mockResolvedValueOnce({ data: null, error: { code: 'PGRST204' } });
+    expect(await saveEligibilityAnswers('b1', { closed_years: 2 })).toBeNull();
+    mockSaved.mockRejectedValueOnce(new Error('offline'));
+    expect(await saveEligibilityAnswers('b1', { closed_years: 2 })).toBeNull();
   });
 });
 
