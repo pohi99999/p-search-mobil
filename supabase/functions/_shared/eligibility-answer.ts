@@ -72,13 +72,19 @@ const source = (a: GrantAnswer): string => {
   return `a felhívás ${y}. ${m}. ${d}-i szövege alapján`;
 };
 
+/** The answer in one sentence, with the date of the text it comes from. Only for a call we have read. */
+const sentence = (a: GrantAnswer): string => `${eligibilityText(a.results)} (${source(a)}).`;
+
+/** The line a generated document carries when the call surely rules the company out; null otherwise. */
+export const documentNotice = (a: GrantAnswer): string | null => (a.verdict === 'excluded' ? `Figyelem! ${sentence(a)}` : null);
+
 /** The answer for the user, written by code: the first task of the plan, and the chat's last resort. */
 export function answerText(a: GrantAnswer): string {
   if (a.verdict === null) {
     return `Ennek a kiírásnak a jogosultsági feltételeit nem ellenőriztük, ezért nem tudjuk, van-e kizáró ok. Nézd meg a felhívásban: ${a.unchecked.join(', ')}.`;
   }
   const notes = a.results.filter((r) => r.answer === 'fails' && r.derivedNote).map((r) => r.derivedNote);
-  const parts = [`${eligibilityText(a.results)} (${source(a)}).`, ...notes];
+  const parts = [sentence(a), ...notes];
   if (a.checks.length > 0) parts.push(`Ezt még nézd meg: ${a.checks.join(' ')}`);
   return parts.join('\n');
 }
