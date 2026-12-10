@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 import { tokens } from '../../config/tokens';
 
+jest.mock('../../hooks/useMatchGrant', () => ({ useMatchGrant: () => null }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => ({ profile: { id: 'bp1' } }) }));
 jest.mock('../../hooks/useCopilotChat', () => ({
   useCopilotChat: () => ({

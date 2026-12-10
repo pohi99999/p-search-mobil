@@ -17,5 +17,5 @@ export const formatChatErrorMessage = (err: unknown): string => {
 
   // Card [J]: the raw error ("Failed to send a request to the Edge Function") reached the chat bubble in English.
   // It is logged by the caller (useCopilotChat logger.error); the user gets one plain Hungarian sentence.
-  return 'Sajnálom, most nem érem el a P-Search asszisztenst. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.';
+  return 'Sajnálom, a Copilot most nem érhető el. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.';
 };
