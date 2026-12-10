@@ -14,12 +14,19 @@ export const PROFILE_FIELDS: { key: ProfileFieldKey; label: string; numeric: boo
 
 type ProfileLike = Pick<BusinessProfile, ProfileFieldKey>;
 
-const isEmpty = (v: unknown): boolean => v === null || v === undefined || String(v).trim() === '' || (typeof v === 'number' && v <= 0);
+/**
+ * The company's ONE revenue (the server's rule: _shared/company-context.ts companyRevenue). net_revenue, read from a
+ * statement by an app before build 27, only fills in when yearly_revenue is empty.
+ */
+export const profileRevenue = (p: Pick<BusinessProfile, 'yearly_revenue' | 'net_revenue'>): number | null =>
+  p.yearly_revenue ?? p.net_revenue ?? null;
 
-/** The key fields that are empty (an empty string, null, or a non-positive number). */
-export function missingProfileFields(profile: ProfileLike | null | undefined): ProfileFieldKey[] {
+const isEmpty = (v: unknown): boolean => v === null || v === undefined || String(v).trim() === '' || (typeof v === 'number' && v < 0);
+
+/** The key fields that are empty (an empty string, null, or a negative number); 0 employees is an answer. */
+export function missingProfileFields(profile: (ProfileLike & Pick<BusinessProfile, 'net_revenue'>) | null | undefined): ProfileFieldKey[] {
   if (!profile) return [];
-  return PROFILE_FIELDS.filter((f) => isEmpty(profile[f.key])).map((f) => f.key);
+  return PROFILE_FIELDS.filter((f) => isEmpty(f.key === 'yearly_revenue' ? profileRevenue(profile) : profile[f.key])).map((f) => f.key);
 }
 
 export type ProfileForm = Partial<Record<ProfileFieldKey, string>>;
@@ -46,7 +53,7 @@ export function profileUpdateFromForm(form: ProfileForm): { ok: true; update: Pa
     if (!raw) continue;
     if (f.numeric) {
       const digits = raw.replace(/[\s.]/g, ''); // \s covers the no-break space too
-      if (!/^\d+$/.test(digits) || Number(digits) <= 0) return { ok: false, error: `${f.label}: egész számot adj meg.` };
+      if (!/^\d+$/.test(digits)) return { ok: false, error: `${f.label}: egész számot adj meg.` };
       (update as Record<string, unknown>)[f.key] = Number(digits);
     } else {
       (update as Record<string, unknown>)[f.key] = raw;

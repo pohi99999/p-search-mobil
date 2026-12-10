@@ -9,7 +9,7 @@ const OWN_PROFILE = 'bp-own';
 const OTHER_PROFILE = 'bp-other';
 
 // deno-lint-ignore no-explicit-any
-type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[] };
+type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }> };
 
 function setup(w: World) {
   const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[] };
@@ -31,7 +31,7 @@ function setup(w: World) {
     return table === 'grants' && select.includes('title') ? rows.map((r) => Object.fromEntries(select.split(', ').map((c) => [c, r[c] ?? null]))) : rows;
   };
   const serviceClient = {
-    rpc: (name: string) => { calls.rpc.push(name); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
+    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
     from: (table: string) => {
       let select = '';
       const f: Record<string, string> = {};
@@ -202,4 +202,23 @@ Deno.test('without a match, the similar grants have the closing that counts too'
   const tables = { grant_windows: WINDOWS, grants: [G213] };
   const r = await chat({ matchBusinessId: null, tables, hits: [{ grant_id: 'g-1', content: 'Részlet.', similarity: 0.7 }] }, [says('Szia!')], {});
   assertStringIncludes(r.prompts[0], '- Pályázat címe: GINOP Plusz 2.1.3 (beadási határidő: 2098. 02. 02. 12:00)\n  Tartalom: Részlet.');
+});
+
+// Ellenőr 11364 (E16, E17): Postgres quotes the refused value too.
+Deno.test('a knowledge search that fails in the database, or throws, does not put its text next to a good reply', async () => {
+  const reply = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ reply: 'Szia!' }) }] }, finishReason: 'STOP' }] };
+  const cases: [string, NonNullable<World['search']>][] = [
+    ['rpc_error', () => Promise.resolve({ data: null, error: { code: '22P02', message: QUOTED } })],
+    ['rpc_exception', () => Promise.reject(new TypeError(QUOTED))],
+  ];
+  for (const [field, search] of cases) {
+    const { deps } = setup({ matchBusinessId: null, search });
+    const res = await withModel(
+      (url) => new Response(JSON.stringify(url.includes('embed') ? { embedding: { values: Array(768).fill(0.1) } } : reply), { headers: { 'Content-Type': 'application/json' } }),
+      () => handler(req({ message: 'Szia' }), withKey(deps)),
+    );
+    const body = await res.json();
+    assertEquals([res.status, body.reply, body.debug[field]], [200, 'Szia!', 'failed']);
+    assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
+  }
 });

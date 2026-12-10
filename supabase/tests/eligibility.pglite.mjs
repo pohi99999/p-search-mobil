@@ -1,4 +1,4 @@
-// The quick check's migration (20261210180000) on a real Postgres engine (PGlite): the new answers on the profile, the
+// The quick check's migrations (20261210180000, and the five sentences of 20261210190000) on a real Postgres engine (PGlite): the new answers on the profile, the
 // rules read from the calls, who may read and write them (two users, a visitor), the switch of the two conditions that
 // wait for their verification, and the rollback the migration's header describes.
 //
@@ -14,6 +14,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MIGRATION = readFileSync(join(ROOT, 'supabase', 'migrations', '20261210180000_eligibility.sql'), 'utf8');
+const SENTENCES = readFileSync(join(ROOT, 'supabase', 'migrations', '20261210190000_eligibility_sentences.sql'), 'utf8');
 const FIXTURE_FILE = join(ROOT, 'src', 'lib', '__tests__', 'fixtures', 'callTexts.json');
 
 const A = '11111111-1111-1111-1111-111111111111';
@@ -42,6 +43,7 @@ const FIXTURE = `
 
 let db;
 let original;
+let firstChecks;
 const rows = async (q, p) => (await db.query(q, p)).rows;
 const one = async (q, p) => (await rows(q, p))[0];
 /** Runs as an API role; the changes are kept only with `keep`. */
@@ -57,6 +59,7 @@ const as = async (role, user, statement, keep = false) => {
   }
 };
 const OLD_COLUMNS = 'id, user_id, company_name, employee_count, yearly_revenue, net_revenue, ebitda, equity';
+const CHECKS = 'select * from public.grant_call_checks order by call_code, position';
 const TABLES = ['grant_call_texts', 'grant_call_rules', 'grant_call_checks'];
 
 before(async () => {
@@ -65,6 +68,9 @@ before(async () => {
   original = await rows(`select ${OLD_COLUMNS} from public.business_profiles order by user_id`);
   await db.exec(MIGRATION);
   await db.exec(MIGRATION); // a replay changes nothing and does not fail
+  firstChecks = await rows(CHECKS);
+  await db.exec(SENTENCES);
+  await db.exec(SENTENCES);
 });
 after(async () => { await db?.close(); });
 
@@ -188,9 +194,30 @@ test('two users: each reads and writes only the own answers, both read the same 
   }
 });
 
+// The statements of a migration's "-- ROLLBACK" comment.
+const rollbackOf = (sql, end) => sql.slice(sql.indexOf('-- ROLLBACK'), sql.indexOf(end)).split('\n').slice(1).filter((l) => l.startsWith('--   ')).map((l) => l.replace(/^--/, '')).join('\n');
+
+test('the second check changes five sentences and nothing else, and its rollback puts them back', async () => {
+  const now = await rows(CHECKS);
+  const changed = now.filter((x, i) => x.sentence !== firstChecks[i].sentence);
+  assert.deepEqual(changed.map((x) => `${x.call_code} ${x.position}`), ['2025-1.1.1-BAY_VOUCHER 4', 'GINOP_PLUSZ-2.1.3-24 1', 'GINOP_PLUSZ-2.1.3-24 4', 'KEHOP_PLUSZ-4.1.6-25 3', 'KEHOP_PLUSZ-5.1.0-26 2']);
+  assert.deepEqual(now.map((x, i) => ({ ...x, sentence: firstChecks[i].sentence })), firstChecks);
+  await db.exec('begin');
+  await db.exec(rollbackOf(SENTENCES, 'DO $$'));
+  assert.deepEqual(await rows(CHECKS), firstChecks);
+  await db.exec('rollback');
+});
+
+test('without one of the five rows the sentences stop with an error and change nothing', async () => {
+  const before = await rows(CHECKS);
+  await db.exec(`begin; delete from public.grant_call_checks where call_code = 'KEHOP_PLUSZ-5.1.0-26' and position = 2`);
+  await assert.rejects(db.exec(SENTENCES), /5 rows expected, 4 found/);
+  await db.exec('rollback');
+  assert.deepEqual(await rows(CHECKS), before);
+});
+
 test('the rollback from the header: the new tables and columns go, every old value stays', async () => {
-  const header = MIGRATION.slice(MIGRATION.indexOf('-- ROLLBACK'), MIGRATION.indexOf('ALTER TABLE public.business_profiles\n'));
-  const statements = header.split('\n').slice(1).filter((l) => l.startsWith('--   ')).map((l) => l.replace(/^--/, '')).join('\n');
+  const statements = rollbackOf(MIGRATION, 'ALTER TABLE public.business_profiles\n');
   assert.match(statements, /DROP TABLE IF EXISTS public\.grant_call_checks/);
   await db.exec(statements);
   const left = await rows(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'business_profiles' order by ordinal_position`);

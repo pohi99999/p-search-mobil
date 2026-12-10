@@ -1,6 +1,7 @@
 // The "is this right?" step after a financial statement was read (round 12-10, B1): what the user may correct, how
 // their text becomes numbers, and what exactly is saved. No React here.
 import type { BusinessProfile } from '../types/database';
+import { profileRevenue } from './profileCompleteness';
 
 export type StatementWarning =
   | 'other_company'
@@ -23,6 +24,8 @@ export interface Statement {
   notes: string | null;
   document_type?: 'balance_sheet' | 'general_ledger' | 'income_statement' | 'other';
   unit_factor?: 1 | 1000 | 1000000;
+  /** The EBITDA is not printed: the function added the depreciation to the operating result. */
+  ebitda_computed?: boolean;
   employee_count_printed?: number | null;
 }
 
@@ -43,6 +46,27 @@ export function formFromStatement(s: Statement): ReviewForm {
   };
 }
 
+/** What the profile holds now, in the shape the review edits; the year is the last saved statement's. */
+export function statementFromProfile(p: BusinessProfile): Statement {
+  const last = p.raw_ocr_json as Partial<Statement> | null | undefined;
+  return {
+    extraction_confidence: null,
+    notes: null,
+    ...last,
+    net_revenue: profileRevenue(p),
+    ebitda: p.ebitda ?? null,
+    equity: p.equity ?? null,
+    employee_count: p.employee_count ?? null,
+    document_year: last?.document_year ?? null,
+  };
+}
+
+/** Does the profile hold any financial figure? The headcount alone is not one. */
+export const hasFinancials = (p: BusinessProfile): boolean => {
+  const s = statementFromProfile(p);
+  return s.net_revenue !== null || s.ebitda !== null || s.equity !== null;
+};
+
 /** "45 000 000 Ft", "45.000.000" or "-300" as a whole number; null for empty, undefined for anything else. */
 export function parseWhole(text: string): number | null | undefined {
   let t = text.replace(/\s/g, '').replace(/(?:ft|fő)\.?$/i, '').replace(/[−–]/g, '-');
@@ -62,8 +86,14 @@ export type ReviewErrors = Partial<Record<ReviewField | 'form', string>>;
  * What to save from the form. An empty field changes nothing: "not in this document" must not erase what we know.
  * The confirmed revenue replaces `yearly_revenue`, the figure the user sees and edits in the profile; the older
  * `net_revenue` column is emptied with it, so that two different revenues never stand side by side.
+ * `clearEmpty`: the user edits the profile's own figures, where an emptied field means "remove it".
  */
-export function reviewUpdates(form: ReviewForm, statement: Statement, now: Date): { updates: ReviewUpdates } | { errors: ReviewErrors } {
+export function reviewUpdates(
+  form: ReviewForm,
+  statement: Statement,
+  now: Date,
+  { clearEmpty = false }: { clearEmpty?: boolean } = {},
+): { updates: ReviewUpdates } | { errors: ReviewErrors } {
   const errors: ReviewErrors = {};
   const money = (field: 'revenue' | 'ebitda' | 'equity'): number | null => {
     const n = parseWhole(form[field]);
@@ -78,15 +108,15 @@ export function reviewUpdates(form: ReviewForm, statement: Statement, now: Date)
   const year = parseWhole(form.year);
   if (year === undefined || (year !== null && (year < 1990 || year > now.getFullYear() + 1))) errors.year = 'Négyjegyű évszámot írj, például 2025.';
   if (Object.keys(errors).length > 0) return { errors };
-  if (revenue === null && ebitda === null && equity === null && (employees ?? null) === null) {
+  if (!clearEmpty && revenue === null && ebitda === null && equity === null && (employees ?? null) === null) {
     return { errors: { form: 'Írj be legalább egy adatot, vagy válaszd a „Nem mentem” gombot.' } };
   }
   return {
     updates: {
-      ...(revenue !== null ? { yearly_revenue: revenue, net_revenue: null } : {}),
-      ...(ebitda !== null ? { ebitda } : {}),
-      ...(equity !== null ? { equity } : {}),
-      ...(employees !== null ? { employee_count: employees } : {}),
+      ...(clearEmpty || revenue !== null ? { yearly_revenue: revenue, net_revenue: null } : {}),
+      ...(clearEmpty || ebitda !== null ? { ebitda } : {}),
+      ...(clearEmpty || equity !== null ? { equity } : {}),
+      ...(clearEmpty || (employees ?? null) !== null ? { employee_count: employees ?? null } : {}),
       raw_ocr_json: { ...statement, net_revenue: revenue, ebitda, equity, employee_count: employees ?? null, document_year: year ?? null },
     },
   };
