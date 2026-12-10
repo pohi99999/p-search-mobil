@@ -24,6 +24,7 @@ import { generateEmbedding, parseJsonFromModel } from './gemini.ts';
 import { generateText } from './llm.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
+import { companyRevenue } from './company-context.ts';
 
 /** Minimal shape of the Supabase client methods this module relies on. */
 // deno-lint-ignore no-explicit-any
@@ -105,8 +106,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
     `Cégnév: ${profile.company_name ?? 'Nincs megadva'}`,
     `Főtevékenység (TEÁOR): ${profile.industry_code ?? 'Nincs megadva'}`,
     `Alkalmazottak száma: ${profile.employee_count ?? 'Nincs megadva'}`,
-    `Éves árbevétel: ${fmt(profile.yearly_revenue)}`,
-    `Nettó árbevétel (mérlegből): ${fmt(profile.net_revenue)}`,
+    `Éves árbevétel: ${fmt(companyRevenue(profile))}`,
     `EBITDA: ${fmt(profile.ebitda)}`,
     `Saját tőke: ${fmt(profile.equity)}`,
     `Fejlesztési célok: ${profile.goals ?? 'Nincs megadva'}`,
