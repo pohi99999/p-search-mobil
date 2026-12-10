@@ -10,6 +10,7 @@ import {
   TEGEZES_RULE,
 } from './chat-context.ts';
 import { companyContext } from './company-context.ts';
+import { CHAT_ANSWER_RULE } from './eligibility-answer.ts';
 
 // Copilot card (vc 18 E2E, Lumen 4800; Brunella 4802/4853).
 const CUTOFF = '2026-10-24T22:00:00.000Z'; // Budapest 2026-10-25 00:00
@@ -140,4 +141,24 @@ Deno.test('the sample reply asks for no company data', () => {
   const p = promptFor(LUMEN);
   const sample = p.slice(p.indexOf('Példa a kimenetre:'));
   assert(!/árbevétel|cég formáj|cégform/.test(sample), sample);
+});
+
+Deno.test('a call with windows: the opening is named, in the discussed grant and in the knowledge', () => {
+  const g: ChatGrant = { id: 'w', title: 'W', opens_at: '2027-04-02T07:00:00Z', deadline: '2027-05-04T10:00:00Z' };
+  assert(chatGrantContext(g).includes('Benyújtás kezdete: 2027. 04. 02. 09:00 (előtte nem adható be)\nBeadási határidő: 2027. 05. 04. 12:00'), chatGrantContext(g));
+  assert(!chatGrantContext(BAY).includes('Benyújtás kezdete'));
+  const r = buildRagContext({ own: null, hits: [hit('w', 0.7)], grants: new Map([['w', g]]), cutoffIso: CUTOFF });
+  assert(r.text.includes('W (a benyújtás kezdete: 2027. 04. 02. 09:00, beadási határidő: 2027. 05. 04. 12:00)'), r.text);
+});
+
+Deno.test('the company form and the county given for the eligibility check are not asked again', () => {
+  assert(profileAskRule({ ...LUMEN, legal_form: 'company' }).includes('részletekre: székhely/telephely régió.'));
+  assert(profileAskRule({ ...LUMEN, project_county: 'Vas' }).includes('részletekre: cégforma.'));
+  assertEquals(profileAskRule({ ...LUMEN, legal_form: 'company', project_county: 'Vas' }), '- A cégadatokat, amelyek lent szerepelnek, ne kérdezd meg újra, hanem használd őket.');
+});
+
+Deno.test('the eligibility answer is in the prompt, its rule also without a grant', () => {
+  const p = buildChatSystemPrompt({ company: '', grant: 'G', rag: 'R', tasks: '', eligibility: 'JOGOSULTSÁGI ELLENŐRZÉS: X' });
+  assert(p.includes('JOGOSULTSÁGI ELLENŐRZÉS: X\n'), p);
+  for (const q of [p, buildChatSystemPrompt({ company: '', grant: '', rag: '', tasks: '' })]) assert(q.includes(CHAT_ANSWER_RULE));
 });
