@@ -718,4 +718,24 @@ describe('useHomeData', () => {
     expect(announce).toHaveBeenCalledWith('A cégprofilodhoz legközelebb álló 54 kiírást értékeltük, most egyik sem illik a cégedhez.');
     announce.mockRestore();
   });
+
+  // Round 12-10 (C1): the windows are put on before anything decides by the deadline.
+  it('a call whose one deadline has passed stays on the list while a window is ahead; a failed window read changes nothing', async () => {
+    const source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=JTF';
+    const rows = [
+      { id: 'a', status: 'new', match_score: 90, grants: { deadline: '2020-01-01T00:00:00Z', source_url } },
+      { id: 'b', status: 'new', match_score: 80, grants: { deadline: '2999-01-01T00:00:00Z', source_url: null } },
+    ];
+    setupSupabaseMocks(null, mockBusinessProfile, mockUserProfile, null, rows);
+    const tables = (supabase.from as jest.Mock).getMockImplementation()!;
+    const answer = { data: [{ call_code: 'JTF', label: '', opens_at: '2998-01-01T00:00:00Z', closes_at: '2998-06-01T00:00:00Z', amount_min: null, amount_max: null, checked_on: '2026-12-10' }], error: null as unknown };
+    (supabase.from as jest.Mock).mockImplementation((t: string) => (t === 'grant_windows' ? { select: async () => answer } : tables(t)));
+    const first = renderHook(() => useHomeData(mockNavigation));
+    await waitFor(() => expect(first.result.current.matches.map((m) => m.id)).toEqual(['a', 'b']));
+    expect(first.result.current.matches[0].grants).toMatchObject({ deadline: '2998-06-01T00:00:00Z', opens_at: '2998-01-01T00:00:00Z' });
+    answer.error = { message: 'no such table' };
+    const second = renderHook(() => useHomeData(mockNavigation));
+    await waitFor(() => expect(second.result.current.matches.map((m) => m.id)).toEqual(['b']));
+    expect(second.result.current.loadError).toBeNull();
+  });
 });

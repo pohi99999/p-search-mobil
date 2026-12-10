@@ -70,6 +70,39 @@ async function renderScreen(match: MatchWithGrant, navigation = createNavigation
   return { tree: tree!, text, navigation, byTestId };
 }
 
+describe('GrantDetailScreen submission windows (round 12-10, C1)', () => {
+  beforeEach(() => {
+    (useBilling as jest.Mock).mockReturnValue({ isPro: true });
+    (useProfile as jest.Mock).mockReturnValue({ profile: null });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    jest.setSystemTime(NOW);
+  });
+  afterEach(() => jest.useRealTimers());
+  const shown = (tree: renderer.ReactTestRenderer, id: string) =>
+    tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === id).map((n) => n.props.children);
+
+  it('opens later: the day it opens is the big text, its closing is named, and the plan can be started', async () => {
+    const { tree, byTestId } = await renderScreen(makeMatch({ opens_at: new Date(2026, 10, 2).toISOString() }));
+    expect(shown(tree, 'grant-hero-days-big')).toEqual(['nov. 2.']);
+    expect(shown(tree, 'grant-hero-date')).toEqual(['Beadási határidő: 2026. 12. 15.']);
+    expect(byTestId('grant-detail-plan')).toBeDefined();
+  });
+
+  it('open now and again later: the days, the date, and the next opening', async () => {
+    const { tree } = await renderScreen(makeMatch({ reopens_at: new Date(2027, 3, 2).toISOString() }));
+    expect(shown(tree, 'grant-hero-days-big')).toEqual(['51']);
+    expect(shown(tree, 'grant-hero-date')).toEqual(['2026. 12. 15.']);
+    expect(shown(tree, 'grant-hero-reopens')).toEqual(['Újra nyílik: 2027. 04. 02.']);
+  });
+
+  it('an expired grant names no next opening, one without windows neither', async () => {
+    const expired = await renderScreen(makeMatch({ deadline: new Date(2026, 8, 1).toISOString(), reopens_at: new Date(2027, 3, 2).toISOString() }));
+    expect(shown(expired.tree, 'grant-hero-reopens')).toEqual([]);
+    expect(shown((await renderScreen(makeMatch())).tree, 'grant-hero-reopens')).toEqual([]);
+  });
+});
+
 // Round 11-21 (#5): the follow button sits on the view, for the signed-in user, and opens the paywall at the limit.
 describe('GrantDetailScreen follow button (round 11-21)', () => {
   beforeEach(() => {

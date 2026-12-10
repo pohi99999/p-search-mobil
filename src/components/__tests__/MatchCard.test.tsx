@@ -245,3 +245,10 @@ describe('the quiet feedback (Marveen 10667: on every card, quiet, the card stay
     expect(contrastRatio(useful.props.iconColor, tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+it('round 12-10 (C1): a call that opens later shows the opening day on the card and in its spoken name', () => {
+  const { t } = render({ item: match({}, { opens_at: day(60), deadline: day(300) }) });
+  expect(allText(host(t, 'match-day-box')[0])).toMatch(/^[a-záéíóöőúüű]+\. \d+\.nyílik$/);
+  expect(open(t).props.accessibilityLabel).toContain('Nyílik: ');
+  expect(open(t).props.accessibilityLabel).not.toContain('nap a beadásig');
+});

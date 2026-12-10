@@ -7,7 +7,7 @@ import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
-import { formatDeadline } from '../lib/deadline';
+import { grantDeadline, reopensLine } from '../lib/grantSchedule';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
@@ -61,7 +61,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const { plans } = useActionPlan(isPro ? profile?.id : undefined);
   const hasPlan = plans.some((p) => p.match_id === match.id);
 
-  const deadline = formatDeadline(grant?.deadline);
+  const deadline = grantDeadline(grant);
   const expired = deadline.tone === 'expired';
   const amount = formatGrantAmount(grant?.amount_min, grant?.amount_max);
   const stale = match.status === STALE_MATCH_STATUS;
@@ -134,6 +134,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           grantType={grant?.grant_type}
           provider={grant?.provider}
           deadline={deadline}
+          reopens={reopensLine(grant)}
           amount={amount}
           score={match.match_score}
           stale={stale}

@@ -9,6 +9,8 @@ import { RootStackNavigationProp } from '../types/navigation';
 import { clearStoredChatHistory } from './useCopilotChat';
 
 import { hasSearchedBefore, isOpenGrant, sortFreshFirst, STALE_MATCH_STATUS, withoutExpired } from '../lib/matchStatus';
+import { withWindows } from '../lib/withWindows';
+import { fetchGrantWindows } from '../lib/grantWindows';
 import { withoutWeakMatches } from '../lib/matchVisibility';
 import { errorCode, track } from '../services/events';
 import { notify } from '../lib/notify';
@@ -167,20 +169,22 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
         setProfile(profileData);
         failing = 'matches';
         // Fetch matches, and the matches an action plan hangs on (those stay even when their grant expired).
-        const [{ data: matchesData, error: matchesError }, planMatchIds] = await Promise.all([
+        const [{ data: matchesData, error: matchesError }, planMatchIds, windows] = await Promise.all([
           supabase
             .from('grant_matches')
             .select('*, grants(*)')
             .eq('business_id', profileData.id)
             .order('match_score', { ascending: false }),
           fetchPlanMatchIds(profileData.id),
+          fetchGrantWindows(),
         ]);
 
         if (matchesError) {
           logger.error(matchesError);
           setLoadError('matches');
         } else if (matchesData) {
-          const rows = matchesData as unknown as MatchWithGrant[];
+          // Round 12-10 (C1): the submission windows first, so everything below decides by the closing that counts.
+          const rows = (matchesData as unknown as MatchWithGrant[]).map((m) => (m.grants ? { ...m, grants: withWindows(m.grants, windows) } : m));
           // Card [C]: without the plan list nothing is hidden, so a failed lookup never drops a started plan.
           // Round 6 (Péter 18328): weak (< 50) and non-financial matches are hidden the same way, plans kept.
           setMatches(sortFreshFirst(planMatchIds ? withoutWeakMatches(withoutExpired(rows, planMatchIds), planMatchIds) : rows));
