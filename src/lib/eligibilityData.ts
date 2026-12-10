@@ -1,0 +1,87 @@
+// The app's side of the quick check (round 12-10, C3): the questions as they have to be asked, and the rules from the
+// database. What the answers mean is in eligibility.ts, which the search on the server shares.
+import { COMPANY_SIZE_LABELS, COUNTIES, LEGAL_FORM_LABELS, type CallText, type EligibilityProfile } from './eligibility';
+import { supabase } from './supabase';
+
+type QuestionField = 'avg_headcount' | 'closed_years' | 'project_county' | 'company_size' | 'legal_form' | 'operating_result';
+
+export interface EligibilityQuestion {
+  field: QuestionField & keyof EligibilityProfile;
+  question: string;
+  /** Always shown with the question: without it the answer may be about something else. */
+  hint: string;
+  /** What a number may be; null = one of the options. `decimals`: the average headcount is often not whole. */
+  number: { decimals: boolean; negative: boolean } | null;
+  options: { value: string; label: string }[];
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const optionsOf = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label: capital(label) }));
+
+/** The wording matters (Ellenőr, 12-10): the calls ask for the closed year's average, and count linked companies in. */
+export const ELIGIBILITY_QUESTIONS: EligibilityQuestion[] = [
+  {
+    field: 'avg_headcount',
+    question: 'Mennyi volt a cég átlagos statisztikai létszáma az utolsó lezárt üzleti évben?',
+    hint: 'A beszámolóban szereplő szám, nem a mai létszám. Lehet 0 is.',
+    number: { decimals: true, negative: false },
+    options: [],
+  },
+  {
+    field: 'closed_years',
+    question: 'Hány teljes, lezárt üzleti éve van a cégnek?',
+    hint: 'Csak a teljes, 365 napos év számít, amelyről elfogadott beszámoló van.',
+    number: { decimals: false, negative: false },
+    options: [],
+  },
+  {
+    field: 'project_county',
+    question: 'Hol valósulna meg a fejlesztés?',
+    hint: 'A fejlesztés helye számít, nem a székhely. Budapest és Pest vármegye külön válasz.',
+    number: null,
+    options: COUNTIES.map((c) => ({ value: c, label: c === 'Budapest' ? c : `${c} vármegye` })),
+  },
+  {
+    field: 'company_size',
+    question: 'Mekkora a cég a kapcsolt és partnervállalkozásaival együtt?',
+    hint: 'Ha van anyacég vagy közös tulajdonú másik cég, azt is bele kell számítani. Ha nem tudod, kérdezd meg a könyvelődet.',
+    number: null,
+    options: optionsOf(COMPANY_SIZE_LABELS),
+  },
+  {
+    field: 'legal_form',
+    question: 'Milyen formában működik a vállalkozás?',
+    hint: 'Az egyéni cég és az egyéni vállalkozó két külön forma.',
+    number: null,
+    options: optionsOf(LEGAL_FORM_LABELS),
+  },
+  {
+    field: 'operating_result',
+    question: 'Mennyi volt az üzemi eredmény az utolsó lezárt üzleti évben?',
+    hint: 'A beszámoló „Üzemi (üzleti) tevékenység eredménye” sora, forintban. Nem az EBITDA. Veszteségnél negatív szám.',
+    number: { decimals: false, negative: true },
+    options: [],
+  },
+];
+
+/** "a felhívás 2026. 12. 02-i szövege alapján": the rules are as old as the text they were read from. */
+export function callTextSource(call: Pick<CallText, 'document_date'>): string {
+  const [y, m, d] = call.document_date.split('-');
+  return `A felhívás ${y}. ${m}. ${d}-i szövege alapján`;
+}
+
+/** The calls we have read, with their rules; [] when the read fails or the database is older: then nothing is checked. */
+export async function fetchCallTexts(): Promise<CallText[]> {
+  try {
+    const { data, error } = await supabase
+      .from('grant_call_texts')
+      .select(
+        'call_code, document_url, document_date, ' +
+          'rules:grant_call_rules(condition, active, applies, min_value, accepted, refused, requirement, derived_note, undecided_note, quote, quote_page), ' +
+          'checks:grant_call_checks(position, sentence, condition)',
+      );
+    return error || !data ? [] : (data as unknown as CallText[]);
+  } catch {
+    return [];
+  }
+}
