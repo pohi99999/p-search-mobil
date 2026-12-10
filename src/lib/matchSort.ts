@@ -4,6 +4,7 @@ import type { MatchWithGrant } from '../hooks/useHomeData';
 import { formatDeadline } from './deadline';
 import { grantKindLabel, type GrantKind } from './grantKind';
 import { PLACEHOLDER_MIN_FT, PROGRAMME_BUDGET_FT } from './grantAmount';
+import { excludedLast } from './matchExclusion';
 
 /** "recommended" keeps the order the list came in (the match score order of useHomeData). */
 export type MatchSort = 'recommended' | 'deadline' | 'amount';
@@ -35,9 +36,9 @@ function deadlineKey(m: MatchWithGrant, now: Date): number {
   return info.daysLeft;
 }
 
-/** A new array in the chosen order; equal keys keep their original (recommended) order. */
+/** A new array in the chosen order; equal keys keep their original (recommended) order. Surely excluded ones are last in each. */
 export function sortMatches(list: MatchWithGrant[], sort: MatchSort, now: Date = new Date()): MatchWithGrant[] {
-  if (sort === 'recommended') return [...list];
+  if (sort === 'recommended') return excludedLast(list);
   const indexed = list.map((m, i) => ({ m, i }));
   if (sort === 'deadline') {
     indexed.sort((a, b) => deadlineKey(a.m, now) - deadlineKey(b.m, now) || a.i - b.i);
@@ -51,7 +52,7 @@ export function sortMatches(list: MatchWithGrant[], sort: MatchSort, now: Date =
       return y - x || a.i - b.i;
     });
   }
-  return indexed.map((x) => x.m);
+  return excludedLast(indexed.map((x) => x.m));
 }
 
 export interface KindOption {

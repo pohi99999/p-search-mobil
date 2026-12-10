@@ -2,7 +2,7 @@ import React from 'react';
 import { Linking } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { GrantDetailScreen, GrantDetailView, isOpenableUrl } from '../GrantDetailScreen';
+import { GrantDetailScreen, GrantDetailView, isOpenableUrl, offerNoteText } from '../GrantDetailScreen';
 import { StyleSheet } from 'react-native';
 import { STALE_MATCH_STATUS } from '../../lib/matchStatus';
 import { useBilling } from '../../context/BillingContext';
@@ -196,7 +196,32 @@ describe('GrantDetailScreen (card [B])', () => {
       source: 'grant_detail',
       grantTitle: 'KKV Digitalizációs Támogatás',
       deadline: new Date(2026, 11, 15, 12).toISOString(),
+      matchId: 'match-1',
     });
+  });
+
+  // Round 12-10 (A2): the free trial was said first on the next screen; the button only asked to switch to Pro.
+  it('the trial is available: the button and the note say it is free, without a card', async () => {
+    (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: true } });
+    const { text } = await renderScreen(makeMatch());
+    expect(text).toContain('Kipróbálom 14 napig ingyen');
+    expect(text).toContain('Kártya nélkül.');
+    expect(text).not.toContain('Pro-ra váltok');
+  });
+
+  it('a user who already had the trial gets no free offer', async () => {
+    (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: false } });
+    const { text } = await renderScreen(makeMatch());
+    expect(text).toContain('Pro-ra váltok');
+    expect(text).not.toContain('ingyen');
+    expect(text).not.toContain('Kártya nélkül');
+  });
+
+  it('without the trial the note names the price screen on the phone, and the mobile app on the web', () => {
+    expect(offerNoteText(false, 'android')).toContain('Az árat');
+    expect(offerNoteText(false, 'web')).toContain('Előfizetni a mobilappban tudsz');
+    expect(offerNoteText(false, 'web')).not.toContain('árat');
+    expect(offerNoteText(true, 'web')).toBe(offerNoteText(true, 'android'));
   });
 
   it('a Pro user goes to the action plan, labelled by whether one exists', async () => {
@@ -204,11 +229,13 @@ describe('GrantDetailScreen (card [B])', () => {
     const first = await renderScreen(makeMatch());
     expect(first.text).toContain('Akcióterv készítése');
     await act(async () => { first.byTestId('grant-detail-plan').props.onPress(); });
-    expect(first.navigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: 'match-1', deadline: new Date(2026, 11, 15, 12).toISOString() });
+    expect(first.navigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: 'match-1', deadline: new Date(2026, 11, 15, 12).toISOString(), create: true });
 
     (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
     const again = await renderScreen(makeMatch());
     expect(again.text).toContain('Akcióterv megnyitása');
+    await act(async () => { again.byTestId('grant-detail-plan').props.onPress(); });
+    expect(again.navigation.navigate).toHaveBeenCalledWith('ActionPlan', expect.objectContaining({ create: false }));
   });
 
   it('an expired grant shows it is closed, without the Pro offer or the plan button', async () => {
