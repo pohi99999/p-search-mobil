@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { computeNextScanAt, runMatchingForProfile, type MatchRunSummary } from '../_shared/matching.ts';
 import { FREE_DAILY_SEARCH_CAP, effectiveScanFrequency, effectiveTier } from '../_shared/entitlement.ts';
 import { refundDailySearch } from '../_shared/daily-search-refund.ts';

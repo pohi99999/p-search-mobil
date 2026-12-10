@@ -7,6 +7,7 @@ import { logger } from '../../../utils/logger';
 import { generateAndSharePDF } from '../../../utils/documentGenerator';
 import { ActionPlan, BusinessProfile } from '../../../types/database';
 import { metasOutsideWhitelist, trackCalls } from '../../../test-utils/events';
+import { tokens } from '../../../config/tokens';
 
 // Mock dependencies
 // The profile gate (card 431a496e) has its own test; here generation itself is under test.
@@ -60,6 +61,8 @@ jest.mock('react-native-paper', () => {
     List,
     ProgressBar: createMockComponent('ProgressBar'),
     Divider: createMockComponent('Divider'),
+    // The card's styles use FONT (config/fonts), which reads the MD3 type scale's variant names.
+    MD3LightTheme: { fonts: {} },
   };
 });
 
@@ -117,7 +120,7 @@ describe('ActionPlanCard PDF Generation', () => {
     planStats: {
       'plan-123': { totalTasks: 1, completedTasks: 0, progress: 0, percentage: 0 },
     },
-    handleStatusChange: jest.fn(),
+    setTaskStatus: jest.fn(),
     profile: mockProfile,
     pdfLoading: false,
     setPdfLoading: jest.fn(),
@@ -321,7 +324,7 @@ describe('ActionPlanCard round 2 accessibility', () => {
     plan: { id: 'plan-9', title: 'Terv', created_at: '2024-01-01T00:00:00Z', match_id: 'm', ai_context: {}, business_profile_id: 'p' },
     planTasks: [],
     planStats: { 'plan-9': { totalTasks: 4, completedTasks: 1, progress: 0.25, percentage: 25 } },
-    handleStatusChange: jest.fn(),
+    setTaskStatus: jest.fn(),
     profile: { id: 'p' },
     pdfLoading: false,
     setPdfLoading: jest.fn(),
@@ -329,18 +332,40 @@ describe('ActionPlanCard round 2 accessibility', () => {
     refetch: jest.fn(),
   } as any;
 
-  it('the progress bar is named with what it shows', async () => {
+  // "B) Idővonal" PR 4: the night-blue head counts the steps done, and the days only when a deadline was given.
+  it('the head says the steps done, and the days to the deadline only when it has one', async () => {
     let root!: renderer.ReactTestRenderer;
     await act(async () => { root = renderer.create(<ActionPlanCard {...props} />); });
-    const bar = root.root.find((n) => (n.type as unknown) === 'ProgressBar');
-    expect(bar.props.accessibilityLabel).toBe('Felkészültség: 1 kész a 4 feladatból');
+    const text = () => JSON.stringify(root.toJSON());
+    expect(text()).toContain('Út a beadásig');
+    expect(text()).toContain('"1/4"');
+    expect(text()).toContain('lépés kész');
+    // No deadline given: no day count at all (not a guessed "ma" either).
+    expect(root.root.findAll((n) => n.props.testID === 'action-plan-days')).toHaveLength(0);
+
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 11, 5, 10));
+    await act(async () => { root.update(<ActionPlanCard {...props} deadline={new Date(2027, 0, 4, 12).toISOString()} />); });
+    expect(text()).toContain('"30"');
+    expect(text()).toContain('nap a beadásig');
+    jest.useRealTimers();
   });
 
-  it('the empty-plan line is at least 4.5:1 on white', async () => {
+  it('the steps get their state on the line: done, the current one, then the ones ahead', async () => {
+    const tasks = ['done', 'todo', 'todo'].map((status, i) => ({ id: `t${i}`, plan_id: 'plan-9', title: `L${i}`, description: null, status, order_index: i }));
+    let root!: renderer.ReactTestRenderer;
+    await act(async () => { root = renderer.create(<ActionPlanCard {...props} planTasks={tasks} />); });
+    const items = root.root.findAll((n) => (n.type as unknown) === 'TaskItem');
+    expect(items.map((i) => i.props.state)).toEqual(['done', 'current', 'todo']);
+    expect(items.map((i) => i.props.isLast)).toEqual([false, false, true]);
+    expect(items[1].props.onSetStatus).toBe(props.setTaskStatus);
+  });
+
+  it('the empty-plan line is at least 4.5:1 on the page colour', async () => {
     let root!: renderer.ReactTestRenderer;
     await act(async () => { root = renderer.create(<ActionPlanCard {...props} />); });
     const node = root.root.find((n) => (n.type as unknown) === 'Text' && n.props.children === 'Nincsenek feladatok ehhez az akciótervhez.');
     const style = [node.props.style].flat(3).reduce((a: any, s: any) => ({ ...a, ...(s || {}) }), {});
-    expect(contrastRatio(style.color, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(style.color, tokens.bg)).toBeGreaterThanOrEqual(4.5);
   });
 });

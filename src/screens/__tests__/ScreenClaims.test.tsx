@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../PaywallScreen';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
+import { tokens } from '../../config/tokens';
 
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: jest.fn(), navigate: jest.fn() }), useRoute: () => ({ params: undefined }) }));
 jest.mock('../../context/BillingContext', () => ({
@@ -43,6 +44,6 @@ describe('screen claims', () => {
     expect(JSON.stringify(tree.toJSON())).not.toContain('Aktív és intelligens segítség');
     const subtitle = tree.root.findAll((n) => n.props.children === 'Kérdezz a kiválasztott pályázatról' && n.props.style)[0];
     expect(subtitle).toBeDefined();
-    expect(contrastRatio(textColor(subtitle.props.style), '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(subtitle.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });

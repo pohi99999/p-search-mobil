@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text, Card, Button, List, ProgressBar, Divider } from 'react-native-paper';
+import { Text, Button } from 'react-native-paper';
 import { supabase } from '../../lib/supabase';
 import { ActionPlan, ActionTask, ActionTaskStatus, BusinessProfile } from '../../types/database';
 import { generateAndSharePDF } from '../../utils/documentGenerator';
@@ -9,13 +9,20 @@ import { errorCode, track } from '../../services/events';
 import { TaskItem } from './TaskItem';
 import { useProfileGate } from '../../hooks/useProfileGate';
 import { notify } from '../../lib/notify';
-import { BRAND_BLUE } from '../../config/brand';
+import { formatDeadline, heroDays } from '../../lib/deadline';
+import { stepStates } from '../../lib/planSteps';
+import { FONT } from '../../config/fonts';
+import { tokens } from '../../config/tokens';
 
 interface ActionPlanCardProps {
   plan: ActionPlan;
   planTasks: ActionTask[];
   planStats: Record<string, { totalTasks: number; completedTasks: number; progress: number; percentage: number }>;
-  handleStatusChange: (task: ActionTask, currentStatus: ActionTaskStatus) => void;
+  setTaskStatus: (task: ActionTask, next: ActionTaskStatus) => void;
+  /** The grant's deadline (from the detail view): the hero counts the days to it. Unknown: no day count. */
+  deadline?: string | null;
+  /** "Segítség" on the current step: the Copilot on this plan's grant. */
+  onHelp?: () => void;
   profile: BusinessProfile | null;
   pdfLoading: boolean;
   setPdfLoading: (loading: boolean) => void;
@@ -28,7 +35,9 @@ export function ActionPlanCard({
   plan,
   planTasks,
   planStats,
-  handleStatusChange,
+  setTaskStatus,
+  deadline,
+  onHelp,
   profile,
   pdfLoading,
   setPdfLoading,
@@ -36,52 +45,53 @@ export function ActionPlanCard({
   refetch,
   onProRequired
 }: ActionPlanCardProps) {
-  const { totalTasks, completedTasks, progress, percentage } = planStats[plan.id] || { totalTasks: 0, completedTasks: 0, progress: 0, percentage: 0 };
+  const { totalTasks, completedTasks } = planStats[plan.id] || { totalTasks: 0, completedTasks: 0 };
+  const states = stepStates(planTasks);
+  // Only a deadline we were given (the plan itself has none): without one, no day count rather than a guess.
+  const days = heroDays(formatDeadline(deadline));
   // An empty company profile: ask for the key fields first, skippable (card 431a496e).
   const { gate, dialog } = useProfileGate(profile);
 
   return (
-    <Card style={styles.card} mode="elevated">
-      <Card.Content style={styles.cardHeader}>
-        <Text variant="titleMedium" style={styles.cardTitle}>{plan.title}</Text>
-        <Text variant="bodySmall" style={styles.cardSubtitle}>
-          Létrehozva: {new Date(plan.created_at).toLocaleDateString('hu-HU')}
-        </Text>
-
-        <View style={styles.progressContainer}>
-          <View style={styles.progressLabelRow}>
-            <Text variant="labelMedium" style={styles.progressLabel}>Felkészültség állapota</Text>
-            <Text variant="labelMedium" style={styles.progressValue}>{completedTasks}/{totalTasks} ({percentage}%)</Text>
+    <View style={styles.plan} testID={`action-plan-${plan.id}`}>
+      {/* "B) Idővonal" (Péter 20098, PR 4): the night-blue head, as on the detail view. */}
+      <View style={styles.hero} testID="action-plan-hero">
+        <Text role="heading" aria-level={2} style={styles.heroTitle}>Út a beadásig</Text>
+        <Text variant="bodyMedium" style={styles.heroSub}>{plan.title}</Text>
+        <View style={styles.heroFacts}>
+          <View testID="action-plan-progress">
+            <Text style={styles.heroNumber}>{`${completedTasks}/${totalTasks}`}</Text>
+            <Text variant="bodyMedium" style={styles.heroSmall}>lépés kész</Text>
           </View>
-          <ProgressBar
-            progress={progress}
-            color={progress === 1 ? '#4CAF50' : BRAND_BLUE}
-            style={styles.progressBar}
-            accessibilityLabel={`Felkészültség: ${completedTasks} kész a ${totalTasks} feladatból`}
-          />
+          {days ? (
+            <View testID="action-plan-days">
+              <Text style={[styles.heroNumber, days.big.length > 3 && styles.heroWord]}>{days.big}</Text>
+              <Text variant="bodyMedium" style={styles.heroSmall}>{days.small}</Text>
+            </View>
+          ) : null}
         </View>
-      </Card.Content>
+      </View>
 
-      <Divider />
+      <View style={styles.steps} testID="action-plan-steps">
+        {planTasks.map((task, index) => (
+          <TaskItem
+            key={task.id}
+            task={task}
+            index={index}
+            state={states[index]}
+            isLast={index === planTasks.length - 1}
+            onSetStatus={setTaskStatus}
+            onHelp={onHelp}
+          />
+        ))}
+        {planTasks.length === 0 && (
+          <Text style={styles.noTasksText}>
+            Nincsenek feladatok ehhez az akciótervhez.
+          </Text>
+        )}
+      </View>
 
-      <Card.Content style={styles.cardBody}>
-        <List.Section style={styles.listSection}>
-          {planTasks.map((task, index) => (
-            <React.Fragment key={task.id}>
-              <TaskItem task={task} onStatusChange={handleStatusChange} />
-              {index < planTasks.length - 1 && <Divider style={styles.taskDivider} />}
-            </React.Fragment>
-          ))}
-          {planTasks.length === 0 && (
-            <Text style={styles.noTasksText}>
-              Nincsenek feladatok ehhez az akciótervhez.
-            </Text>
-          )}
-        </List.Section>
-      </Card.Content>
-
-      <Divider />
-      <Card.Actions style={styles.cardActions}>
+      <View style={styles.footer}>
         {plan.ai_context?.generated_document_html && (
           <Button
             mode="outlined"
@@ -97,14 +107,15 @@ export function ActionPlanCard({
                 notify('Hiba', 'Nem sikerült megnyitni a PDF-et. Kérlek, próbáld újra később.');
               }
             }}
-            style={[styles.pdfButton, { marginRight: 8 }]}
+            style={styles.pdfButton}
+            contentStyle={styles.target44}
           >
             Mentett PDF
           </Button>
         )}
 
         <Button
-          mode="contained-tonal"
+          mode="outlined"
           icon="file-pdf-box"
           loading={pdfLoading}
           disabled={pdfLoading}
@@ -163,86 +174,86 @@ export function ActionPlanCard({
             }));
           }}
           style={styles.pdfButton}
+          contentStyle={styles.target44}
         >
           {pdfLoading ? 'Generálás...' : plan.ai_context?.generated_document_html ? 'Újragenerálás' : 'PDF készítése'}
         </Button>
-      </Card.Actions>
+      </View>
+      <Text variant="bodySmall" style={styles.created}>
+        Létrehozva: {new Date(plan.created_at).toLocaleDateString('hu-HU')}
+      </Text>
       {dialog}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: these were 38-40 px tall on the web).
+  target44: {
+    minHeight: 44,
+  },
+  plan: {
     marginHorizontal: 16,
-    marginVertical: 10,
-    backgroundColor: 'white',
-    borderRadius: 16,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    overflow: 'hidden',
+    marginVertical: 8,
+    gap: 16,
   },
-  cardHeader: {
-    paddingTop: 16,
-    paddingBottom: 12,
+  hero: {
+    backgroundColor: tokens.hero,
+    borderRadius: 20,
+    padding: 18,
+    gap: 4,
   },
-  cardTitle: {
-    fontWeight: 'bold',
-    fontSize: 18,
-    color: '#1A237E',
-    marginBottom: 4,
+  heroTitle: {
+    fontFamily: FONT.title,
+    fontWeight: 'normal',
+    fontSize: 26,
+    lineHeight: 32,
+    color: tokens.onHero,
   },
-  cardSubtitle: {
-    color: '#757575',
-    marginBottom: 12,
+  heroSub: {
+    color: tokens.onHero2,
   },
-  progressContainer: {
-    marginTop: 8,
-  },
-  progressLabelRow: {
+  // Wraps: at a large font the days go under the steps count instead of off the screen.
+  heroFacts: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
+    flexWrap: 'wrap',
+    columnGap: 32,
+    rowGap: 8,
+    marginTop: 10,
   },
-  progressLabel: {
-    color: '#5C6BC0',
-    fontWeight: '500',
+  heroNumber: {
+    fontFamily: FONT.title,
+    fontWeight: 'normal',
+    fontSize: 44,
+    lineHeight: 50,
+    color: tokens.accent,
   },
-  progressValue: {
-    fontWeight: 'bold',
-    color: '#1A237E',
+  heroWord: {
+    fontSize: 30,
+    lineHeight: 40,
+    color: tokens.onHero,
   },
-  progressBar: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#E8EAF6',
+  heroSmall: {
+    color: tokens.onHero2,
   },
-  cardBody: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  listSection: {
-    marginVertical: 0,
-  },
-  taskDivider: {
-    backgroundColor: '#F5F5F5',
+  steps: {
+    paddingRight: 0,
   },
   noTasksText: {
     fontStyle: 'italic',
-    color: '#616161',
+    color: tokens.ink3,
     padding: 16,
     textAlign: 'center',
   },
-  cardActions: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    justifyContent: 'flex-end',
-    backgroundColor: '#FAFBFD',
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   pdfButton: {
-    borderRadius: 8,
-  }
+    borderRadius: 12,
+  },
+  created: {
+    color: tokens.ink3,
+  },
 });

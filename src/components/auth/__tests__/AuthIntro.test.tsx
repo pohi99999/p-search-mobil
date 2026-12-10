@@ -19,6 +19,13 @@ describe('AuthIntro', () => {
     expect(text).not.toMatch(/Ft|\d{4}\. \d{2}\. \d{2}/);
   });
 
+  // Marveen 10693 (12-05): at 320 px and x1.3 the one-line title was cut; it may take a second line now.
+  it('the sample title may wrap to a second line instead of being cut', () => {
+    const t = render();
+    const title = t.root.findAll((n) => n.props.testID === 'auth-sample-title' && typeof n.type === 'string')[0];
+    expect(title.props.numberOfLines).toBe(2);
+  });
+
   it('the free line uses the server cap and promises nothing Pro', () => {
     expect(AUTH_FREE_LINE).toBe(`Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`);
     expect(AUTH_FREE_LINE).not.toMatch(/korlátlan|akcióterv|dokumentum|próba/i);

@@ -50,6 +50,17 @@ function anchoredAt(text: string, at: number, end: number): boolean {
   const unit = word.replace(/^\S+\s*/, "");
   return INSTRUMENTAL.test(unit) && ANCHOR_AFTER.test(text.slice(end));
 }
+/**
+ * A count with its own clause: "2 héten belül", "2 hét múlva", "2 hét, ...". Next to "a beadási határidő előtt" it is a
+ * period from today, not an offset from the deadline (2026-12-10: "2 héten belül, a beadási határidő előtt" gave the
+ * deadline minus two weeks). "2 héttel" and "előtt 2 hét" stay offsets.
+ */
+const OWN_CLAUSE = /^(?!tel|pal)[a-záéíóöőúüű]*\s*(?:belül|múlva|[,;])/i;
+
+/** Is the count at `at`..`end` a period of its own, counted from today? */
+function ownPeriodAt(text: string, at: number, end: number): boolean {
+  return !ANCHOR_BEFORE.test(text.slice(0, at)) && OWN_CLAUSE.test(text.slice(end));
+}
 const BEFORE = /előtt|megelőző|korábban/i;
 const AFTER = /után|követő|később/i;
 
@@ -110,6 +121,13 @@ export function parseDueText(text: string, today: string, grantDeadline?: string
     if (ord && ord.index !== undefined && ANCHOR_BEFORE_ORDINAL.test(text.slice(0, ord.index))) return null;
     const off = text.match(OFFSET);
     const sign = BEFORE.test(text) ? -1 : AFTER.test(text) ? 1 : 0;
+    if (off && off.index !== undefined && sign < 0 && ownPeriodAt(text, off.index, off.index + off[0].length)) {
+      const unit = off[2].toLowerCase();
+      if (unit === "munkanap") return null;
+      // both limits are said, so the earlier one is the due date
+      const day = shift(today, countOf(off[1]), unit);
+      return grantDeadline && grantDeadline < day ? grantDeadline : day;
+    }
     if (off && sign) {
       // working days depend on holidays, and without the grant's deadline there is nothing to count from: no date
       const unit = off[2].toLowerCase();

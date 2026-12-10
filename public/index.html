@@ -7,12 +7,18 @@
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <title>P-Search</title>
+    <!-- "B) Idővonal" (Ellenőr 10671, A): the page's own colours until the app paints. The shell was transparent, so a
+         slow bundle showed a white page before the dark app. The value is tokens.bg of the active set; a test
+         (__tests__/app-shell-theme.test.tsx) fails when the two differ. -->
+    <meta name="theme-color" content="#121822" />
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       /* These styles make the body full-height */
       html,
       body {
         height: 100%;
+        background-color: #121822;
+        color-scheme: dark;
       }
       /* These styles disable body scrolling if you are using <ScrollView> */
       body {

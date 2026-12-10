@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { GrantKindBadge, KIND_COLORS } from '../GrantKindBadge';
 import { contrastRatio } from '../../test-utils/contrast';
+import { tokens } from '../../config/tokens';
 
 const render = async (el: React.ReactElement) => {
   let tree: renderer.ReactTestRenderer;
@@ -27,9 +28,9 @@ describe('GrantKindBadge', () => {
     expect((await render(<GrantKindBadge grantType={value} />)).toJSON()).toBeNull();
   });
 
-  // The stale card has opacity 0.75, so both colours land on the white card blended.
+  // The stale card has opacity 0.75, so both colours land blended on the page behind the card (tokens.bg).
   const onWhite = (hex: string, opacity: number) =>
-    '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * opacity + 255 * (1 - opacity)).toString(16).padStart(2, '0')).join('');
+    '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * opacity + parseInt(tokens.bg.slice(i, i + 2), 16) * (1 - opacity)).toString(16).padStart(2, '0')).join('');
 
   it.each(Object.entries(KIND_COLORS))('%s stays at least 4.5:1, under the stale opacity too', (_kind, { bg, fg }) => {
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);

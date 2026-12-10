@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from 'react-native-paper';
 import { grantKindLabel, type GrantKind } from '../lib/grantKind';
+import { tokens } from '../config/tokens';
 
 interface Props {
   grantType: string | null | undefined;
@@ -32,12 +33,14 @@ export function GrantKindBadge({ grantType, variant = 'short', style }: Props) {
 // The word carries the meaning, the colour only helps scanning. Each pair stays above 4.5:1 under the stale card's
 // opacity 0.75 too (GrantKindBadge test).
 export const KIND_COLORS: Record<GrantKind, { bg: string; fg: string }> = {
-  grant: { bg: '#E8F5E9', fg: '#14491A' },
-  loan: { bg: '#FFF3E0', fg: '#633500' },
-  equity: { bg: '#EDE7F6', fg: '#3A2085' },
-  mixed: { bg: '#E3F2FD', fg: '#0B3D85' },
+  // 12-05 (B) Idővonal, dark): the set's own text roles on their soft backgrounds (the contrast test measures each
+  // pair under the stale card's opacity too).
+  grant: { bg: tokens.goodSoft, fg: tokens.good },
+  loan: { bg: tokens.warnSoft, fg: tokens.warn },
+  equity: { bg: tokens.surface2, fg: tokens.ink },
+  mixed: { bg: tokens.accentSoft, fg: tokens.accentInk },
   // Round 11-21 (J1): repaid like a loan, so the loan's colours.
-  repayable: { bg: '#FFF3E0', fg: '#633500' },
+  repayable: { bg: tokens.warnSoft, fg: tokens.warn },
 };
 
 const styles = StyleSheet.create({

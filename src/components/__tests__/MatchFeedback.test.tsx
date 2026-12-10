@@ -6,6 +6,8 @@ import { MatchCard } from '../MatchCard';
 import { setMatchFeedback } from '../../services/events';
 import { resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
 import type { MatchWithGrant } from '../../hooks/useHomeData';
+import { QUIET_SELECTED_BG } from '../MatchFeedback';
+import { tokens } from '../../config/tokens';
 
 jest.mock('../../utils/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn() } }));
 
@@ -77,25 +79,34 @@ it('an answer given on one (the detail view) shows on the other (the card still 
   expect(btn(other!, 'feedback-not-relevant-m-2').props.accessibilityState.selected).toBe(false);
 });
 
-// Round 6 (Lumen P2-1): the quiet variant (the card) drops the border; the detail view keeps the outlined pair.
-describe('the quiet variant (round 6, P2-1)', () => {
+// Round 6 (Lumen P2-1) drew the card's pair as text buttons with a filled chosen one. "B) Idővonal" (Marveen 10667):
+// on the card they are two quiet icons, and a chosen answer is quiet too; the detail view keeps the outlined pair.
+describe('the quiet variant ("B) Idővonal")', () => {
   const mount = async (quiet: boolean, initial: 'useful' | 'not_relevant' | null = null) => {
     let tree!: renderer.ReactTestRenderer;
     await act(async () => {
       tree = renderer.create(<MatchFeedback matchId="m-1" grantId="g-1" score={65} rank={4} initial={initial} quiet={quiet} />);
     });
-    const mode = (id: string) => tree.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0].props.mode;
-    return { tree, mode };
+    const btn = (id: string) => tree.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+    const mode = (id: string) => btn(id).props.mode;
+    return { tree, mode, btn };
   };
 
-  it('quiet: text buttons; a chosen answer stays filled', async () => {
+  it('quiet: two icons; a chosen answer gets a grey step and a filled icon, never the main colour', async () => {
     const idle = await mount(true);
-    expect(idle.mode('feedback-useful-m-1')).toBe('text');
-    expect(idle.mode('feedback-not-relevant-m-1')).toBe('text');
+    expect(idle.btn('feedback-useful-m-1').props.icon).toBe('thumb-up-outline');
+    expect(idle.btn('feedback-not-relevant-m-1').props.containerColor).toBeUndefined();
     act(() => idle.tree.unmount());
     const chosen = await mount(true, 'useful');
-    expect(chosen.mode('feedback-useful-m-1')).toBe('contained');
-    expect(chosen.mode('feedback-not-relevant-m-1')).toBe('text');
+    const on = chosen.btn('feedback-useful-m-1');
+    expect(on.props.icon).toBe('thumb-up');
+    expect(on.props.containerColor).toBe(QUIET_SELECTED_BG);
+    expect(on.props.containerColor).not.toBe(tokens.fill);
+    expect(on.props.accessibilityState).toEqual({ selected: true, busy: false });
+    expect(chosen.btn('feedback-not-relevant-m-1').props.icon).toBe('thumb-down-outline');
+    // a press on the chosen one still clears it ([G2])
+    await act(async () => { on.props.onPress(); });
+    expect(setMatchFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ match_id: 'm-1' }), null);
     act(() => chosen.tree.unmount());
   });
 

@@ -2,8 +2,9 @@
 // WCAG AA (4.5:1) on every surface a screen can put it on (round 6, P1-1 and P1-2).
 import fs from 'fs';
 import path from 'path';
-import { MD3LightTheme } from 'react-native-paper';
+import { MD3DarkTheme, MD3LightTheme } from 'react-native-paper';
 import { appTheme, BRAND_BLUE } from '../../config/theme';
+import { tokens } from '../../config/tokens';
 
 /**
  * A colour as "r,g,b,a", whatever its form: "#RRGGBB", "rgb(r, g, b)" or "rgba(r, g, b, a)". MD3's own palette is
@@ -35,16 +36,17 @@ const SURFACES: Record<string, string> = {
   surface: c.surface,
   background: c.background,
   surfaceVariant: c.surfaceVariant,
-  // The screens' own page grey (HomeScreen, SettingsScreen and others use #F4F4F4 or #F5F5F5).
-  pageGrey: '#F4F4F4',
+  // The screens' own page colour (they use tokens.bg since 12-05).
+  page: tokens.bg,
   ...Object.fromEntries(Object.entries(c.elevation).filter(([, v]) => v !== 'transparent')),
 };
 
 describe('app theme', () => {
   it('keeps no colour of the MD3 default palette in the roles a screen shows', () => {
     const roles = ['primary', 'primaryContainer', 'secondaryContainer', 'tertiary', 'tertiaryContainer', 'background', 'surface', 'surfaceVariant', 'onSurfaceVariant', 'outline', 'inversePrimary'] as const;
-    for (const r of roles) expect([r, norm(c[r])]).not.toEqual([r, norm((MD3LightTheme.colors as Record<string, string>)[r])]);
-    for (const [k, v] of Object.entries(c.elevation)) if (v !== 'transparent') expect([k, norm(v)]).not.toEqual([k, norm((MD3LightTheme.colors.elevation as Record<string, string>)[k])]);
+    const md3 = appTheme.dark ? MD3DarkTheme : MD3LightTheme;
+    for (const r of roles) expect([r, norm(c[r])]).not.toEqual([r, norm((md3.colors as Record<string, string>)[r])]);
+    for (const [k, v] of Object.entries(c.elevation)) if (v !== 'transparent') expect([k, norm(v)]).not.toEqual([k, norm((md3.colors.elevation as Record<string, string>)[k])]);
   });
 
   it('norm reads the same colour in every form (so a default put back in hex form is caught)', () => {
@@ -54,8 +56,8 @@ describe('app theme', () => {
     expect(norm('#FFFBFE')).not.toBe(norm('#FFFFFF'));
   });
 
-  it('uses the brand blue as primary', () => {
-    expect(c.primary).toBe(BRAND_BLUE);
+  it('uses the fill token as primary (night blue in light, saffron in dark)', () => {
+    expect(c.primary).toBe(tokens.fill);
   });
 
   it.each(Object.entries(SURFACES))('the brand blue as text is AA on %s', (_name, bg) => {
@@ -102,7 +104,7 @@ describe('app theme', () => {
     it('App.tsx gives the Paper provider the app theme, not the MD3 default', () => {
       const app = stripComments(fs.readFileSync(path.join(root, '..', 'App.tsx'), 'utf8'));
       // Whitespace and quotes may change (Ellenőr 9299 remark 2: a reformatted file gave a false alarm).
-      expect(app).toMatch(/import\s*\{\s*appTheme\s*\}\s*from\s*['"]\.\/src\/config\/theme['"]/);
+      expect(app).toMatch(/import\s*\{[^}]*\bappTheme\b[^}]*\}\s*from\s*['"]\.\/src\/config\/theme['"]/);
       expect(app).toMatch(/const\s+theme\s*=\s*appTheme\b/);
       expect(app).toMatch(/<PaperProvider\s+theme=\{\s*theme\s*\}\s*>/);
       expect(app).not.toMatch(/MD3LightTheme/);

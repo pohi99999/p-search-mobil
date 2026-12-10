@@ -11,16 +11,13 @@ import { logger } from '../utils/logger';
 import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
 import { useProfileGate } from '../hooks/useProfileGate';
 import { notify } from '../lib/notify';
+import { tokens } from '../config/tokens';
 
-
-const STATUS_TRANSITION: Record<ActionTaskStatus, ActionTaskStatus> = {
-  todo: 'in_progress',
-  in_progress: 'done',
-  done: 'todo',
-};
 
 export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
   const matchId = route?.params?.matchId;
+  // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
+  const deadline = route?.params?.deadline;
   const { profile, loading: profileLoading } = useProfile();
   const [pdfLoading, setPdfLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -44,11 +41,10 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     if (error) logger.warn('Akcióterv hiba:', error);
   }, [error]);
 
-  const handleStatusChange = useCallback(async (task: ActionTask, currentStatus: ActionTaskStatus) => {
-    const newStatus = STATUS_TRANSITION[currentStatus] ?? 'todo';
-
+  // "B) Idővonal" PR 4: the step's node and its "Kész" set the status directly (done, or back to todo).
+  const setTaskStatus = useCallback(async (task: ActionTask, next: ActionTaskStatus) => {
     try {
-      await updateTaskStatus(task.id, task.plan_id, newStatus);
+      await updateTaskStatus(task.id, task.plan_id, next);
     } catch {
       notify('Hiba', 'Nem sikerült frissíteni a feladat állapotát.');
     }
@@ -85,7 +81,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
   if (isLoading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={{ marginTop: 16 }}>Akciótervek betöltése...</Text>
       </View>
     );
@@ -108,34 +104,40 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
         <IconButton
           icon="arrow-left"
           size={24}
+          iconColor={tokens.ink}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="action-plan-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        <Text role="heading" aria-level={1} variant="titleLarge" style={{ flex: 1, fontWeight: 'bold', color: '#1A237E' }}>Pályázati felkészülés</Text>
-        <Button mode="text" onPress={refetch} compact>Frissítés</Button>
-      </View>
-
-      {/* Card 269fdd5f: the Copilot chat had no entry point since 9bd7505 (2026-08-17). From here it opens
-          on the match of this screen, so the answers refer to that grant (chat-with-gemini match_id). */}
-      {matchId ? (
-        <View style={styles.copilotRow}>
-          <Button
-            mode="outlined"
-            icon="robot-outline"
+        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>Pályázati felkészülés</Text>
+        <IconButton
+          icon="refresh"
+          size={24}
+          iconColor={tokens.ink2}
+          onPress={refetch}
+          style={styles.iconTarget44}
+          accessibilityLabel="Frissítés"
+          testID="action-plan-refresh"
+        />
+        {/* Card 269fdd5f: the Copilot opens on this screen's match, so the answers refer to that grant. */}
+        {matchId ? (
+          <IconButton
+            icon="message-text-outline"
+            size={24}
+            iconColor={tokens.ink2}
             onPress={() => navigation.navigate('CopilotChat', { matchId })}
+            style={styles.iconTarget44}
+            accessibilityLabel="Kérdezz a Copilottól"
             testID="ask-copilot-button"
-            style={styles.copilotButton}
-          >
-            Kérdezz a Copilottól
-          </Button>
-        </View>
-      ) : null}
+          />
+        ) : null}
+      </View>
 
       {error && (
         <Surface style={styles.errorBanner} elevation={1}>
           {/* Card [J]: the raw error (often an English server text) stays in the log, not on screen. */}
-          <Text style={{ color: '#B71C1C' }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
+          <Text style={{ color: tokens.bad }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
         </Surface>
       )}
 
@@ -145,11 +147,11 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           {matchId ? (
             generating ? (
               <>
-                <ActivityIndicator size="large" color="#1A237E" style={{ marginBottom: 16 }} />
+                <ActivityIndicator size="large" color={tokens.heading} style={{ marginBottom: 16 }} />
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Akcióterv generálása folyamatban...
                 </Text>
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666' }}>
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2 }}>
                   Az AI elemzi a pályázatot és a cégprofilodat. Ez eltarthat egy kis ideig.
                 </Text>
               </>
@@ -158,7 +160,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                   Ehhez a pályázathoz még nincs akcióterv
                 </Text>
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666', marginBottom: 24 }}>
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                   Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott felkészülési tervet!
                 </Text>
                 <Button
@@ -194,7 +196,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
               <Text variant="titleMedium" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 'bold' }}>
                 Nincs aktív akcióterved
               </Text>
-              <Text variant="bodyMedium" style={{ textAlign: 'center', color: '#666', marginBottom: 24 }}>
+              <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                 Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
               </Text>
               <Button mode="contained" style={styles.primaryButton} onPress={() => navigation.navigate('Home')}>
@@ -213,7 +215,9 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 plan={plan}
                 planTasks={planTasks}
                 planStats={planStats}
-                handleStatusChange={handleStatusChange}
+                setTaskStatus={setTaskStatus}
+                deadline={plan.match_id === matchId ? deadline : undefined}
+                onHelp={plan.match_id ? () => navigation.navigate('CopilotChat', { matchId: plan.match_id! }) : undefined}
                 profile={profile}
                 pdfLoading={pdfLoading}
                 setPdfLoading={setPdfLoading}
@@ -239,16 +243,25 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
 
 
 const styles = StyleSheet.create({
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: these were 38-40 px tall on the web).
+  target44: {
+    minHeight: 44,
+  },
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: tokens.bg,
   },
   emptyContainer: {
     flex: 1,
@@ -256,19 +269,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 32,
   },
+  // Board B: no bar across the top, the back arrow and a quiet page name on the page colour.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: 'white',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
-    elevation: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: tokens.bg,
+  },
+  headerTitle: {
+    flex: 1,
+    color: tokens.ink2,
   },
   errorBanner: {
     padding: 12,
-    backgroundColor: '#FFEBEE',
+    backgroundColor: tokens.badSoft,
     marginHorizontal: 16,
     marginVertical: 8,
     borderRadius: 8,
@@ -277,16 +292,8 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     paddingTop: 8,
   },
-  copilotRow: {
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  copilotButton: {
-    alignSelf: 'flex-start',
-    borderRadius: 8,
-  },
   primaryButton: {
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.fill,
     borderRadius: 8,
     paddingHorizontal: 8,
   },

@@ -2,6 +2,7 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 import type { StartTrialResult } from '../../context/BillingContext';
+import { tokens } from '../../config/tokens';
 
 /** The trial's length is fixed in the copy (Péter's decision); the end date itself always comes from the server. */
 export const TRIAL_KEEP_PRO_TEXT = 'Ha a Pro-t a próba után is szeretnéd, fizess elő; a fizetés a vásárláskor indul.';
@@ -83,7 +84,7 @@ export const PaywallTrialOffer = ({ onStart, busy, result }: OfferProps) => {
  */
 export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | null; justStarted: boolean }) => (
   <View style={styles.running} testID="paywall-trial-running" role="status" accessibilityLiveRegion="polite">
-    <Icon source="check-circle" size={22} color="#1B5E20" />
+    <Icon source="check-circle" size={22} color={tokens.good} />
     <View style={styles.runningText}>
       <Text variant="titleSmall" style={styles.runningTitle}>
         {justStarted ? 'Elindult a 14 napos próba.' : 'Fut a Pro-próbád.'}
@@ -97,11 +98,11 @@ export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | nu
 
 // On white: #1A237E 13.2:1, #424242 10.4:1; result #8A4F00 6.0:1. On #E8F5E9: #1B5E20 7.0:1, #263238 13.3:1.
 export const TRIAL_COLORS = {
-  offerTitle: ['#1A237E', '#FFFFFF'],
-  offerText: ['#424242', '#FFFFFF'],
-  result: ['#8A4F00', '#FFFFFF'],
-  runningTitle: ['#1B5E20', '#E8F5E9'],
-  runningBody: ['#263238', '#E8F5E9'],
+  offerTitle: [tokens.heading, tokens.surface],
+  offerText: [tokens.ink2, tokens.surface],
+  result: [tokens.warn, tokens.surface],
+  runningTitle: [tokens.good, tokens.goodSoft],
+  runningBody: [tokens.ink, tokens.goodSoft],
 } as const;
 
 const styles = StyleSheet.create({
@@ -110,7 +111,7 @@ const styles = StyleSheet.create({
     backgroundColor: TRIAL_COLORS.offerTitle[1],
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#C5CAE9',
+    borderColor: tokens.lineStrong,
     padding: 16,
     gap: 10,
     marginBottom: 20,

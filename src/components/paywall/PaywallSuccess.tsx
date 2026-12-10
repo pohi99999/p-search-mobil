@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, Button, IconButton } from 'react-native-paper';
+import { tokens } from '../../config/tokens';
 
 interface PaywallSuccessProps {
   onBack: () => void;
@@ -16,7 +17,7 @@ export const PaywallSuccess = ({ onBack }: PaywallSuccessProps) => {
       <Text variant="bodyLarge" style={styles.successSubtitle}>
         Köszönjük a bizalmat! Mostantól korlátlan hozzáférésed van az összes prémium funkcióhoz reklámok nélkül.
       </Text>
-      <Button mode="contained" onPress={onBack} style={styles.backButtonPro}>
+      <Button mode="contained" onPress={onBack} style={styles.backButtonPro} contentStyle={styles.target44}>
         Vissza a kezdőlapra
       </Button>
     </View>
@@ -24,25 +25,29 @@ export const PaywallSuccess = ({ onBack }: PaywallSuccessProps) => {
 };
 
 const styles = StyleSheet.create({
+  // Paper's Button is 40 px tall; 44 px is the smallest comfortable touch target (visual review 12-05).
+  target44: {
+    minHeight: 44,
+  },
   centered: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   proIcon: {
     marginBottom: 16,
   },
   successTitle: {
     fontWeight: 'bold',
-    color: '#2E7D32',
+    color: tokens.good,
     textAlign: 'center',
     marginBottom: 12,
   },
   successSubtitle: {
     textAlign: 'center',
-    color: '#555',
+    color: tokens.ink2,
     lineHeight: 24,
     marginBottom: 32,
     paddingHorizontal: 16,
@@ -50,6 +55,6 @@ const styles = StyleSheet.create({
   backButtonPro: {
     borderRadius: 12,
     paddingHorizontal: 24,
-    backgroundColor: '#2E7D32',
+    backgroundColor: tokens.good,
   },
 });

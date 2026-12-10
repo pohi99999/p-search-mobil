@@ -4,6 +4,7 @@ import { Button, HelperText, Surface, Text, TextInput } from 'react-native-paper
 import { supabase } from '../../lib/supabase';
 import { PROFILE_FIELDS, profileUpdateFromForm, type ProfileFieldKey, type ProfileForm } from '../../lib/profileCompleteness';
 import { getErrorMessage } from '../../utils/error';
+import { tokens } from '../../config/tokens';
 
 interface Props {
   visible: boolean;
@@ -80,9 +81,9 @@ export function ProfileCompletionDialog({ visible, profileId, missing, onSaved, 
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 16 },
-  box: { borderRadius: 12, padding: 16, maxHeight: '90%', backgroundColor: '#fff' },
+  box: { borderRadius: 12, padding: 16, maxHeight: '90%', backgroundColor: tokens.surface },
   title: { fontWeight: 'bold', marginBottom: 8 },
-  lead: { color: '#555', marginBottom: 12 },
+  lead: { color: tokens.ink2, marginBottom: 12 },
   input: { marginBottom: 10 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8, flexWrap: 'wrap' },
 });

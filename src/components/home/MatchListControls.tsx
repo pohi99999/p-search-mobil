@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Text } from 'react-native-paper';
+import { Button, Chip, Icon, Modal, Portal, Text } from 'react-native-paper';
 import { SORT_LABELS, type KindOption, type MatchSort } from '../../lib/matchSort';
 import type { GrantKind } from '../../lib/grantKind';
+import { tokens } from '../../config/tokens';
 
 interface Props {
   /** Matches shown after the filter. */
@@ -14,10 +15,16 @@ interface Props {
   kinds: KindOption[];
   kind: GrantKind | null;
   onKind: (k: GrantKind | null) => void;
-  /** The new-search action in the header row (the round button no longer stands on the list at rest). */
-  onSearch?: () => void;
-  searching?: boolean;
 }
+
+/** The order as the summary line says it ("Határidő szerint · 5 találat"). */
+export const SORT_PHRASES: Record<MatchSort, string> = {
+  deadline: 'Határidő szerint',
+  recommended: 'Ajánlott sorrend',
+  amount: 'Összeg szerint',
+};
+/** The sheet lists the timeline's own order first. */
+const SHEET_SORTS: MatchSort[] = ['deadline', 'recommended', 'amount'];
 
 /**
  * The Hungarian article before a number written in digits: "az" when the number is read with a vowel first (1 egy,
@@ -37,42 +44,62 @@ export function matchCountText(shown: number, total: number): string {
 }
 
 /**
- * P-Search UX round 2026-12-03 (Lumen #3): the number of matches, the order and, when the list has at least two grant
- * kinds, a kind filter. Sits in the list header under the status lines. Every control is a 44 px tall target.
+ * The list's order and kind filter. UX round 2026-12-03 (Lumen #3) put them in the list header as chips, which took
+ * five rows on Péter's phone at a large font. "B) Idővonal" (quick fix 3): one line says the order and the count, and
+ * a "Szűrés" button opens the same chips in a sheet. Every control is a 44 px tall target.
  */
-export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onKind, onSearch, searching = false }: Props) {
+export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onKind }: Props) {
+  const [open, setOpen] = useState(false);
+  const summary = `${SORT_PHRASES[sort]} · ${matchCountText(shown, total)}`;
+  const kindName = kind ? kinds.find((k) => k.kind === kind)?.label : undefined;
   return (
     <View style={styles.wrap} testID="match-list-controls">
       <View style={styles.topRow}>
-        <Text variant="titleSmall" style={styles.count} accessibilityRole="header" testID="match-list-count">
-          {matchCountText(shown, total)}
+        <Text variant="titleSmall" style={styles.count} testID="match-list-count">
+          {summary}
+          {kindName ? ` · ${kindName}` : ''}
         </Text>
-        {onSearch ? (
-          <Button
-            mode="contained-tonal"
-            icon={searching ? 'progress-clock' : 'magnify'}
-            onPress={() => { if (!searching) onSearch(); }}
-            contentStyle={styles.target}
-            accessibilityLabel={searching ? 'Keresés folyamatban' : 'Új AI keresés indítása'}
-            accessibilityState={{ busy: searching }}
-            testID="match-list-search"
-          >
-            {searching ? 'Keresés…' : 'Új AI-keresés'}
-          </Button>
-        ) : null}
+        <Button
+          mode="outlined"
+          icon="tune-variant"
+          onPress={() => setOpen(true)}
+          contentStyle={styles.target}
+          style={styles.filterButton}
+          textColor={tokens.ink}
+          accessibilityLabel={`Szűrés és rendezés. ${summary}${kindName ? `, ${kindName}` : ''}`}
+          testID="match-list-filter"
+        >
+          Szűrés
+        </Button>
       </View>
+      <Portal>
+        <Modal visible={open} onDismiss={() => setOpen(false)} contentContainerStyle={styles.sheet} style={styles.sheetHost} testID="match-filter-sheet">
+          <Text role="heading" accessibilityRole="header" variant="titleLarge" style={styles.sheetTitle}>
+            Sorrend és szűrés
+          </Text>
+          <Text variant="labelLarge" style={styles.sheetLabel}>
+            Sorrend
+          </Text>
       {/* Chips, not Paper's SegmentedButtons: those are 34 px tall at the small density (measured on web), the chips 44. */}
       <View style={styles.kinds} accessibilityRole="radiogroup" accessibilityLabel="Rendezés">
-        {(Object.keys(SORT_LABELS) as MatchSort[]).map((s) => (
+        {SHEET_SORTS.map((s) => (
           <Chip
             key={s}
             selected={sort === s}
             showSelectedCheck={false}
-            icon={s === 'deadline' ? 'calendar-clock' : s === 'amount' ? 'cash' : 'star-outline'}
+            // The icon gets its colour here: Paper drew the chosen chip's icon in the theme blue on the dark chip
+            // (1.5:1, the star was hard to see; visual review 12-05). Iránytű: white on night blue 11.5:1, night blue on paper 11.2:1.
+            icon={({ size }) => (
+              <Icon
+                source={s === 'deadline' ? 'calendar-clock' : s === 'amount' ? 'cash' : 'star-outline'}
+                size={size}
+                color={sort === s ? tokens.onFill : tokens.accentInk}
+              />
+            )}
             onPress={() => onSort(s)}
             style={[styles.chip, sort === s && styles.chipOn]}
             textStyle={sort === s ? styles.chipOnText : styles.chipText}
-            selectedColor={sort === s ? '#FFFFFF' : '#263238'}
+            selectedColor={sort === s ? tokens.onFill : tokens.ink}
             accessibilityRole="radio"
             accessibilityLabel={`Rendezés: ${SORT_LABELS[s]}`}
             accessibilityState={{ selected: sort === s }}
@@ -83,6 +110,10 @@ export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onK
         ))}
       </View>
       {kinds.length >= 2 ? (
+        <>
+        <Text variant="labelLarge" style={styles.sheetLabel}>
+          Típus
+        </Text>
         <View style={styles.kinds} accessibilityRole="radiogroup" accessibilityLabel="Szűrés típus szerint">
           <Chip
             selected={kind === null}
@@ -112,7 +143,13 @@ export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onK
             </Chip>
           ))}
         </View>
+        </>
       ) : null}
+          <Button mode="contained" onPress={() => setOpen(false)} contentStyle={styles.target} style={styles.done} testID="match-filter-done">
+            Kész
+          </Button>
+        </Modal>
+      </Portal>
     </View>
   );
 }
@@ -124,10 +161,38 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     gap: 8,
   },
-  // #263238 on the list's #f5f5f5: 13.9:1.
   count: {
-    color: '#263238',
+    color: tokens.ink2,
     flexShrink: 1,
+  },
+  filterButton: {
+    borderColor: tokens.lineStrong,
+    borderRadius: 14,
+  },
+  // The sheet sits at the bottom of the screen, like the board's (tabla-2-B), and scrolls nowhere: it is short.
+  sheetHost: {
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: tokens.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 20,
+    paddingBottom: 28,
+    gap: 10,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  sheetTitle: {
+    color: tokens.heading,
+  },
+  sheetLabel: {
+    color: tokens.ink2,
+    marginTop: 6,
+  },
+  done: {
+    marginTop: 12,
   },
   topRow: {
     flexDirection: 'row',
@@ -148,19 +213,19 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: 46,
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: tokens.surface,
     borderWidth: 1,
-    borderColor: '#B0BEC5',
+    borderColor: tokens.lineStrong,
   },
-  // Selected: white on #0D47A1 (9.6:1); not selected: #263238 on white (15.4:1).
+  // Selected: onFill on fill (light: white on night blue 11.5:1; dark: ink on saffron 7.2:1); not selected: ink on the surface.
   chipOn: {
-    backgroundColor: '#0D47A1',
-    borderColor: '#0D47A1',
+    backgroundColor: tokens.fill,
+    borderColor: tokens.fill,
   },
   chipOnText: {
-    color: '#FFFFFF',
+    color: tokens.onFill,
   },
   chipText: {
-    color: '#263238',
+    color: tokens.ink,
   },
 });

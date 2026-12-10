@@ -9,6 +9,7 @@ import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
 import { supabase } from '../../lib/supabase';
 import { BRAND_BLUE } from '../../config/brand';
+import { tokens } from '../../config/tokens';
 
 jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: jest.fn() }));
@@ -122,7 +123,7 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     const h = tree.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading')[0];
     const style = Object.assign({}, ...[h.props.style].flat(Infinity).filter(Boolean));
     expect(style.fontWeight).toBe('bold');
-    expect(style.color).toBe('#1A237E');
+    expect(style.color).toBe(tokens.heading);
   });
 
   it('the screen is a level-1 heading "Saját pályázataim"', async () => {

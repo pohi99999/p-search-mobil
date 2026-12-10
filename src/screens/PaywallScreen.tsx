@@ -24,6 +24,7 @@ import {
 import type { StartTrialResult, TrialState } from '../context/BillingContext';
 import { notify } from '../lib/notify';
 import { formatDeadline } from '../lib/deadline';
+import { tokens } from '../config/tokens';
 
 /** A context without the trial fields (older tests, or no billing provider) means: no trial to offer. */
 const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
@@ -140,7 +141,14 @@ export const PaywallScreen = () => {
         </View>
 
         {/* Decoration only (UX round 2026-12-03, Lumen #10): it was a 76 px IconButton with no name and no action. */}
-        <View style={styles.crownIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="paywall-crown">
+        <View
+          style={styles.crownIcon}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          // aria-hidden: the two props above only work on Android/iOS; on the web the crown was read out (12-05).
+          aria-hidden
+          testID="paywall-crown"
+        >
           <Icon source="crown" color="#FFD700" size={60} />
         </View>
 
@@ -155,7 +163,7 @@ export const PaywallScreen = () => {
 
         {grantTitle ? (
           <View style={styles.contextBox} testID="paywall-grant-context">
-            <Icon source="calendar-clock" size={22} color="#1A237E" />
+            <Icon source="calendar-clock" size={22} color={tokens.heading} />
             <View style={styles.contextText}>
               <Text variant="labelMedium" style={styles.contextLabel}>Ehhez a kiíráshoz készülsz:</Text>
               <Text variant="bodyMedium" style={styles.contextTitle} numberOfLines={3}>{grantTitle}</Text>
@@ -179,7 +187,7 @@ export const PaywallScreen = () => {
         <PaywallComparison packages={packages} loading={isLoading && !purchasing} />
 
         {isLoading && !purchasing ? (
-          <ActivityIndicator size="large" color="#1A237E" style={styles.loader} />
+          <ActivityIndicator size="large" color={tokens.heading} style={styles.loader} />
         ) : (
           <PaywallPackages
             packages={packages}
@@ -224,11 +232,11 @@ export const PaywallScreen = () => {
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   container: {
     flex: 1,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   content: {
     padding: 24,
@@ -254,7 +262,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontWeight: 'bold',
-    color: '#1A237E', // Prémium mélykék szín
+    color: tokens.heading, // Prémium mélykék szín
     marginBottom: 8,
     textAlign: 'center',
     letterSpacing: 0.5,
@@ -262,7 +270,7 @@ const styles = StyleSheet.create({
   subtitle: {
     textAlign: 'center',
     marginBottom: 24,
-    color: '#666',
+    color: tokens.ink2,
     lineHeight: 22,
     paddingHorizontal: 12,
   },
@@ -274,21 +282,21 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 16,
     borderRadius: 12,
-    backgroundColor: '#E8EAF6',
+    backgroundColor: tokens.line,
   },
   contextText: {
     flex: 1,
   },
   contextLabel: {
-    color: '#3949AB',
+    color: tokens.accentInk,
     marginBottom: 2,
   },
   contextTitle: {
-    color: '#1A237E',
+    color: tokens.heading,
     fontWeight: 'bold',
   },
   contextDeadline: {
-    color: '#8A4F00',
+    color: tokens.warn,
     fontWeight: 'bold',
     marginTop: 4,
   },
@@ -299,14 +307,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   restoreButtonLabel: {
-    color: '#1565C0',
+    color: tokens.accentInk,
     fontSize: 13,
     fontWeight: '600',
   },
   // Card [I]: the renewal terms were #9E9E9E at 11 px, 2.59:1 on #FAFBFD; #616161 at 12 px is 5.98:1.
   disclaimer: {
     textAlign: 'center',
-    color: '#616161',
+    color: tokens.ink3,
     fontSize: 12,
     marginTop: 20,
     lineHeight: 16,

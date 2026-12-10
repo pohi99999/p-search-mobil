@@ -148,3 +148,29 @@ Deno.test("an anchor word elsewhere in the text does not stop a count from today
   assertEquals(parseDueText("a projekt kezdete előtt még 2 héttel", TODAY, GRANT), null);
   assertEquals(parseDueText("a projekt kezdete előtt pontosan 2 héttel", TODAY, GRANT), null);
 });
+
+// 2026-12-10: next to "a beadási határidő előtt" a period of its own ("2 héten belül") was taken off the deadline.
+Deno.test("a period of its own beside the submission deadline counts from today, capped by the deadline", () => {
+  const TODAY = "2026-12-05", GRANT = "2027-03-15";
+  for (const t of [
+    "2 héten belül, a beadási határidő előtt",
+    "a beadási határidő előtt, 2 héten belül",
+    "2 héten belül a beadási határidő előtt",
+    "két hét múlva, még a beadási határidő előtt",
+    "2 hét, a beadási határidő előtt",
+  ]) {
+    assertEquals(parseDueText(t, TODAY, GRANT), "2026-12-19", t);
+    assertEquals(parseDueText(t, TODAY, null), "2026-12-19", `${t} (no known deadline)`);
+    assertEquals(parseDueText(t, TODAY, "2026-12-12"), "2026-12-12", `${t} (the deadline comes first)`);
+  }
+  assertEquals(parseDueText("5 munkanapon belül, a beadási határidő előtt", TODAY, GRANT), null);
+  // still an offset from the deadline
+  for (const t of ["a beadási határidő előtt 2 héttel", "2 héttel a beadási határidő előtt", "a beadási határidő előtt 2 hét", "2 héttel, a beadási határidő előtt", "a beadási határidőnél 2 héttel korábban", "2 hét a beadási határidő előtt", "a beadási határidő előtt 2 héten belül"]) {
+    assertEquals(parseDueText(t, TODAY, GRANT), "2027-03-01", t);
+  }
+  assertEquals(parseDueText("5 nappal, a beadási határidő előtt", TODAY, GRANT), "2027-03-10");
+  assertEquals(parseDueText("1 hónappal, a beadási határidő előtt", TODAY, GRANT), "2027-02-15");
+  for (const t of ["a beadási határidőt követő 2 héten belül", "a beadási határidő után, 2 héten belül", "2 héten belül a beadási határidő után"]) {
+    assertEquals(parseDueText(t, TODAY, GRANT), "2027-03-29", t);
+  }
+});

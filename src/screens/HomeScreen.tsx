@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ActivityIndicator, FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { Text, AnimatedFAB, Button } from 'react-native-paper';
+import { View, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
+import { Text, Button } from 'react-native-paper';
 import { BRAND_BLUE } from '../config/brand';
 
 import { AdBanner } from '../components/AdBanner';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TesterProgress } from '../components/TesterProgress';
 import { HomeListHeader } from '../components/HomeListHeader';
 import { SearchAnnouncer } from '../components/SearchSummary';
@@ -18,23 +17,30 @@ import { HomeLoadError } from '../components/HomeLoadError';
 import { missingProfileFields } from '../lib/profileCompleteness';
 import { MatchCard } from '../components/MatchCard';
 import { splitFreshAndStale } from '../lib/matchStatus';
-import { HomeStatusHeader } from '../components/HomeStatusHeader';
+import { HomeTopBar } from '../components/home/HomeTopBar';
+import { HomeStatusLine } from '../components/home/HomeStatusLine';
+import { MatchSummaryHero } from '../components/home/MatchSummaryHero';
+import { nearestDeadlineDays } from '../lib/homeSummary';
+import { groupHeaderFor } from '../lib/timeline';
+import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import { useHomeStatus } from '../hooks/useHomeStatus';
 import { isNewMatch } from '../lib/seenMatches';
 import { MatchListControls } from '../components/home/MatchListControls';
 import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/matchSort';
 import type { GrantKind } from '../lib/grantKind';
+import { useLayoutMode } from '../lib/layoutMode';
+import { tokens } from '../config/tokens';
+import { GrantDetailView } from './GrantDetailScreen';
+import { useBilling } from '../context/BillingContext';
+import { trialCountdown } from '../lib/trialCountdown';
+import { TrialCountdownCard } from '../components/TrialCountdownCard';
 
-/** FAB labels; the searching one must not be wider than the idle one (see the FAB below). */
-export const FAB_IDLE_LABEL = 'Új AI-keresés';
-export const FAB_SEARCHING_LABEL = 'Keresés…';
 /** Card 4762e3d7: the collapsed section of the matches an earlier search found. */
 export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
-/** Ellenőr J3: the round search button's column, 56 px wide plus its 16 px margin. */
-export const STALE_TOGGLE_GUTTER = 72;
 
 export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp }) {
+  const billing = useBilling();
   const {
     loading,
     loadError,
@@ -50,10 +56,9 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   } = useHomeData(navigation);
 
   // Card bc8e4135 (owner decision 2026-10-04): no ad inside the list, only the bottom banner.
-  const insets = useSafeAreaInsets();
-  const [bannerHeight, setBannerHeight] = useState(0);
-  // The FAB sits above the bottom banner when it is shown, else above the navigation-bar inset.
-  const fabBottom = (bannerHeight > 0 ? bannerHeight : insets.bottom) + 4;
+  // Feature 5: in the compact layout the tab bar sits under this screen and takes the inset (withTabBar).
+  const mode = useLayoutMode();
+  const compact = mode === 'compact';
 
   // vc23 (Lumen L3): a finished search scrolls the list to the top, where its summary line is.
   const listRef = useRef<FlatList<MatchWithGrant>>(null);
@@ -65,21 +70,15 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const [staleOpen, setStaleOpen] = useState<boolean | null>(null);
 
   // UX round 2026-12-03 (Lumen #3): the order and the kind filter of the fresh matches, on the device.
-  const [sort, setSort] = useState<MatchSort>('recommended');
+  // "B) Idővonal" (Péter 20098): the deadline order is the timeline, so it is the default now.
+  const [sort, setSort] = useState<MatchSort>('deadline');
   const [kind, setKind] = useState<GrantKind | null>(null);
+  // Feature 6 (12-05): on a wide web window the details of the picked card show beside the list.
+  const [picked, setPicked] = useState<{ id: string; rank: number } | null>(null);
 
-  // UX round 2026-12-03 (Lumen #5): the round search button stood on the card text (measured: 2-6 text lines under it at
-  // 360-412 px). With a list, the search is a button in the list header now; the round button shows only while the
-  // user scrolls back up in a long list (the header is out of reach then), and never at rest at the top.
-  const [fabShown, setFabShown] = useState(false);
-  const lastOffset = useRef(0);
-  const onListScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const y = e.nativeEvent.contentOffset.y;
-    const dy = y - lastOffset.current;
-    if (y < 120 || dy > 8) setFabShown(false);
-    else if (dy < -8) setFabShown(true);
-    lastOffset.current = y;
-  };
+  // "B) Idővonal" (Péter 20098, 12-05): the new search is the top bar's button. The round floating button is gone: it
+  // stood on the cards' buttons (UX round 2026-12-03, Lumen #5) and, on a wide screen, came last in the Tab order (#333).
+  const startSearch = () => { if (!searching) void handleNewSearch(); };
 
   // Round 11-21 (#2, #4): the matches since the previous visit, and how fresh the grant list is. The freshness is read
   // again whenever the match list changes (a reload or a finished search).
@@ -111,18 +110,33 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     );
   }
 
-  const renderCard = (item: MatchWithGrant, index: number) => (
+  const renderCard = (item: MatchWithGrant, index: number, onTimeline = false) => (
     <MatchCard
       item={item}
       rank={index + 1}
       isNew={isNewMatch(item, previousVisit)}
-      onPress={() => navigation.navigate('GrantDetail', { match: item, rank: index + 1 })}
+      onPress={() => (split ? setPicked({ id: item.id, rank: index + 1 }) : navigation.navigate('GrantDetail', { match: item, rank: index + 1 }))}
+      selected={split && item.id === shownItem?.id}
+      style={onTimeline ? styles.timelineCard : undefined}
     />
   );
+  // "B) Idővonal": in the deadline order the fresh matches stand on a timeline, with a header where a group starts
+  // (urgent within 30 days, 1-3 months, later). The list's data stays the matches; the header belongs to its first card.
+  const timeline = sort === 'deadline';
+  const renderTimelineItem = (item: MatchWithGrant, index: number) => {
+    if (!timeline) return renderCard(item, index);
+    const group = groupHeaderFor(item, index > 0 ? fresh[index - 1] : undefined);
+    return (
+      <>
+        {group ? <TimelineGroupHeader group={group} /> : null}
+        <View style={styles.timelineItem}>{renderCard(item, index, true)}</View>
+      </>
+    );
+  };
   // vc23 (Lumen L3): the first cards come in one after the other; the rest (and the stale ones) appear as they are,
   // so scrolling a long list never waits for an entrance.
   const renderItem = ({ item, index }: { item: MatchWithGrant; index: number }) =>
-    index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderCard(item, index)}</AppearIn> : renderCard(item, index);
+    index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
   const { fresh: freshAll, stale } = splitFreshAndStale(matches);
@@ -131,13 +145,40 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
   const fresh = sortMatches(filterByKind(freshAll, activeKind), sort);
   const staleExpanded = staleOpen ?? fresh.length === 0;
+  // Feature 6: list and details side by side from 1024 px (web). Until a card is picked the first one shows; a pick
+  // that left the list (a new search, a filter) falls back to the first one too.
+  const split = mode === 'wide' && !failedKind && matches.length > 0;
+  const pickedItem = picked ? [...fresh, ...stale].find((m) => m.id === picked.id) : undefined;
+  const shownItem = pickedItem ?? fresh[0] ?? stale[0];
+  const detailPane = split && shownItem ? (
+    <View style={styles.detailPane} testID="home-detail-pane">
+      <GrantDetailView
+        key={shownItem.id}
+        match={shownItem}
+        rank={pickedItem && picked ? picked.rank : 1}
+        navigation={navigation}
+        embedded
+        trackOpen={Boolean(pickedItem)}
+      />
+    </View>
+  ) : null;
   // Péter's test 2026-11-07: pinned above the list, the card took the phone's height from the matches. It scrolls away now.
   const testerProgress = showTesterProgress() ? <TesterProgress /> : null;
   const newCount = matches.filter((m) => isNewMatch(m, previousVisit)).length;
+  // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
+  // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
+  const countdown = trialCountdown(billing.trial, billing.subscribed);
+  const countdownCard = countdown && (countdown.state === 'ended' || countdown.soon) ? countdown : null;
   // vc23: one header component (Lumen L3 + Kenshin #2/#4): tester card, the last search's summary, the status lines.
   const listHeader = (
     <HomeListHeader showTester={showTesterProgress()} lastSearch={lastSearch}>
-      <HomeStatusHeader newCount={newCount} freshness={freshness} />
+      {countdownCard ? (
+        <TrialCountdownCard countdown={countdownCard} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
+      ) : null}
+      <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} />
+      {freshAll.length > 0 ? (
+        <MatchSummaryHero openCount={freshness?.openCount ?? null} matchCount={freshAll.length} nearestDays={nearestDeadlineDays(freshAll)} />
+      ) : null}
       {freshAll.length > 0 ? (
         <MatchListControls
           shown={fresh.length}
@@ -147,8 +188,6 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           kinds={kinds}
           kind={activeKind}
           onKind={setKind}
-          onSearch={() => void handleNewSearch()}
-          searching={Boolean(searching)}
         />
       ) : null}
     </HomeListHeader>
@@ -180,17 +219,20 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     {announcer}
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>
-          Üdv, {profile?.company_name || 'Partnerünk'}! {isPro && '⭐ PRO'}
-        </Text>
-        {/* Round 6 (P1-3): labelled, 48 px tall, under the greeting. Round 11-21 (#5): the followed grants. */}
+        {/* A failed load shows no search: it would start an AI search, or send a user whose profile was not read to the
+            Onboarding (the same rule the round button had). */}
+        <HomeTopBar isPro={isPro} searching={Boolean(searching)} onSearch={failedKind ? undefined : startSearch} />
+        {/* Round 6 (P1-3): labelled, 48 px tall, under the greeting. Round 11-21 (#5): the followed grants.
+            Feature 5 (12-05): on a phone the bottom tab bar has these, so the row shows on a wide screen only. */}
+        {compact ? null : (
         <HomeHeaderActions
           actions={[
             { icon: 'bookmark-multiple', label: 'Saját pályázataim', accessibilityLabel: 'Saját pályázataim', onPress: () => navigation.navigate('FollowedGrants'), testID: 'home-followed-button' },
-            { icon: 'file-document-plus', label: 'Dokumentumok', accessibilityLabel: 'Pénzügyi dokumentumok feltöltése', onPress: () => navigation.navigate('DocumentUpload'), testID: 'home-document-upload-button' },
+            { icon: 'file-document-plus', label: 'Iratok', accessibilityLabel: 'Iratok: pénzügyi dokumentumok feltöltése', onPress: () => navigation.navigate('DocumentUpload'), testID: 'home-document-upload-button' },
             { icon: 'cog', label: 'Beállítások', accessibilityLabel: 'Beállítások megnyitása', onPress: () => navigation.navigate('Settings'), testID: 'home-settings-button' },
           ]}
         />
+        )}
       </View>
       
       {failedKind ? (
@@ -214,63 +256,60 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           </View>
         </>
       ) : (
+        <View style={split ? styles.split : styles.single}>
         <FlatList<MatchWithGrant>
+          style={split ? styles.listPane : undefined}
           data={fresh}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           ref={listRef}
           ListHeaderComponent={listHeader}
           ListFooterComponent={staleSection}
-          contentContainerStyle={[styles.listContent, { paddingBottom: 80 + fabBottom }]}
+          contentContainerStyle={styles.listContent}
           refreshing={loading}
           onRefresh={fetchData}
-          onScroll={onListScroll}
-          scrollEventThrottle={32}
         />
+        {detailPane}
+        </View>
       )}
 
-      {failedKind ? null : (
-        // On a list always the round icon (Péter's test 2026-11-07, P2-3: the wide label sat on "Részletek"); MatchCard
-        // keeps its buttons out of this column. The label comes back while a search runs and on the empty screen.
-        <AnimatedFAB
-          // While searching (Péter 10518): Paper's disabled FAB ignores `color` and greys the label out
-          // (onSurfaceDisabled on surfaceDisabled), so the button stays enabled-looking and ignores presses instead.
-          // The label must stay short: with iconMode="static" Paper places it at right = textWidth - 56 + 16, so a
-          // label wider than ~112 px starts left of the button (measured on web: "Keresés folyamatban..." is 148 px
-          // and ran 38 px out). The full sentence is in the accessibility label.
-          icon={searching ? 'progress-clock' : 'magnify'}
-          // Card [I]: the MD3 default label colour (onPrimaryContainer #21005D) on our blue was 3.73:1; white is 4.60:1.
-          color="#FFFFFF"
-          style={[styles.fab, { bottom: fabBottom }]}
-          testID="new-search-fab"
-          label={searching ? FAB_SEARCHING_LABEL : FAB_IDLE_LABEL}
-          extended={matches.length === 0 || Boolean(searching)}
-          visible={matches.length === 0 || Boolean(searching) || fabShown}
-          animateFrom="right"
-          iconMode="static"
-          onPress={() => { if (!searching) void handleNewSearch(); }}
-          accessibilityLabel={searching ? 'Keresés folyamatban' : 'Új AI keresés indítása'}
-          accessibilityState={{ busy: Boolean(searching), disabled: Boolean(searching) }}
-        />
-      )}
-      
-      <AdBanner onHeightChange={setBannerHeight} />
+      <AdBanner bottomInset={!compact} />
     </View>
     </>
   );
 }
 
+/** Feature 6: the list column's width on a wide window; the details take the rest (up to WIDE_MAX_WIDTH in all). */
+export const LIST_PANE_WIDTH = 480;
+
 const styles = StyleSheet.create({
+  single: {
+    flex: 1,
+  },
+  split: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  listPane: {
+    width: LIST_PANE_WIDTH,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  detailPane: {
+    flex: 1,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.line,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     padding: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   loadingText: {
     marginTop: 16,
@@ -280,36 +319,34 @@ const styles = StyleSheet.create({
     padding: 20,
     justifyContent: 'center',
   },
-  // Round 6 (P1-3): the greeting on its own line, the labelled actions under it.
+  // "B) Idővonal": the top bar on the page colour, the labelled actions under it on a wide screen.
   header: {
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-    backgroundColor: 'white',
-    elevation: 2,
-    marginBottom: 8,
+    paddingTop: 12,
+    paddingBottom: 4,
+    backgroundColor: tokens.bg,
   },
-  headerTitle: {},
   listContent: {
-    paddingBottom: 80,
+    paddingBottom: 24,
   },
   staleSection: {
     marginTop: 8,
   },
-  // Ellenőr J3 (after #263): the full-width toggle slid under the round search button while scrolling. It keeps out of
-  // the button's column (56 px + 16 px margin), like MatchCard's actions (SEARCH_BUTTON_GUTTER).
+  // The timeline's line left of the cards (TIMELINE_LINE_X), the card 14 px right of it.
+  timelineItem: {
+    marginLeft: TIMELINE_LINE_X,
+    borderLeftWidth: 2,
+    borderLeftColor: tokens.line,
+  },
+  timelineCard: {
+    marginLeft: 14,
+  },
   staleToggle: {
-    marginRight: STALE_TOGGLE_GUTTER,
+    marginHorizontal: 8,
   },
   staleToggleContent: {
     // the chevron after the label, the whole row a 48 dp touch target
     flexDirection: 'row-reverse',
     minHeight: 48,
-  },
-  fab: {
-    position: 'absolute',
-    margin: 16,
-    right: 0,
-    backgroundColor: BRAND_BLUE,
   },
 });

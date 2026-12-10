@@ -24,3 +24,7 @@ jest.mock('./src/services/events', () => ({
   track: jest.fn(),
   setMatchFeedback: jest.fn(() => Promise.resolve()),
 }));
+
+// expo-font needs its native module, which Jest does not have. The app does not wait for the fonts
+// (App.tsx, src/config/fonts.ts), so a test sees them as loaded.
+jest.mock('expo-font', () => ({ useFonts: () => [true, null], isLoaded: () => true, loadAsync: () => Promise.resolve() }));

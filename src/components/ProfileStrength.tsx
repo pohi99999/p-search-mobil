@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { ProgressBar, Text } from 'react-native-paper';
 import { PROFILE_FIELDS, companyFormNumber, type ProfileFieldKey } from '../lib/profileCompleteness';
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 /**
  * How many of the fields the matching reads (matching.ts buildProfileText) hold a value this form's Save keeps.
@@ -36,7 +37,7 @@ export function ProfileStrength({ form }: { form: Partial<Record<ProfileFieldKey
       <View style={styles.barBox}>
         <ProgressBar
           progress={filled / total}
-          color={filled === total ? '#2E7D32' : BRAND_BLUE}
+          color={filled === total ? tokens.good : BRAND_BLUE}
           style={styles.bar}
           accessibilityLabel={`A találatot pontosító adatok: ${filled} a ${total}-ből`}
         />
@@ -49,9 +50,8 @@ const styles = StyleSheet.create({
   wrap: {
     marginBottom: 12,
   },
-  // #303F9F on the white card is 8.98:1.
   label: {
-    color: '#303F9F',
+    color: tokens.heading,
     marginBottom: 6,
   },
   barBox: {
@@ -60,6 +60,6 @@ const styles = StyleSheet.create({
   bar: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#E8EAF6',
+    backgroundColor: tokens.line,
   },
 });

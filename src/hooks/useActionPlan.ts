@@ -31,7 +31,7 @@ export const useActionPlan = (businessProfileId?: string) => {
           (acc, planRow) => {
             const { action_tasks, ...plan } = planRow as ActionPlan & { action_tasks: ActionTask[] | null };
             acc.parsedPlans.push(plan);
-            // by due date first (round 12-09), then the plan's own order
+            // by due date when every step has one (round 12-09), else the plan's own order
             acc.tasksMap[plan.id] = sortTasksByDue(action_tasks || []);
             return acc;
           },

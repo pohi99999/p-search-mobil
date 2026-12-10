@@ -13,6 +13,15 @@ export const MAX_TASKS = 5;
 export const TITLE_MAX = 60;
 export const DESCRIPTION_MAX = 500;
 
+/** A continuation of a sentence: lower-case first letter, optionally after a comma or semicolon. */
+const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
+/**
+ * Capitalises a plain lower-case first word only: not a URL, an e-mail, "www.x.hu", "kb.", "eKAER" or "iPhone"
+ * (Ellenőr 10574 U3/U4).
+ */
+const capitalise = (s: string): string =>
+  /^[a-záéíóöőúüű]+(?:[,;:!?]?(?=\s|$))/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s;
+
 /** Gemini often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
 export function stripMarkdownFence(md: string): string {
   const m = md.trim().match(/^```[a-z]*\s*\n([\s\S]*?)\n?```$/i);
@@ -41,18 +50,76 @@ export function cutAtWord(s: string, max: number): string {
 const NEXT_STEPS = /^\s*(?:#{1,6}\s*|\*\*\s*)?(?:\d+\.\s*)?(?:Következő\s+lépések|Next\s+steps)\b/i;
 const MD_HEADING = /^\s*(#{1,6})\s+\S/;
 /** "**1. Title**" / "**1. Title:** text": a pseudo-heading, or under a markdown section heading a step of its own. */
-const BOLD_NUMBERED = /^\s*\*\*\s*\d+[.)]\s*(.+?)\s*\*\*:?\s*(.*)$/;
+const BOLD_NUMBERED = /^\s*\*\*\s*\d+[.)]\s*(.+?)\s*\*\*(:?)\s*(.*)$/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 /** A list item; a task-list box ("- [ ] ") is not part of the text. */
 const ITEM = /^(\s*)(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 const ITEM_MARK = /^(?:\d+[.)]|[*-])\s+(?:\[[ xX]\]\s+)?/;
 /** A numbered heading text that is a step itself: "1. lépés: Title", "2. Title", "Lépés 3 - Title". */
 const STEP_HEADING = /^(?:\d+[.)]\s*(?:lépés|step)?|(?:lépés|step)\s*\d+[.)]?)\s*[:.–-]?\s*/i;
+/**
+ * Group labels, like "A)": the bullets under them are steps. A year ("2026. december"), and a numbered phase or period
+ * ("### 1. fázis – Azonnali teendők", "2. szakasz", "1. hét", "Phase 2"): Péter's own plan on 12-05 15:08 had three
+ * "### N. fázis" headings, and they became the three tasks ("fázis – Azonnali teendők") with the steps dropped.
+ */
+const YEAR_HEADING = /^\d{4}\./;
+// Only the period word ends the label: the end, ":" / "." or a spaced dash follows. "### 2. Hónap végi zárás
+// előkészítése", "### 2. Szakasz-átadás", "### 2. Ütem egyeztetése" are steps (Ellenőr 10543, point 7).
+const PERIOD_PREFIX =
+  /^(?:\d+[.)]?\s*(fázis|szakasz|ütem|hét|hónap|negyedév|phase|stage|week|month)|(fázis|szakasz|ütem|phase|stage)\s*\d+)/i;
+/**
+ * A numbered period word ends a group label whatever follows it, as on master: "1. fázis – Azonnali teendők",
+ * "2. hónap alapozás", "1. Hónap alapozás", "2. Hónap végi zárás". The words after it cannot tell a phase from a step
+ * named after a period ("1. Hónap alapozás" vs "2. Hónap végi zárás"), and reading a phase as a step loses the rows of
+ * a table under it, while reading a step as a phase only makes its bullets the steps (Ellenőr 10591, 10619; Marveen's
+ * rule: no regression against master). Only a longer word is not a period ("2. Hétfői egyeztetés"), with master's
+ * ASCII word boundary.
+ */
+const isPeriodHeading = (text: string): boolean => {
+  const m = text.match(PERIOD_PREFIX);
+  // exactly master's "\b": an ASCII letter, digit or "_" right after the word makes it no period ("2. Hétfői", "1. hét2");
+  // an accented letter does not ("1. hónapé" is a group, as on master; Ellenőr 10649)
+  return !!m && !/^\w/.test(text.slice(m[0].length));
+};
+/**
+ * A note/summary/schedule block inside the section ("### 2. Megjegyzések", "### Összefoglaló ütemezés"): no steps.
+ * The first word must be the whole note word, and the heading must not name an action ("beszerzése", "felmérése"):
+ * "### 1. Fontos dokumentumok beszerzése", "### 2. Forrásigény felmérése", "### Kockázatok felmérése" are steps
+ * (Ellenőr 10534: the prefix match turned three such step headings into 0 tasks).
+ */
+const NOTE_HEADING = /^(?:\d+[.)]\s*|[A-ZÁÉÍÓÖŐÚÜŰ][.)]\s*)?(?:megjegyzés(?:ek)?|összefoglal(?:ó|ás)|ütemezés|ütemterv|kockázat(?:ok)?|fontos|tipp(?:ek)?|forrás(?:ok)?|notes?|summary|timeline|risks?)(?=$|[\s:.,;–-])/i;
+const ACTION_NOUN = /[áé]s[ae](?=$|[\s:.,;–-])/i;
+const isNoteHeading = (text: string): boolean => NOTE_HEADING.test(text) && !ACTION_NOUN.test(text);
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
-const TASK_COLUMN = /feladat|teendő|tevékenység|task/i;
+/** A table delimiter row, with or without the outer pipes: "|---|:--|", "--|--". */
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/;
+const TASK_COLUMN = /feladat|teendő|tennivaló|tevékenység|leírás|megnevezés|task|description/i;
 const STEP_COLUMN = /lépés|step/i;
 const DUE_COLUMN = /határidő|deadline|mikor|időpont|ütemezés/i;
+const ONLY_NUMBER = /^#?\d+[.)]?$/;
 const tableCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+
+/** Tables without the outer pipes ("Feladat | Határidő" over "---|---") get them, so one rule reads both. */
+function closeTables(lines: string[]): string[] {
+  const out: string[] = [];
+  let inTable = false;
+  lines.forEach((line, i) => {
+    if (!TABLE_ROW.test(line) && line.includes("|")) {
+      if (!inTable && !TABLE_DELIMITER.test(line) && TABLE_DELIMITER.test(lines[i + 1] ?? "")) inTable = true;
+      if (inTable) {
+        out.push(`| ${line.trim().replace(/^\|/, "").replace(/\|$/, "")} |`);
+        return;
+      }
+    } else if (!TABLE_ROW.test(line)) {
+      inTable = false;
+    }
+    out.push(line);
+  });
+  return out;
+}
+
+/** Where a step came from: a table row, a list item, or a heading / "**N. Title**" line. */
+type Item = { head: string; sub: string[]; kind: "table" | "list" | "heading" };
 
 /**
  * The first MAX_TASKS steps of the "Következő lépések" section, with their sub-points as description.
@@ -62,52 +129,72 @@ const tableCells = (line: string): string[] => line.trim().replace(/^\|/, "").re
  * ("### A) Pályázati teendők") is a group label, not the end: Claude groups the steps this way (P-Search round 12-05,
  * all three programme types gave 0 tasks and the plan got only the fallback task). Under a markdown section title a
  * "**1. Title**" line is a step and the bullets after it are its sub-points; so is a numbered deeper heading
- * ("### 1. lépés: Title"). A table that opens the section ("| # | Feladat | Határidő |") gives one step per row: the
- * task column is the title, the deadline column goes into the description (both shapes seen live on 12-05).
+ * ("### 1. lépés: Title"), but not a note or summary block ("### 2. Megjegyzések"); a year heading is a group label.
+ * Table rows are steps too: the task column is the title, the deadline column goes into the description. Beside
+ * heading steps a table is a summary; beside plain list items whichever comes first holds the steps (shapes seen
+ * live on 12-05, edge cases from Ellenőr 10513).
  */
 export function extractNextSteps(markdown: string): PlanTask[] {
-  const lines = stripMarkdownFence(markdown).split("\n");
+  const lines = closeTables(stripMarkdownFence(markdown).split("\n"));
   const start = lines.findIndex((l) => NEXT_STEPS.test(l));
   if (start < 0) return [];
   const level = lines[start].match(MD_HEADING)?.[1].length ?? 0; // 0: a bold pseudo-heading
 
-  const items: { head: string; sub: string[] }[] = [];
-  let current: { head: string; sub: string[] } | null = null;
+  const items: Item[] = [];
+  let current: Item | null = null;
   let boldSteps = false; // the steps of this group are "**N. Title**" lines or numbered headings; bullets are sub-points
-  let table: { task: number; due: number } | null = null; // the step table being read
-  let tableHeader = false; // the next table row is a header
+  let table: { task: number; due: number } | null = null; // the table being read (its header seen)
+  let skipBlock = false; // under a note/summary heading until the next heading
+  // A period heading ("### 1. fázis – Azonnali teendők") is a group; when nothing step-like follows it, the heading
+  // itself is the step, whole, with its text as description (Ellenőr 10543: such a phase was lost entirely).
+  // A table that is the first content of a period group holds that period's steps, not a summary (Ellenőr 10558 E2: a
+  // prose phase followed by a table phase lost the table rows, since the prose phase counts as a heading step).
+  let period: { item: Item; count: number; table: boolean } | null = null;
+  const flushPeriod = () => {
+    if (period && items.length === period.count) items.push(period.item);
+    period = null;
+  };
   for (const line of lines.slice(start + 1)) {
     if (TABLE_ROW.test(line)) {
+      if (skipBlock) continue;
+      if (TABLE_DELIMITER.test(line)) continue; // the |---|---| row
       const cells = tableCells(line);
-      if (cells.every((c) => /^:?-{3,}:?$/.test(c))) continue; // the |---|---| row
-      if (!table && !tableHeader) {
-        // only a table that opens the section holds the steps; a summary table after the steps is not read
-        if (items.length) continue;
-        tableHeader = true;
+      if (!table) {
         // "Feladat" before "Lépés": in "| Lépés | Feladat |" the first column is only the number
         const task = [TASK_COLUMN, STEP_COLUMN].map((re) => cells.findIndex((c) => re.test(c))).find((i) => i >= 0) ?? -1;
         table = { task, due: cells.findIndex((c) => DUE_COLUMN.test(c)) };
         continue;
       }
-      if (!table) continue;
-      const col = table.task >= 0 ? table.task : cells.reduce((best, c, i) => (c.length > cells[best].length ? i : best), 0);
-      const text = cleanInline(cells[col] ?? "");
+      const due = table.due;
+      let text = table.task >= 0 ? cleanInline(cells[table.task] ?? "") : "";
+      if (!text || ONLY_NUMBER.test(text)) {
+        // no task column, or it holds only the number: the longest other cell that is not the deadline
+        text = cells.map(cleanInline).filter((c, i) => i !== due && !ONLY_NUMBER.test(c)).reduce((a, c) => (c.length > a.length ? c : a), "");
+      }
       if (!text) continue;
-      const due = table.due >= 0 ? cleanInline(cells[table.due] ?? "") : "";
-      items.push({ head: text, sub: [text.length > TITLE_MAX ? text : "", due ? `Határidő: ${due}` : ""].filter(Boolean) });
+      const when = due >= 0 ? cleanInline(cells[due] ?? "") : "";
+      const phaseSteps = period !== null && (period.table || items.length === period.count);
+      if (phaseSteps && period) period.table = true;
+      items.push({
+        head: text,
+        sub: [text.length > TITLE_MAX ? text : "", when ? `Határidő: ${when}` : ""].filter(Boolean),
+        kind: phaseSteps ? "list" : "table",
+      });
       current = null;
       continue;
     }
-    if (table && line.trim()) table = null; // the table ended
-    tableHeader = false;
+    if (line.trim()) table = null; // the table ended
     if (RULE.test(line)) continue;
     const h = line.match(MD_HEADING);
     if (h) {
+      flushPeriod();
       if (level === 0 || h[1].length <= level) break;
       const text = cleanInline(line.replace(/^\s*#+\s+/, ""));
-      if (STEP_HEADING.test(text)) {
+      skipBlock = isNoteHeading(text);
+      if (!skipBlock && isPeriodHeading(text)) period = { item: { head: text, sub: [], kind: "heading" }, count: items.length, table: false };
+      if (!skipBlock && STEP_HEADING.test(text) && !YEAR_HEADING.test(text) && !isPeriodHeading(text)) {
         // "### 1. lépés: Title": the heading is the step, the bullets under it are its sub-points
-        current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [] };
+        current = { head: text.replace(STEP_HEADING, "").trim() || text, sub: [], kind: "heading" };
         items.push(current);
         boldSteps = true;
         continue;
@@ -116,28 +203,47 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       boldSteps = false;
       continue;
     }
+    if (skipBlock) continue;
     const b = line.match(BOLD_NUMBERED);
     if (b) {
       if (level === 0) break;
-      current = { head: `**${b[1]}**${b[2] ? ` ${b[2]}` : ""}`, sub: [] };
+      current = { head: `**${b[1]}**${b[2]}${b[3] ? ` ${b[3]}` : ""}`, sub: [], kind: "heading" };
       items.push(current);
       boldSteps = true;
       continue;
     }
     const m = line.match(ITEM);
     if (m && m[1].length < 2 && !boldSteps) {
-      current = { head: m[2], sub: [] };
+      current = { head: m[2], sub: [], kind: "list" };
       items.push(current);
     } else if (current && line.trim()) {
       current.sub.push(line.trim().replace(ITEM_MARK, ""));
+    } else if (period && line.trim()) {
+      period.item.sub.push(line.trim());
     }
   }
+  flushPeriod();
 
-  return items.slice(0, MAX_TASKS).map(({ head, sub }) => {
-    // "**Title:** text" -> title + the text as the first line of the description
-    const split = head.match(/^\*\*(.+?):?\*\*:?\s*(.*)$/);
+  // Tables next to other steps: heading steps always win (a table beside them is a summary); between tables and
+  // plain list items the one that comes first wins (a summary table after the list, notes bullets after the table).
+  const tableWins = !items.some((i) => i.kind === "heading") && items[0]?.kind === "table";
+  const steps = items.some((i) => i.kind !== "table") && !tableWins
+    ? items.filter((i) => i.kind !== "table")
+    : items.filter((i) => i.kind === "table");
+  return steps.slice(0, MAX_TASKS).map(({ head, sub }) => {
+    // "**Title:** text" -> title + the text, capitalised, as the first line of the description
+    const split = head.match(/^\*\*(.+?)(:?)\*\*(:?)\s*(.*)$/);
     const title = cleanInline(split ? split[1] : head).replace(/:$/, "");
-    const rest = [split?.[2] ?? "", ...sub].map(cleanInline).filter(Boolean);
+    let first = split?.[4] ?? "";
+    if (split && !split[2] && !split[3] && LOWER_START.test(first)) {
+      // "**Title** és a ...", "**Title**, aki ...": the bold part starts a sentence that goes on, so the description
+      // is the whole sentence, not a fragment starting mid-sentence
+      first = `${split[1]}${/^[,;]/.test(first) ? "" : " "}${first}`;
+    } else if (split) {
+      // "**Pénzügyi vezető**, Kovács Anna ...": no leading comma (Ellenőr 10574 U1)
+      first = capitalise(first.replace(/^[,;]\s*/, ""));
+    }
+    const rest = [first, ...sub].map(cleanInline).filter(Boolean);
     return { title: cutAtWord(title, TITLE_MAX), description: cutAtWord(rest.join("\n"), DESCRIPTION_MAX) };
   });
 }

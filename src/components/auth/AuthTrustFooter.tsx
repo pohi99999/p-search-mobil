@@ -3,6 +3,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../../lib/legalLinks';
 import { logger } from '../../utils/logger';
+import { tokens } from '../../config/tokens';
 
 type Operator = { name: string; contact?: string };
 
@@ -54,7 +55,7 @@ export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operat
 );
 
 // On the screen's background (#F5F5F5 from the theme, also checked on white): #0D47A1 8.3:1, #455A64 6.7:1.
-export const AUTH_FOOTER_COLORS = { link: '#0D47A1', operator: '#455A64' } as const;
+export const AUTH_FOOTER_COLORS = { link: tokens.accentInk, operator: tokens.ink2 } as const;
 
 const styles = StyleSheet.create({
   wrap: {

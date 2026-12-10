@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
 import type { FollowedGrantsScreenProps } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
+import { tokens } from '../config/tokens';
 
 export const FOLLOWED_TITLE = 'Saját pályázataim';
 export const FOLLOWED_EMPTY =
@@ -98,6 +99,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
             }}
             accessibilityLabel={`Követés leállítása: ${title}`}
             testID="followed-remove"
+            style={styles.iconTarget44}
           />
         </View>
       </Card>
@@ -113,6 +115,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           accessibilityLabel="Vissza"
           testID="followed-back-button"
+          style={styles.iconTarget44}
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
           {FOLLOWED_TITLE}
@@ -122,7 +125,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
         // Round 6 (Lumen P2-4): the empty list had only a line of text, and no way on but the back arrow.
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
-            <Icon source="bookmark-outline" size={40} color="#1A237E" />
+            <Icon source="bookmark-outline" size={40} color={tokens.heading} />
           </View>
           <Text variant="bodyLarge" style={styles.emptyText} testID="followed-empty">
             {FOLLOWED_EMPTY}
@@ -160,28 +163,33 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 8, backgroundColor: 'white', elevation: 2, marginBottom: 8 },
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
+  container: { flex: 1, backgroundColor: tokens.bg },
+  header: { flexDirection: 'row', alignItems: 'center', padding: 8, backgroundColor: tokens.surface, elevation: 2, marginBottom: 8 },
   // Round 6 (Lumen P2-4): the same heading as the detail and the settings screens (navy, bold; #1A237E is 13.24:1 on white).
-  headerTitle: { flex: 1, fontWeight: 'bold', color: '#1A237E' },
-  card: { marginHorizontal: 16, marginVertical: 6, backgroundColor: 'white' },
+  headerTitle: { flex: 1, fontWeight: 'bold', color: tokens.heading },
+  card: { marginHorizontal: 16, marginVertical: 6, backgroundColor: tokens.surface },
   row: { flexDirection: 'row', alignItems: 'center' },
   open: { flex: 1, padding: 16, borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   title: { marginBottom: 6 },
   deadline: { fontWeight: 'bold' },
   // #555555 on #f5f5f5: 6.8:1.
-  count: { color: '#555555', marginHorizontal: 16, marginBottom: 4 },
+  count: { color: tokens.ink2, marginHorizontal: 16, marginBottom: 4 },
   empty: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },
   emptyIcon: { marginBottom: 12 },
-  emptyText: { textAlign: 'center', color: '#424242', maxWidth: 420 },
+  emptyText: { textAlign: 'center', color: tokens.ink2, maxWidth: 420 },
   emptyButton: { marginTop: 20 },
   emptyButtonContent: { minHeight: 44 },
 });
 
 // The deadline colours of MatchCard ([A]).
 const deadlineStyles = StyleSheet.create({
-  expired: { color: '#B71C1C' },
-  soon: { color: '#A15C00' },
-  normal: { color: '#424242' },
-  unknown: { color: '#616161', fontWeight: 'normal' },
+  expired: { color: tokens.bad },
+  soon: { color: tokens.warn },
+  normal: { color: tokens.ink2 },
+  unknown: { color: tokens.ink3, fontWeight: 'normal' },
 });

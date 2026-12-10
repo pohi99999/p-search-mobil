@@ -6,8 +6,10 @@ import { supabase } from '../lib/supabase';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
 import { AuthIntro } from '../components/auth/AuthIntro';
 import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
+import { AuthTextButton } from '../components/auth/AuthTextButton';
 import { logger } from '../utils/logger';
 import { notify } from '../lib/notify';
+import { tokens } from '../config/tokens';
 
 /** The minimum the sign-up check below enforces; shown under the password field before the user types. */
 export const PASSWORD_MIN_LENGTH = 8;
@@ -254,7 +256,7 @@ export function AuthScreen() {
           its top was cut off (web, measured). A ScrollView keeps it centred when it fits and scrollable when not. */}
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" testID="auth-scroll">
       <Surface style={styles.surface} elevation={4}>
-        <View style={styles.header}>
+        <View style={styles.header} testID="auth-header">
           <Text variant="headlineMedium" role="heading" aria-level={1} style={{ fontWeight: 'bold', color: theme.colors.primary }}>
             P-Search
           </Text>
@@ -269,7 +271,7 @@ export function AuthScreen() {
         <View style={styles.promise} testID="auth-promise">
           {AUTH_PROMISE_LINES.map(({ icon, title, text }) => (
             <View key={icon} style={styles.promiseRow}>
-              <MaterialCommunityIcons name={icon} size={20} color="#1565C0" />
+              <MaterialCommunityIcons name={icon} size={20} color={tokens.accentInk} />
               <Text variant="bodyMedium" style={styles.promiseText}>
                 <Text style={styles.promiseTitle}>{title}</Text>
                 {` ${text}`}
@@ -278,7 +280,7 @@ export function AuthScreen() {
           ))}
         </View>
 
-        <View style={styles.form}>
+        <View style={styles.form} testID="auth-form">
           <TextInput
             label="E-mail cím"
             left={<TextInput.Icon icon={(props) => <MaterialCommunityIcons name="email" {...props} />} {...DECORATIVE_ICON_PROPS} testID="auth-email-icon" />}
@@ -419,16 +421,14 @@ export function AuthScreen() {
           )}
 
           {isLogin && (
-            <Button
-              mode="text"
+            <AuthTextButton
               onPress={sendPasswordReset}
               disabled={loading}
-              style={styles.switchButton}
-              contentStyle={styles.textButtonContent}
               accessibilityLabel="Elfelejtett jelszó, visszaállító levél kérése"
+              testID="auth-forgot-password"
             >
               Elfelejtett jelszó?
-            </Button>
+            </AuthTextButton>
           )}
 
           {isLogin && resetNotice && (
@@ -444,8 +444,8 @@ export function AuthScreen() {
             </Text>
           )}
 
-          <Button
-            mode="text"
+          {/* Wraps instead of being cut at a large font (Marveen 10693): AuthTextButton. */}
+          <AuthTextButton
             onPress={() => {
               setIsLogin(!isLogin);
               setEmailError(null);
@@ -453,11 +453,10 @@ export function AuthScreen() {
               setUnconfirmed(false);
               setResendStatus(null);
             }}
-            style={styles.switchButton}
-            contentStyle={styles.textButtonContent}
+            testID="auth-mode-switch"
           >
             {isLogin ? 'Nincs még fiókod? Regisztrálj!' : 'Már van fiókod? Lépj be!'}
-          </Button>
+          </AuthTextButton>
         </View>
       </Surface>
       <AuthTrustFooter />
@@ -473,7 +472,7 @@ function openLegal(url: string) {
 const styles = StyleSheet.create({
   hint: {
     marginTop: -8,
-    color: '#616161',
+    color: tokens.ink3,
   },
   // Under its field, in the form's 16 px gap. Paper's error red #B3261E on white is 6.5:1.
   fieldError: {
@@ -483,7 +482,7 @@ const styles = StyleSheet.create({
   // Inline links stay in the sentence (WCAG 2.5.8 inline exception, Kenshin 10196); a 24 px line makes them easier
   // to hit, and the 44 px ÁSZF / privacy links stand under the card as well (AuthTrustFooter).
   consent: {
-    color: '#424242',
+    color: tokens.ink2,
     textAlign: 'center',
     lineHeight: 24,
   },
@@ -493,8 +492,8 @@ const styles = StyleSheet.create({
     margin: 0,
   },
   notice: {
-    color: '#1B5E20',
-    backgroundColor: '#E8F5E9',
+    color: tokens.good,
+    backgroundColor: tokens.goodSoft,
     padding: 12,
     borderRadius: 8,
   },
@@ -506,47 +505,51 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 8,
-    backgroundColor: '#FFF8E1',
+    backgroundColor: tokens.warnSoft,
   },
   unconfirmedText: {
-    color: '#5D4037',
+    color: tokens.warn,
   },
   resendButton: {
     marginTop: 10,
   },
   resendOk: {
     marginTop: 8,
-    color: '#1B5E20',
+    color: tokens.good,
   },
   resendError: {
     marginTop: 8,
-    color: '#B71C1C',
+    color: tokens.bad,
   },
   link: {
-    color: '#1565C0',
+    color: tokens.accentInk,
     textDecorationLine: 'underline',
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
+  // Marveen 10699 (12-05): at 360x780 the sign-in button ended at 792 px, 12 px under the first screen (measured, live
+  // too). The space comes out of the gaps above it (26 px); the side paddings stay, so no text wraps differently.
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
   surface: {
     // On a laptop the card filled the window (a 1192 px wide button at 1280, 2026-11-13).
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    // 20, not 24 (round 12-03): with the intro the sign-in button has to stay in the first screen at 360x780.
+    // 20, not 24 (round 12-03), and 16 on top (12-05): the sign-in button has to stay in the first screen at 360x780.
     padding: 20,
+    paddingTop: 16,
     borderRadius: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   promise: {
-    marginBottom: 12,
+    marginBottom: 10,
     gap: 6,
   },
   promiseRow: {
@@ -557,39 +560,32 @@ const styles = StyleSheet.create({
   // #424242 on white is 10.4:1.
   promiseText: {
     flex: 1,
-    color: '#424242',
+    color: tokens.ink2,
   },
   // #263238 on white is 15.4:1.
   promiseTitle: {
-    color: '#263238',
+    color: tokens.ink,
     fontWeight: 'bold',
   },
   // #37474F on white is 9.9:1 (the old subtitle used the theme's secondary).
   tagline: {
-    color: '#37474F',
+    color: tokens.ink,
     marginTop: 4,
     textAlign: 'center',
   },
   header: {
     alignItems: 'center',
-    // 14, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
-    marginBottom: 14,
+    // 10, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
+    marginBottom: 10,
   },
   form: {
-    gap: 16,
+    gap: 12,
   },
   input: {
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
   },
   button: {
     marginTop: 8,
     borderRadius: 8,
-  },
-  switchButton: {
-    marginTop: 8,
-  },
-  // The two text links were 38 px tall; 44 px is the smallest comfortable touch target.
-  textButtonContent: {
-    minHeight: 44,
   },
 });

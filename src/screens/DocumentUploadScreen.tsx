@@ -17,6 +17,7 @@ import { logger } from '../utils/logger';
 import { track } from '../services/events';
 import { getErrorMessage } from '../utils/error';
 import type { DocumentUploadScreenProps } from '../types/navigation';
+import { tokens } from '../config/tokens';
 
 // The process-master-document cap (supabase/functions/_shared/input-limits.ts MAX_DOCUMENT_BYTES):
 // a bigger file is refused with 413 anyway, so say why before uploading it (SECURITY_AUDIT.md H1).
@@ -186,7 +187,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
   if (profileLoading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={styles.loadingText}>Cégprofil betöltése...</Text>
       </View>
     );
@@ -200,6 +201,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
           size={24}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="document-upload-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza a főoldalra"
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
@@ -243,7 +245,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
             )}
             {uploading && (
               <View style={styles.progressContainer}>
-                <ActivityIndicator size="small" color="#1976D2" />
+                <ActivityIndicator size="small" color={tokens.accentInk} />
                 <Text variant="bodyMedium" style={styles.statusText}>
                   {statusText}
                 </Text>
@@ -256,6 +258,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
               loading={uploading}
               disabled={uploading || !profile}
               style={styles.primaryButton}
+              contentStyle={styles.target44}
               accessibilityLabel="Pénzügyi dokumentum kiválasztása és feltöltése"
             >
               Dokumentum kiválasztása
@@ -316,19 +319,28 @@ function ResultRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  // 44 px: the smallest comfortable touch target (Ellenőr 10530: the Paper button was 38-40 px tall here).
+  target44: {
+    minHeight: 44,
+  },
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   cardTitle: {
     paddingVertical: 8,
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     padding: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   loadingText: {
     marginTop: 16,
@@ -337,14 +349,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   scrollContent: {
     padding: 16,
@@ -354,11 +366,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   description: {
-    color: '#555555',
+    color: tokens.ink2,
     marginBottom: 16,
   },
   fileName: {
-    color: '#666666',
+    color: tokens.ink2,
     marginBottom: 12,
   },
   progressContainer: {
@@ -368,14 +380,14 @@ const styles = StyleSheet.create({
   },
   statusText: {
     marginLeft: 12,
-    color: '#1A237E',
+    color: tokens.heading,
   },
   primaryButton: {
-    backgroundColor: '#1976D2',
+    backgroundColor: tokens.fill,
   },
   missingProfileText: {
     marginTop: 12,
-    color: '#B00020',
+    color: tokens.bad,
   },
   resultRow: {
     flexDirection: 'row',
@@ -384,17 +396,17 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   resultLabel: {
-    color: '#666666',
+    color: tokens.ink2,
   },
   resultValue: {
     flex: 1,
     textAlign: 'right',
     fontWeight: '600',
-    color: '#212121',
+    color: tokens.ink,
     marginLeft: 16,
   },
   notes: {
     marginTop: 12,
-    color: '#555555',
+    color: tokens.ink2,
   },
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Linking } from 'react-native';
 import { Text, Button, IconButton } from 'react-native-paper';
 import { logger } from '../../utils/logger';
+import { tokens } from '../../config/tokens';
 
 // Round 2 (Lumen P1-1): a Pro subscriber opening "Csomagok és visszaállítás" from Settings got the
 // "Sikeres Pro előfizetés! 🎉" screen every time, with no way to manage or restore the subscription.
@@ -24,7 +25,14 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
   return (
     <View style={styles.container} testID="paywall-active-pro">
       <View style={styles.headerRow}>
-        <IconButton icon="close" size={24} onPress={onClose} accessibilityLabel="Bezárás" testID="active-pro-close" />
+        <IconButton
+          icon="close"
+          size={24}
+          onPress={onClose}
+          accessibilityLabel="Bezárás"
+          testID="active-pro-close"
+          style={styles.iconTarget44}
+        />
       </View>
       <Text variant="headlineSmall" style={styles.title} accessibilityRole="header">
         Aktív Pro előfizetés
@@ -37,6 +45,7 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
         icon="open-in-new"
         onPress={openPlay}
         style={styles.button}
+        contentStyle={styles.target44}
         testID="active-pro-manage"
       >
         Előfizetés kezelése a Google Playen
@@ -44,7 +53,15 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
       <Text variant="bodySmall" style={styles.note}>
         A lemondás és a fizetési mód a Google Play-fiókodban módosítható.
       </Text>
-      <Button mode="text" onPress={onRestore} disabled={busy} style={styles.button} textColor="#1565C0" testID="active-pro-restore">
+      <Button
+        mode="text"
+        onPress={onRestore}
+        disabled={busy}
+        style={styles.button}
+        contentStyle={styles.target44}
+        textColor={tokens.accentInk}
+        testID="active-pro-restore"
+      >
         Vásárlás visszaállítása
       </Button>
     </View>
@@ -52,22 +69,30 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
 };
 
 const styles = StyleSheet.create({
+  // Paper's Button is 38-40 px tall; 44 px is the smallest comfortable touch target (visual review 12-05).
+  target44: {
+    minHeight: 44,
+  },
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   container: {
     flex: 1,
     padding: 24,
-    backgroundColor: '#FAFBFD',
+    backgroundColor: tokens.bg,
   },
   headerRow: {
     alignItems: 'flex-end',
   },
   title: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginTop: 8,
     marginBottom: 12,
   },
   body: {
-    color: '#424242',
+    color: tokens.ink2,
     lineHeight: 24,
     marginBottom: 24,
   },
@@ -75,7 +100,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   note: {
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: 8,
     marginBottom: 16,
   },

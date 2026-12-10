@@ -28,19 +28,13 @@ export function formatTaskDue(due: string | null | undefined, done: boolean, now
 }
 
 /**
- * The steps of a plan by due date (earliest first), the steps without one after them; within the same day, and
- * among the undated ones, the plan's own order (order_index). Client-side, so the app needs no due_date column to
- * load the plans (the migration comes before the deploy, but an older database must not break the list).
+ * The steps of a plan in the order the "Út a beadásig" line shows them: by due date when every step has one (the plan's
+ * own order inside a day), else the plan's own order (order_index). Half-dated plans stay as they are: the line numbers
+ * the steps, and moving the dated ones ahead would show step 3 before step 1 (a loan plan dates only a few steps).
+ * Client-side, so the app needs no due_date column to load the plans.
  */
 export function sortTasksByDue<T extends Pick<ActionTask, 'order_index'> & { due_date?: string | null }>(tasks: T[]): T[] {
-  return [...tasks].sort((a, b) => {
-    const da = a.due_date ?? null;
-    const db = b.due_date ?? null;
-    if (da !== db) {
-      if (da === null) return 1;
-      if (db === null) return -1;
-      return da < db ? -1 : 1;
-    }
-    return (a.order_index ?? 0) - (b.order_index ?? 0);
-  });
+  const byPlan = (a: T, b: T) => (a.order_index ?? 0) - (b.order_index ?? 0);
+  if (tasks.some((t) => !t.due_date)) return [...tasks].sort(byPlan);
+  return [...tasks].sort((a, b) => (a.due_date === b.due_date ? byPlan(a, b) : a.due_date! < b.due_date! ? -1 : 1));
 }

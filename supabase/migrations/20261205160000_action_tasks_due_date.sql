@@ -12,6 +12,10 @@
 --   retries the insert without due_date on PGRST204 (measured 12-05: the missing column gives 400 PGRST204).
 --
 -- Idempotent (if not exists).
+--
+-- Rollback (tested): the plans, the steps and their descriptions stay, only the extracted dates go. The app and the
+-- function both work without the column.
+--   alter table public.action_tasks drop column if exists due_date;
 
 alter table public.action_tasks add column if not exists due_date date;
 

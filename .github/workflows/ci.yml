@@ -24,16 +24,20 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno test --allow-env supabase/functions/increment-search-count/
-      - run: deno test --allow-env supabase/functions/trigger-n8n-webhook/
-      - run: deno test --allow-env supabase/functions/delete-account/
-      - run: deno test --allow-env supabase/functions/vies-check/
-      - run: deno test --allow-read supabase/functions/_shared/
-      - run: deno test --allow-env --allow-read supabase/functions/generate-document/
+      # The Edge Functions import supabase-js as `npm:` (registry tarball, sha512 in deno.lock), not from
+      # esm.sh, whose rebuilt tslib.mjs failed the lock's integrity check intermittently. Ignoring the app's
+      # package.json keeps Deno on its own npm cache instead of the Expo node_modules (another supabase-js).
+      - run: echo "DENO_NO_PACKAGE_JSON=1" >> "$GITHUB_ENV"
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/increment-search-count/
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/trigger-n8n-webhook/
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/delete-account/
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/vies-check/
+      - run: deno test --lock=deno.lock --allow-read supabase/functions/_shared/
+      - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/generate-document/
       # Card [K] (review 2026-10-25): these suites existed and passed but never ran in CI; match-grants is new.
-      - run: deno test --allow-env --allow-read supabase/functions/backfill-grant-chunks/
-      - run: deno test --allow-env --allow-read supabase/functions/generate-action-plan/
-      - run: deno test --allow-env --allow-read supabase/functions/revenuecat-webhook/
-      - run: deno test --allow-env supabase/functions/match-grants/
-      - run: deno test --allow-env supabase/functions/chat-with-gemini/
-      - run: deno test --allow-read supabase/functions/process-master-document/
+      - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/backfill-grant-chunks/
+      - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/generate-action-plan/
+      - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/revenuecat-webhook/
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/match-grants/
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/chat-with-gemini/
+      - run: deno test --lock=deno.lock --allow-read supabase/functions/process-master-document/

@@ -3,6 +3,7 @@ import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 import { ProgressBar } from 'react-native-paper';
 import { ProfileStrength, filledMatchFields } from '../ProfileStrength';
+import { tokens } from '../../config/tokens';
 
 // vc23 (Lumen L8): the onboarding shows how many of the fields the AI search reads are filled.
 describe('ProfileStrength', () => {
@@ -50,19 +51,20 @@ describe('ProfileStrength', () => {
     act(() => { root.update(<ProfileStrength form={{ industry_code: '62.01', employee_count: '8', yearly_revenue: '5000000', goals: 'gép' }} />); });
     bar = root.root.findByType(ProgressBar);
     expect(bar.props.color).not.toBe(partColor);
-    expect(bar.props.color).toBe('#2E7D32');
+    // 12-05: the green is the token role (the near variant #2E7D32 moved onto tokens.good).
+    expect(bar.props.color).toBe(tokens.good);
     expect(bar.props.accessibilityLabel).toBe('A találatot pontosító adatok: 4 a 4-ből');
-    // the bar against the white card: at least 3:1 for a non-text element, in both colours
-    expect(contrastRatio(partColor, '#FFFFFF')).toBeGreaterThanOrEqual(3);
-    expect(contrastRatio(bar.props.color, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    // the bar against the card surface: at least 3:1 for a non-text element, in both colours
+    expect(contrastRatio(partColor, tokens.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(bar.props.color, tokens.surface)).toBeGreaterThanOrEqual(3);
   });
 
-  it('the label is readable on the white card (4.5:1)', () => {
+  it('the label is readable on the card surface (4.5:1)', () => {
     const { contrastRatio, textColor } = require('../../test-utils/contrast');
     let root!: renderer.ReactTestRenderer;
     act(() => { root = renderer.create(<ProfileStrength form={{}} />); });
     const label = root.root.findAll((n) => typeof n.props.children === 'string' && n.props.children.startsWith('A találatot pontosító adatok') && n.props.style)[0];
-    expect(contrastRatio(textColor(label.props.style), '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textColor(label.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('shows the count and a bar in a fixed-height box', () => {

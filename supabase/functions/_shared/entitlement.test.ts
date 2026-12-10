@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import { isPro, FREE_DAILY_SEARCH_CAP, FREE_DAILY_CHAT_CAP, effectiveScanFrequency, effectiveTier, getSubscriptionTier } from './entitlement.ts';
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3';
 
 Deno.test('isPro: only exactly "pro" is Pro', () => {
   assertEquals(isPro('pro'), true);

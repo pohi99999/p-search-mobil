@@ -389,12 +389,12 @@ describe('useActionPlan', () => {
     });
   });
 
-  // Round 12-09 (3): the steps of a plan by due date, the undated ones after them in the plan's order.
-  it('orders each plan\'s tasks by due date, undated last', async () => {
+  // Round 12-09 (3): the steps of a fully dated plan by due date.
+  it('orders each plan\'s tasks by due date', async () => {
     const planRow = {
       id: 'plan-1',
       action_tasks: [
-        { id: 'task-1', status: 'todo', order_index: 1, due_date: null },
+        { id: 'task-1', status: 'todo', order_index: 1, due_date: '2027-01-10' },
         { id: 'task-2', status: 'todo', order_index: 2, due_date: '2026-12-20' },
         { id: 'task-3', status: 'todo', order_index: 3, due_date: '2026-12-10' },
       ],

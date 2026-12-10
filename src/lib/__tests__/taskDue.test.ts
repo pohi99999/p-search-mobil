@@ -30,9 +30,14 @@ describe('formatTaskDue', () => {
 describe('sortTasksByDue', () => {
   const t = (id: string, order_index: number, due_date?: string | null) => ({ id, order_index, due_date });
 
-  it('earliest due first, undated after them, the plan order inside a day and among the undated', () => {
-    const sorted = sortTasksByDue([t('a', 1, null), t('b', 2, '2026-12-20'), t('c', 3, '2026-12-10'), t('d', 4, '2026-12-20'), t('e', 5)]);
-    expect(sorted.map((x) => x.id)).toEqual(['c', 'b', 'd', 'a', 'e']);
+  it('a fully dated plan: earliest due first, the plan order inside a day', () => {
+    const sorted = sortTasksByDue([t('d', 4, '2026-12-20'), t('b', 2, '2026-12-20'), t('c', 3, '2026-12-10')]);
+    expect(sorted.map((x) => x.id)).toEqual(['c', 'b', 'd']);
+  });
+
+  it('a half-dated plan keeps its own order: step 3 is not shown before step 1', () => {
+    const sorted = sortTasksByDue([t('b', 2, '2026-12-20'), t('a', 1, null), t('c', 3, '2026-12-10'), t('d', 4)]);
+    expect(sorted.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('keeps the plan order when nothing has a due date (tasks loaded before the migration)', () => {

@@ -1,21 +1,25 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Card, Icon, Text, Button, TouchableRipple } from 'react-native-paper';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
-import { formatGrantAmount } from '../lib/grantAmount';
 import { grantKindLabel } from '../lib/grantKind';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
-import { formatDeadline } from '../lib/deadline';
-import { DEADLINE_PILL_BG, DEADLINE_TEXT, deadlineIcon } from '../lib/deadlineColors';
+import { formatDeadline, type DeadlineInfo } from '../lib/deadline';
+import { shortAmount } from '../lib/timeline';
 import { GrantKindBadge } from './GrantKindBadge';
+import { scorePillColors } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
+import { FONT } from '../config/fonts';
+import { tokens } from '../config/tokens';
 
-// The round search button floats over the list's right edge: 56 px wide with a 16 px margin, and the card itself has
-// a 16 px margin. The actions keep out of that column at any scroll position, on any screen width (P2-3).
-const SEARCH_BUTTON_GUTTER = 64;
+/** Round 11-21 (#2): the "Új" label's background; onFill text on it. */
+export const NEW_BADGE_BG = tokens.fill;
 
-/** Round 11-21 (#2): the "Új" label's background; white text on it. */
-export const NEW_BADGE_BG = '#0B3D85';
+/**
+ * The stale card's own background (round 6 follow-up, Ellenőr 9293): no opacity (it faded every text under AA), a
+ * cooler surface and a thin outline mark the older result, and the text says so.
+ */
+export const STALE_CARD_BG = tokens.surface2;
 
 interface MatchCardProps {
   item: MatchWithGrant;
@@ -24,264 +28,251 @@ interface MatchCardProps {
   rank?: number;
   /** Round 11-21 (#2): the match came in after the user's previous visit; the card says "Új". */
   isNew?: boolean;
+  /** Feature 6 (12-05): on a wide screen the card whose details show on the right is marked. */
+  selected?: boolean;
+  /** The timeline sets the card's left margin (it sits right of the timeline's line). */
+  style?: StyleProp<ViewStyle>;
+}
+
+/** The day box's look by how close the deadline is: under 14 days warm red, within 30 saffron, else quiet. */
+export function dayBoxColors(info: DeadlineInfo, stale = false): { bg: string; fg: string } {
+  if (info.tone === 'expired') return { bg: tokens.badSoft, fg: tokens.bad };
+  if (info.tone === 'soon') return { bg: tokens.warnSoft, fg: tokens.warn };
+  if (info.daysLeft !== undefined && info.daysLeft <= 30) return { bg: tokens.accentSoft, fg: tokens.accent };
+  return { bg: stale ? tokens.surface : tokens.surface2, fg: tokens.ink };
+}
+
+/** What the day box says, big and small, and how it is read out. */
+export function dayBoxText(info: DeadlineInfo): { big: string; small: string; spoken: string } {
+  if (info.tone === 'expired') return { big: 'Lejárt', small: info.date ?? '', spoken: info.label };
+  if (info.daysLeft === undefined) return { big: 'nincs', small: 'határidő', spoken: 'Nincs megadott határidő' };
+  if (info.daysLeft === 0) return { big: 'ma', small: 'jár le', spoken: `Ma jár le, ${info.date}` };
+  return { big: String(info.daysLeft), small: 'nap', spoken: `Még ${info.daysLeft} nap a beadásig, ${info.date}` };
 }
 
 /**
- * The stale card's own background (round 6 follow-up, Ellenőr 9293). The card used to fade with opacity 0.75, and every
- * text on it faded too: four of its eight text colours fell under AA (the "soon" deadline 3.28:1, the amount and the
- * buttons' blue 3.56:1). Now the card keeps full colours on this cool grey, and every text colour on it is at least
- * 4.79:1 (MatchCard test). The text says it is an older result ("Korábbi keresés találata"), the outline marks the card.
+ * "B) Idővonal" (Péter 20098, 12-05): one match on the home timeline. The days to the deadline lead (quick fix 5: the
+ * date goes to the details), then the title, the kind, the match as a bar and the short amount. The whole card opens
+ * the details: it is the screen's one main action. The two quiet feedback icons stay on every card (Marveen 10667:
+ * Irisz's relevance measure must not lose answers), outside the open area, so no button sits inside another one.
  */
-export const STALE_CARD_BG = '#F4F6F9';
-
-/**
- * UX round 2026-12-03 (Lumen #2): the match score as a label, its colour by band. Text on background: #1B5E20 on
- * #E8F5E9 7.0:1, #0D47A1 on #E3F2FD 7.6:1, #37474F on #ECEFF1 8.35:1 (the pairs SearchSummary and HomeStatusHeader use).
- */
-export function scorePillColors(score: number): { bg: string; fg: string } {
-  if (score >= 80) return { bg: '#E8F5E9', fg: '#1B5E20' };
-  if (score >= 60) return { bg: '#E3F2FD', fg: '#0D47A1' };
-  return { bg: '#ECEFF1', fg: '#37474F' };
-}
-
-export function MatchCard({ item, onPress, rank, isNew = false }: MatchCardProps) {
-  // Card 378073ce: no invented ranges (placeholder 1 Ft minimum, programme budget as maximum).
-  const amountLine = formatGrantAmount(item.grants?.amount_min, item.grants?.amount_max);
-  // Card 2428c38f: a match the latest scan did not re-score says so, instead of showing an old
-  // reasoning (written for an older profile) next to the fresh ones.
+export function MatchCard({ item, onPress, rank, isNew = false, selected = false, style }: MatchCardProps) {
+  const title = item.grants?.title || 'Ismeretlen pályázat';
+  // Card 2428c38f: a match the latest scan did not re-score says so; its old score is not drawn as a bar.
   const stale = item.status === STALE_MATCH_STATUS;
-  // Card [A]: the deadline is the first thing to decide on; expired in red, under 14 days highlighted.
   const deadline = formatDeadline(item.grants?.deadline);
-  const hasKind = grantKindLabel(item.grants?.grant_type) !== null;
+  const day = dayBoxText(deadline);
+  const dayColors = dayBoxColors(deadline, stale);
+  const amount = shortAmount(item.grants?.amount_min, item.grants?.amount_max);
+  const kind = grantKindLabel(item.grants?.grant_type);
+  const score = scorePillColors(item.match_score);
+  const staleLine = `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
+  // One name for the whole open area: what it shows, in reading order.
+  const spoken = [
+    isNew ? 'Új' : null,
+    title,
+    day.spoken,
+    kind?.label,
+    stale ? staleLine : `Egyezés ${item.match_score}%`,
+    amount ? `Összeg: ${amount.spoken}` : null,
+  ]
+    .filter(Boolean)
+    .join('. ');
   return (
-    <Card style={[styles.card, stale && styles.staleCard]} mode="elevated">
-      {/* Péter's test 2026-11-07 (P2-2): only "Részletek" opened the view, a tap on the title did nothing. The buttons
-          stay outside this area, so no button sits inside another one. */}
+    <View
+      style={[styles.card, stale && styles.staleCard, selected && styles.selectedCard, style]}
+      testID={selected ? 'match-card-selected' : 'match-card'}
+    >
       <TouchableRipple
         onPress={onPress}
         borderless
         style={styles.openArea}
         accessibilityRole="button"
+        accessibilityLabel={spoken}
         accessibilityHint="Megnyitja a részleteket"
+        accessibilityState={{ selected }}
+        // accessibilityState reaches Android/iOS only; React Native Web drops it, so the web gets the aria-* prop too
+        // (measured 12-05: no aria-* in the DOM without it).
+        aria-current={selected ? 'true' : undefined}
         testID="match-card-open"
       >
-        <View>
-          {hasKind || isNew ? (
-            <View style={styles.badges}>
-              {isNew && (
-                <View
-                  style={styles.newBadge}
-                  testID="match-new-badge"
-                  accessible
-                  accessibilityLabel="Új találat a legutóbbi látogatásod óta"
-                >
-                  <Text variant="labelMedium" style={styles.newBadgeText}>
-                    Új
-                  </Text>
-                </View>
-              )}
-              <GrantKindBadge grantType={item.grants?.grant_type} />
-            </View>
-          ) : null}
-          <Card.Title
-            title={item.grants?.title || 'Ismeretlen pályázat'}
-            titleNumberOfLines={2}
-            style={hasKind || isNew ? styles.titleAfterKind : styles.title}
-            // UX round 2026-12-03: a fresh card shows the score as a label next to the deadline (below); the stale card keeps
-            // its sentence here, it says the score is an old one.
-            subtitle={stale ? `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)` : undefined}
-            // Péter's test 2026-11-07: the stale line was cut at "egyezés akk...", before the number it is there for.
-            subtitleNumberOfLines={3}
-            subtitleStyle={stale ? styles.staleSubtitle : undefined}
-          />
-          <Card.Content style={styles.content}>
-            {/* UX round 2026-12-03 (Lumen #2): the two things to decide on first, as labels in one row (it wraps on a
-                narrow screen). The deadline keeps its tone colours ([A]); the label gives them a background. */}
-            <View style={styles.pills}>
-              {!stale && (
-                <View
-                  style={[styles.pill, { backgroundColor: scorePillColors(item.match_score).bg }]}
-                  testID="match-score-pill"
-                >
-                  <Text variant="labelLarge" style={[styles.pillText, { color: scorePillColors(item.match_score).fg }]}>
-                    {`Egyezés: ${item.match_score}%`}
-                  </Text>
-                </View>
-              )}
-              <View style={[styles.pill, deadlinePillBg[deadline.tone]]} testID="match-deadline-pill">
-                <Icon
-                  source={deadlineIcon(deadline.tone)}
-                  size={16}
-                  color={(deadlineStyles[deadline.tone] as { color: string }).color}
-                />
-                <Text
-                  variant="labelLarge"
-                  style={[styles.pillText, deadlineStyles[deadline.tone]]}
-                  testID="match-deadline"
-                >
-                  {deadline.label}
+        <View style={styles.row}>
+          <View style={[styles.dayBox, { backgroundColor: dayColors.bg }]} testID="match-day-box">
+            <Text style={[day.big.length > 3 ? styles.dayWord : styles.dayNumber, { color: dayColors.fg }]} testID="match-day-big">
+              {day.big}
+            </Text>
+            {day.small ? (
+              <Text variant="labelMedium" style={styles.daySmall}>
+                {day.small}
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.body}>
+            {isNew ? (
+              <View style={styles.newBadge} testID="match-new-badge">
+                <Text variant="labelMedium" style={styles.newBadgeText}>
+                  Új
                 </Text>
               </View>
+            ) : null}
+            <Text variant="titleMedium" numberOfLines={3} style={styles.title} testID="match-title">
+              {title}
+            </Text>
+            <View style={styles.meta}>
+              <GrantKindBadge grantType={item.grants?.grant_type} />
+              {stale ? null : (
+                <View style={styles.score} testID="match-score">
+                  <Text variant="labelLarge" style={[styles.scoreText, { color: score.fg }]}>
+                    {item.match_score}%
+                  </Text>
+                  <View style={styles.track}>
+                    <View style={[styles.fill, { width: `${Math.max(0, Math.min(100, item.match_score))}%`, backgroundColor: score.fg }]} />
+                  </View>
+                </View>
+              )}
+              {amount ? (
+                <Text variant="bodyMedium" style={styles.amount} testID="match-amount">
+                  {amount.text}
+                </Text>
+              ) : null}
             </View>
-            <Text variant="bodyMedium" style={{ marginBottom: 6, color: '#444' }}>
-              {item.grants?.provider}
-            </Text>
-            {/* UX round 2026-12-03 (Lumen #2): 14 px instead of 12, at most four lines on the list (the detail view has all). */}
-            <Text variant="bodyMedium" numberOfLines={4} style={styles.reason}>
-              {item.match_reasoning || item.grants?.description}
-            </Text>
-            {amountLine && (
-              // Not in the link blue: the amount is information, not a link (UX round 2026-12-03, Lumen #2).
-              <Text variant="labelLarge" style={styles.amount}>
-                Összeg: {amountLine}
+            {stale ? (
+              <Text variant="bodySmall" style={styles.staleLine} testID="match-stale-line">
+                {staleLine}
               </Text>
-            )}
-          </Card.Content>
+            ) : null}
+          </View>
         </View>
       </TouchableRipple>
-      {/* [G2]: the feedback answer sits in the actions row, before "Részletek"; on a narrow screen the row wraps and
-          "Részletek" stays at the right. Card.Actions would make its 2nd child a contained button, hence the explicit mode. */}
-      <Card.Actions style={styles.actions}>
-        {rank !== undefined && (
-          <MatchFeedback
-            matchId={item.id}
-            grantId={item.grant_id}
-            score={item.match_score}
-            rank={rank}
-            initial={item.feedback ?? null}
-            style={styles.feedback}
-            quiet
-          />
-        )}
-        {/* Card [J]: every card's button read "Részletek"; the label names the grant. Round 2 (Lumen P2-6): the
-            visible word comes first, so voice control finds the button by what it shows. */}
-        {/* Round 6 (Lumen P2-1): the main action of a fresh card is filled; a stale card (an older search) keeps the
-            outline, so the fresh results lead. */}
-        <Button
-          mode={stale ? 'outlined' : 'contained'}
-          onPress={onPress}
-          accessibilityLabel={`Részletek: ${item.grants?.title || 'Ismeretlen pályázat'}`}
-          style={styles.details}
-          contentStyle={styles.detailsContent}
-          testID="match-card-details"
-        >
-          Részletek
-        </Button>
-      </Card.Actions>
-    </Card>
+      {rank !== undefined && (
+        <MatchFeedback
+          matchId={item.id}
+          grantId={item.grant_id}
+          score={item.match_score}
+          rank={rank}
+          initial={item.feedback ?? null}
+          style={styles.feedback}
+          quiet
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
-    marginVertical: 8,
-    backgroundColor: 'white',
+    marginVertical: 6,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: tokens.line,
+    backgroundColor: tokens.surface,
+    overflow: 'hidden',
   },
-  // Card.Title centres its content in a fixed 72 px row; a 2-line title touched the card's top edge.
-  title: {
-    paddingTop: 12,
-    paddingBottom: 4,
+  // No opacity (it faded the text under AA); a cooler surface marks the older result, the text names it.
+  staleCard: {
+    backgroundColor: STALE_CARD_BG,
   },
-  titleAfterKind: {
-    paddingTop: 4,
-    paddingBottom: 4,
+  // Feature 6: the card whose details show on the right; 2 px, at least 3:1 on the page (WCAG 1.4.11).
+  selectedCard: {
+    borderWidth: 2,
+    borderColor: tokens.accentInk,
   },
-  // The kind label and the "Új" label in one row; the same place the kind label had alone.
-  badges: {
+  openArea: {
+    borderRadius: 18,
+  },
+  row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 12,
-    marginLeft: 16,
+    gap: 14,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
-  // White on NEW_BADGE_BG: at least 4.5:1 (MatchCard test). The stale card no longer fades, so no opacity to count in.
+  // Spacing in dp, the text in sp: at a large font the box grows with its number (minWidth, not width).
+  dayBox: {
+    minWidth: 64,
+    minHeight: 64,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+  },
+  dayNumber: {
+    fontFamily: FONT.title,
+    fontWeight: 'normal',
+    fontSize: 28,
+    lineHeight: 32,
+  },
+  dayWord: {
+    fontFamily: FONT.title,
+    fontWeight: 'normal',
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  daySmall: {
+    color: tokens.ink2,
+  },
+  body: {
+    flex: 1,
+    gap: 8,
+  },
   newBadge: {
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingVertical: 2,
+    borderRadius: 10,
     backgroundColor: NEW_BADGE_BG,
   },
   newBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: 'bold',
+    color: tokens.onFill,
   },
-  // The ripple follows the card's rounded top corners.
-  openArea: {
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+  title: {
+    color: tokens.ink,
   },
-  // Card.Content takes this padding from its siblings in the card, and inside the open area it has none.
-  content: {
-    paddingBottom: 8,
-  },
-  // No opacity (it faded the text under AA); a cool grey and a thin outline mark the older result.
-  staleCard: {
-    backgroundColor: STALE_CARD_BG,
-    borderWidth: 1,
-    borderColor: '#C3C7CE',
-  },
-  // Round 2 (Lumen P2-7): #9E9E9E was 2.67:1. #424242 on STALE_CARD_BG is 9.28:1.
-  staleSubtitle: {
-    color: '#424242',
-  },
-  pills: {
+  meta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 8,
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 6,
   },
-  pill: {
+  score: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    gap: 8,
   },
-  pillText: {
-    flexShrink: 1,
+  scoreText: {
+    fontFamily: FONT.semibold,
+    fontWeight: 'normal',
   },
-  // #263238 on white: 15.4:1.
-  reason: {
-    color: '#263238',
+  // The bar is decoration; the percentage next to it carries the number.
+  track: {
+    width: 64,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: tokens.lineStrong,
+    overflow: 'hidden',
   },
-  // #1F2937 on white 14.7:1, on STALE_CARD_BG 13.6:1.
+  fill: {
+    height: 6,
+    borderRadius: 3,
+  },
   amount: {
-    marginTop: 8,
-    color: '#1F2937',
-    fontWeight: 'bold',
+    color: tokens.ink2,
   },
-  actions: {
-    flexWrap: 'wrap',
-    rowGap: 8,
-    paddingRight: SEARCH_BUTTON_GUTTER,
+  staleLine: {
+    color: tokens.ink2,
   },
-  // Card.Actions pads 8 px, Card.Content 16 px: the extra 8 px lines the buttons up with the card text.
+  // The two 44 px icons at the card's bottom right, under the open area.
   feedback: {
     marginTop: 0,
-    marginLeft: 8,
-    marginRight: 'auto',
-    // On a narrow screen the two buttons wrap under each other, instead of running out at the card's left edge.
-    flexShrink: 1,
-  },
-  details: {
-    marginLeft: 'auto',
-  },
-  // 44 px tall target (round 6, P2-1).
-  detailsContent: {
-    minHeight: 44,
+    alignSelf: 'flex-end',
+    paddingRight: 8,
+    paddingBottom: 6,
   },
 });
 
-// The colours live in lib/deadlineColors.ts (shared with the action-plan step's due date); re-exported for the test.
-export { DEADLINE_PILL_BG };
-const deadlinePillBg = StyleSheet.create({
-  expired: { backgroundColor: DEADLINE_PILL_BG.expired },
-  soon: { backgroundColor: DEADLINE_PILL_BG.soon },
-  normal: { backgroundColor: DEADLINE_PILL_BG.normal },
-  unknown: { backgroundColor: DEADLINE_PILL_BG.unknown },
-});
-const deadlineStyles = StyleSheet.create(DEADLINE_TEXT);
+// Moved to MatchPills (feature 4, 12-05); re-exported for the existing imports and tests.
+export { scorePillColors, DEADLINE_PILL_BG } from './MatchPills';

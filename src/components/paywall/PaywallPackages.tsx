@@ -4,6 +4,7 @@ import { Card, Text, Button } from 'react-native-paper';
 import { PurchasesPackage } from 'react-native-purchases';
 import { formatIntroOffer } from '../../lib/introOffer';
 import { packageDescription, packageLabel } from '../../lib/packageLabel';
+import { tokens } from '../../config/tokens';
 
 interface PaywallPackagesProps {
   packages: PurchasesPackage[];
@@ -80,15 +81,15 @@ const styles = StyleSheet.create({
   },
   packageCard: {
     width: '100%',
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     borderRadius: 16,
     elevation: 4,
-    shadowColor: '#1A237E',
+    shadowColor: tokens.heading,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 12,
     borderWidth: 1,
-    borderColor: '#E8EAF6',
+    borderColor: tokens.line,
     marginBottom: 16,
     overflow: 'hidden',
   },
@@ -98,34 +99,34 @@ const styles = StyleSheet.create({
   },
   packageName: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 4,
   },
   packageDesc: {
-    color: '#757575',
+    color: tokens.ink3,
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 12,
   },
   packagePrice: {
     fontWeight: 'bold',
-    color: '#2E7D32',
+    color: tokens.good,
   },
   // Card [I]: the intro price was #FF6F00, 2.79:1 on white; #BF360C keeps the orange and is 5.60:1.
   introOffer: {
-    color: '#BF360C',
+    color: tokens.warn,
     fontWeight: 'bold',
     textAlign: 'center',
     marginTop: 6,
   },
   unavailableTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 8,
     textAlign: 'center',
   },
   unavailableDesc: {
-    color: '#757575',
+    color: tokens.ink3,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
@@ -137,7 +138,7 @@ const styles = StyleSheet.create({
   purchaseButton: {
     width: '90%',
     borderRadius: 12,
-    backgroundColor: '#1A237E',
+    backgroundColor: tokens.fill,
   },
   purchaseButtonContent: {
     paddingVertical: 6,

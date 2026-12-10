@@ -1,494 +1,247 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { MatchCard, STALE_CARD_BG } from '../MatchCard';
-import { MatchWithGrant } from '../../hooks/useHomeData';
+import { StyleSheet } from 'react-native';
+import { MatchCard, NEW_BADGE_BG, STALE_CARD_BG, dayBoxColors, dayBoxText } from '../MatchCard';
+import { QUIET_SELECTED_BG } from '../MatchFeedback';
+import { formatDeadline } from '../../lib/deadline';
+import { contrastRatio, textColor } from '../../test-utils/contrast';
+import type { MatchWithGrant } from '../../hooks/useHomeData';
+import { tokens } from '../../config/tokens';
+import { resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
 
-describe('MatchCard', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
+// (the events service, which saves a feedback press, is mocked for every suite in setupJest.js)
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
+// "B) Idővonal" (Péter 20098, Marveen 10667): the timeline card. The earlier rounds' rules this file guarded stay, in
+// the new card's terms: no invented amounts (378073ce), a stale match says so and fades nothing (2428c38f, 9293), the
+// deadline leads ([A]), the open area holds no button (P2-2), "Új" (11-21 #2), the feedback stays on every card ([G2]).
 
-  const baseMatch: MatchWithGrant = {
-    id: '1',
+const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+const match = (over: Partial<MatchWithGrant> = {}, grants: Record<string, unknown> = {}): MatchWithGrant =>
+  ({
+    id: 'm1',
     business_id: 'b1',
     grant_id: 'g1',
     match_score: 85,
-    match_reasoning: 'Detailed reasoning for the match',
-    status: 'active',
-    created_at: '2023-01-01',
+    match_reasoning: 'Indoklás',
+    status: 'new',
+    created_at: '2026-12-01',
+    ...over,
     grants: {
       id: 'g1',
-      title: 'Test Grant',
-      description: 'Grant description',
-      provider: 'Test Provider',
-      grant_type: 'Test',
-      amount_min: 1000000,
-      amount_max: 5000000,
-      deadline: '2023-12-31',
-      eligibility_criteria: 'Criteria',
-      source_url: 'http://test.com',
-      created_at: '2023-01-01'
+      title: 'Zöld Energia Hitelprogram',
+      description: 'Leírás',
+      provider: 'Kiíró',
+      grant_type: 'hitel',
+      amount_min: 10_000_000,
+      amount_max: 100_000_000,
+      deadline: day(9),
+      ...grants,
+    },
+  }) as unknown as MatchWithGrant;
+
+const render = (props: Partial<React.ComponentProps<typeof MatchCard>> & { item?: MatchWithGrant } = {}) => {
+  const onPress = jest.fn();
+  let t!: renderer.ReactTestRenderer;
+  act(() => {
+    t = renderer.create(<MatchCard item={props.item ?? match()} onPress={onPress} {...props} />);
+  });
+  return { t, onPress };
+};
+const host = (t: renderer.ReactTestRenderer, id: string) => t.root.findAll((n) => typeof n.type === 'string' && n.props.testID === id);
+const textOf = (n: renderer.ReactTestInstance) => [n.props.children].flat(Infinity).filter((c) => typeof c === 'string' || typeof c === 'number').join('');
+/** All text under a node, in order. */
+const allText = (n: renderer.ReactTestInstance) => n.findAll((x) => typeof x.type === 'string' && textOf(x) !== '').map(textOf).join('');
+const open = (t: renderer.ReactTestRenderer) => t.root.findAll((n) => n.props.testID === 'match-card-open' && typeof n.props.onPress === 'function')[0];
+
+/** Every host text with its own colour, measured against the nearest background above it (or the card's). */
+function textContrasts(t: renderer.ReactTestRenderer, cardBg: string) {
+  const out: { text: string; ratio: number }[] = [];
+  for (const n of t.root.findAll((x) => typeof x.type === 'string' && textOf(x) !== '')) {
+    const color = textColor(n.props.style);
+    if (!/^#[0-9a-f]{6}$/i.test(color)) continue;
+    let bg = cardBg;
+    for (let p: renderer.ReactTestInstance | null = n.parent; p; p = p.parent) {
+      const b = (StyleSheet.flatten(p.props?.style) as { backgroundColor?: string } | undefined)?.backgroundColor;
+      if (typeof p.type === 'string' && typeof b === 'string' && /^#[0-9a-f]{6}$/i.test(b)) { bg = b; break; }
     }
-  };
+    out.push({ text: textOf(n), ratio: contrastRatio(color, bg) });
+  }
+  return out;
+}
 
-  it('renders correctly with full grant data', () => {
-    const onPressMock = jest.fn();
-
-    let root: renderer.ReactTestRenderer | undefined;
-    act(() => {
-      root = renderer.create(<MatchCard item={baseMatch} onPress={onPressMock} />);
-    });
-
-    // Test title
-    const titleInstances = root!.root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Test Grant'
-    );
-    expect(titleInstances.length).toBeGreaterThan(0);
-
-    // Test match score
-    const scoreInstances = root!.root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Egyezés: 85%'
-    );
-    expect(scoreInstances.length).toBeGreaterThan(0);
-
-    // Test provider
-    const providerInstances = root!.root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Test Provider'
-    );
-    expect(providerInstances.length).toBeGreaterThan(0);
-
-    // Test match reasoning
-    const reasoningInstances = root!.root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Detailed reasoning for the match'
-    );
-    expect(reasoningInstances.length).toBeGreaterThan(0);
-
-    // Test amount
-    const amountInstances = root!.root.findAll(
-      (node) => {
-        if (node.type !== 'Text' || !node.props.children) return false;
-
-        // toLocaleString('hu-HU') creates non-breaking spaces (char code 160)
-        // Let's check by flattening children to a string, ignoring exact spaces if needed,
-        // or just looking for '1 000 000 Ft' with whatever spaces it produced.
-        // It's safer to just check if it contains 'Ft' and the numbers.
-
-        let childrenStr = Array.isArray(node.props.children) ? node.props.children.join('') : String(node.props.children);
-        // Normalize spaces
-        childrenStr = childrenStr.replace(/\s+/g, ' ').replace(/\u00A0/g, ' ');
-        return childrenStr === 'Összeg: 1 000 000 Ft - 5 000 000 Ft';
-      }
-    );
-    expect(amountInstances.length).toBeGreaterThan(0);
-  });
-
-  it('renders correctly with missing optional fields', () => {
-    const onPressMock = jest.fn();
-
-    const missingDataMatch: MatchWithGrant = {
-      ...baseMatch,
-      match_reasoning: null,
-      grants: {
-        ...baseMatch.grants,
-        title: '',
-        amount_min: null,
-        amount_max: null,
-      } as any // as any to bypass strict type check for title='' if needed, but in our case it's string so it's fine. Wait, let's remove grants entirely if possible?
-    };
-
-    // Alternatively, let's just make missingDataMatch lack title and amounts.
-    missingDataMatch.grants = {
-      ...baseMatch.grants,
-      title: '',
-      description: 'Fallback description',
-      amount_min: null,
-      amount_max: null,
-    };
-
-    let root: renderer.ReactTestRenderer | undefined;
-    act(() => {
-      root = renderer.create(<MatchCard item={missingDataMatch} onPress={onPressMock} />);
-    });
-
-    // Test fallback title
-    const titleInstances = root!.root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Ismeretlen pályázat'
-    );
-    expect(titleInstances.length).toBeGreaterThan(0);
-
-    // Test fallback description
-    const descInstances = root!.root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Fallback description'
-    );
-    expect(descInstances.length).toBeGreaterThan(0);
-
-    // Verify amount is not rendered
-    const amountInstances = root!.root.findAll(
-      (node) => {
-        if (node.type !== 'Text' || !node.props.children) return false;
-        const childrenStr = Array.isArray(node.props.children) ? node.props.children.join('') : String(node.props.children);
-        return childrenStr.includes('Összeg:');
-      }
-    );
-    expect(amountInstances.length).toBe(0);
-  });
-
-  it('renders amount correctly when only amount_min is present', () => {
-    const onPressMock = jest.fn();
-
-    const match: MatchWithGrant = {
-      ...baseMatch,
-      grants: {
-        ...baseMatch.grants,
-        amount_min: 500000,
-        amount_max: null,
-      }
-    };
-
-    let root: renderer.ReactTestRenderer | undefined;
-    act(() => {
-      root = renderer.create(<MatchCard item={match} onPress={onPressMock} />);
-    });
-
-    const amountInstances = root!.root.findAll(
-      (node) => {
-        if (node.type !== 'Text' || !node.props.children) return false;
-        let childrenStr = Array.isArray(node.props.children) ? node.props.children.join('') : String(node.props.children);
-        childrenStr = childrenStr.replace(/\s+/g, ' ').replace(/\u00A0/g, ' ');
-        return childrenStr === 'Összeg: legalább 500 000 Ft';
-      }
-    );
-    expect(amountInstances.length).toBeGreaterThan(0);
-  });
-
-  it('renders amount correctly when only amount_max is present', () => {
-    const onPressMock = jest.fn();
-
-    const match: MatchWithGrant = {
-      ...baseMatch,
-      grants: {
-        ...baseMatch.grants,
-        amount_min: null,
-        amount_max: 2000000,
-      }
-    };
-
-    let root: renderer.ReactTestRenderer | undefined;
-    act(() => {
-      root = renderer.create(<MatchCard item={match} onPress={onPressMock} />);
-    });
-
-    const amountInstances = root!.root.findAll(
-      (node) => {
-        if (node.type !== 'Text' || !node.props.children) return false;
-        let childrenStr = Array.isArray(node.props.children) ? node.props.children.join('') : String(node.props.children);
-        childrenStr = childrenStr.replace(/\s+/g, ' ').replace(/\u00A0/g, ' ');
-        return childrenStr === 'Összeg: legfeljebb 2 000 000 Ft';
-      }
-    );
-    expect(amountInstances.length).toBeGreaterThan(0);
-  });
-
-  it('calls onPress when the button is pressed', () => {
-    const onPressMock = jest.fn();
-
-    let root: renderer.ReactTestRenderer | undefined;
-    act(() => {
-      root = renderer.create(<MatchCard item={baseMatch} onPress={onPressMock} />);
-    });
-
-    // To safely trigger, we can just find the button that is supposed to be pressed
-    // react-native-paper Button forwards onPress to TouchableRipple or similar.
-    // Let's just find the node by text "Részletek" and traverse up to find onPress, or just use findByType.
-
-    const btn = root!.root.find((node) => {
-        return node.type === require('react-native-paper').Button || node.props.testID === 'details-button';
-    });
-
-    act(() => {
-      btn.props.onPress();
-    });
-
-    expect(onPressMock).toHaveBeenCalledTimes(1);
-  });
+beforeEach(() => jest.useFakeTimers());
+// The feedback store is module state: an answer pressed in one test must not become another test's answer.
+afterEach(() => {
+  resetMatchFeedbackStoreForTest();
+  jest.useRealTimers();
 });
 
-// Card 378073ce: the owner's cards said "1 Ft - 138 937 500 000 Ft" (a placeholder minimum and the
-// programme budget as a maximum). The card now says what the data supports.
-it('does not invent a range from a 1 Ft placeholder and a programme budget', async () => {
-  const item = { id: 'm', business_id: 'b', grant_id: 'g', match_score: 70, match_reasoning: '', status: 'new', created_at: '', grants: { id: 'g', title: 'Kombinált keret', provider: 'GINOP Plusz', description: '', amount_min: 1, amount_max: 138937500000 } } as any;
-  let tree: renderer.ReactTestRenderer;
-  await act(async () => { tree = renderer.create(<MatchCard item={item} onPress={() => {}} />); });
-  const json = JSON.stringify(tree!.toJSON());
-  // The Text renders ["Összeg: ", "<amount line>"] as two children, so match the amount line itself.
-  expect(json).toContain('keretösszeg 138 937 500 000 Ft');
-  expect(json).not.toContain('1 Ft');
-});
+describe('the timeline card', () => {
+  it('shows the days, the title, the kind, the score and the short amount', () => {
+    const { t } = render();
+    expect(textOf(host(t, 'match-day-big')[0])).toBe('9');
+    expect(textOf(host(t, 'match-title')[0])).toBe('Zöld Energia Hitelprogram');
+    expect(t.root.findAll((n) => typeof n.type === 'string' && textOf(n) === 'Hitel').length).toBeGreaterThan(0);
+    expect(allText(host(t, 'match-score')[0])).toContain('85%');
+    expect(textOf(host(t, 'match-amount')[0])).toBe('10–100 M Ft');
+  });
 
-// Card 2428c38f: a match the latest scan did not re-score is labelled, not shown as fresh.
-it('labels a stale match as a result of an earlier search', async () => {
-  const item = { id: 'm1', business_id: 'b', grant_id: 'g', match_score: 50, match_reasoning: 'régi indoklás', status: 'stale', created_at: '', grants: { id: 'g', title: 'Régi pályázat', provider: 'X', description: '', amount_min: null, amount_max: null } } as any;
-  let tree: renderer.ReactTestRenderer;
-  await act(async () => { tree = renderer.create(<MatchCard item={item} onPress={() => {}} />); });
-  const json = JSON.stringify(tree!.toJSON());
-  expect(json).toContain('Korábbi keresés találata');
-  expect(json).not.toContain('Egyezés: 50%');
-});
+  it('missing fields: a fallback title, no amount, "nincs határidő"', () => {
+    const { t } = render({ item: match({}, { title: null, amount_min: null, amount_max: null, deadline: null, grant_type: null }) });
+    expect(textOf(host(t, 'match-title')[0])).toBe('Ismeretlen pályázat');
+    expect(host(t, 'match-amount')).toHaveLength(0);
+    expect(textOf(host(t, 'match-day-big')[0])).toBe('nincs');
+  });
 
-// Péter's test 2026-11-07: the stale line was cut at "egyezés akk...", before the percentage.
-it('the stale line may wrap, so its percentage stays visible', async () => {
-  const item = { id: 'm1', business_id: 'b', grant_id: 'g', match_score: 50, match_reasoning: '', status: 'stale', created_at: '', grants: { id: 'g', title: 'Régi', provider: 'X', description: '', amount_min: null, amount_max: null } } as any;
-  let tree: renderer.ReactTestRenderer;
-  await act(async () => { tree = renderer.create(<MatchCard item={item} onPress={() => {}} />); });
-  const node = tree!.root.findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string' && n.props.children.startsWith('Korábbi keresés találata'))[0];
-  expect(node.props.children).toContain('50%');
-  expect(node.props.numberOfLines).toBeGreaterThanOrEqual(2);
-});
+  it.each([
+    [null, 150_000_000, 'max. 150 M Ft'],
+    [5_000_000, null, 'min. 5 M Ft'],
+    // card 378073ce: a 1 Ft placeholder and a programme budget are never a range
+    [1, 138_937_500_000, 'keret 138,9 Mrd Ft'],
+  ])('the amount from min %p and max %p is "%s"', (amount_min, amount_max, text) => {
+    const { t } = render({ item: match({}, { amount_min, amount_max }) });
+    expect(textOf(host(t, 'match-amount')[0])).toBe(text);
+  });
 
-// Péter's test 2026-11-07 (P2-2, P2-3, the kind label).
-describe('the open area, the kind label and the button column', () => {
-  const { StyleSheet } = require('react-native');
-  const item = (grant_type: string | null) => ({ id: 'm1', grant_id: 'g', business_id: 'b', match_score: 70, match_reasoning: 'Indoklás', status: 'new', created_at: '', grants: { id: 'g', title: 'Cím', provider: 'X', description: '', amount_min: null, amount_max: null, grant_type } }) as any;
-  const mount = async (el: React.ReactElement) => {
-    let tree: renderer.ReactTestRenderer;
-    await act(async () => { tree = renderer.create(el); });
-    return tree!;
-  };
-  const openArea = (tree: renderer.ReactTestRenderer) => tree.root.findAll((n) => n.props.testID === 'match-card-open' && typeof n.props.onPress === 'function')[0];
-
-  it('a tap on the card body opens the details', async () => {
-    const onPress = jest.fn();
-    const tree = await mount(<MatchCard item={item('hitel')} onPress={onPress} />);
-    act(() => { openArea(tree).props.onPress(); });
+  it('a tap anywhere on the card body opens the details; it is one button named by what it shows', () => {
+    const { t, onPress } = render({ isNew: true });
+    const area = open(t);
+    act(() => area.props.onPress());
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(area.props.accessibilityRole).toBe('button');
+    expect(area.props.accessibilityHint).toBe('Megnyitja a részleteket');
+    // voice control: the name starts with what the card shows first
+    expect(area.props.accessibilityLabel).toMatch(/^Új\. Zöld Energia Hitelprogram\. Még 9 nap a beadásig/);
+    expect(area.props.accessibilityLabel).toContain('Egyezés 85%');
+    expect(area.props.accessibilityLabel).toContain('Összeg: 10–100 millió forint');
   });
 
-  it('no button sits inside the open area, and the feedback does not open the details', async () => {
-    const onPress = jest.fn();
-    const tree = await mount(<MatchCard item={item('hitel')} onPress={onPress} rank={1} />);
-    const inside = openArea(tree).findAll((n) => typeof n.props.accessibilityLabel === 'string' && /Részletek|Hasznos|Nem releváns/.test(n.props.accessibilityLabel));
-    expect(inside).toHaveLength(0);
-    expect(tree.root.findAll((n) => n.props.accessibilityLabel === 'Nem releváns találat').length).toBeGreaterThan(0);
+  // The web: the card open in the wide layout's side panel is marked current (accessibilityState does not reach the DOM).
+  it('the card open in the side panel is aria-current; the others carry no aria-current', () => {
+    const on = open(render({ selected: true }).t);
+    expect(on.props.accessibilityState).toEqual({ selected: true });
+    expect(on.props['aria-current']).toBe('true');
+    expect(open(render({ selected: false }).t).props['aria-current']).toBeUndefined();
+  });
+
+  it('no button inside the open area; the feedback sits outside it and does not open the details', () => {
+    const { t, onPress } = render({ rank: 2 });
+    const area = open(t);
+    // the open area's own inner nodes carry its role and name; any other button inside would be a nested one
+    const nested = area.findAll((n) => n.props.accessibilityRole === 'button' && n.props.accessibilityLabel !== area.props.accessibilityLabel);
+    expect(nested).toHaveLength(0);
+    expect(area.findAll((n) => typeof n.props.accessibilityLabel === 'string' && /Hasznos|Nem releváns/.test(n.props.accessibilityLabel))).toHaveLength(0);
+    const useful = t.root.findAll((n) => n.props.testID === 'feedback-useful-m1' && typeof n.props.onPress === 'function')[0];
+    expect(area.findAll((n) => n === useful)).toHaveLength(0);
+    act(() => { useful.props.onPress(); });
     expect(onPress).not.toHaveBeenCalled();
   });
 
-  it('the card body keeps the title, the deadline and the text', async () => {
-    const tree = await mount(<MatchCard item={item('hitel')} onPress={() => {}} />);
-    const text = JSON.stringify(openArea(tree).findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string').map((n) => n.props.children));
-    for (const t of ['Cím', 'Egyezés: 70%', 'Indoklás']) expect(text).toContain(t);
+  it('the feedback only when the card knows its rank ([G2])', () => {
+    expect(render().t.root.findAll((n) => n.props.testID === 'feedback-useful-m1')).toHaveLength(0);
+    expect(render({ rank: 1 }).t.root.findAll((n) => n.props.testID === 'feedback-useful-m1').length).toBeGreaterThan(0);
   });
 
-  it.each([['hitel', 'Hitel'], ['Vissza nem térítendő támogatás (VNT)', 'Támogatás']])('%s shows %s on the card', async (grantType, label) => {
-    const tree = await mount(<MatchCard item={item(grantType)} onPress={() => {}} />);
-    expect(JSON.stringify(tree.toJSON())).toContain(`"${label}"`);
-  });
-
-  it.each([[null], ['Test']])('%p shows no label', async (grantType) => {
-    const tree = await mount(<MatchCard item={item(grantType)} onPress={() => {}} />);
-    expect(tree.root.findAll((n) => n.props.testID === 'grant-kind-badge')).toHaveLength(0);
-  });
-
-  // 16 px screen margin + 56 px button - 16 px card margin + 8 px gap.
-  it('the actions keep out of the round search button column', async () => {
-    const tree = await mount(<MatchCard item={item('hitel')} onPress={() => {}} />);
-    const details = tree.root.findAll((n) => n.props.accessibilityLabel === 'Részletek: Cím')[0];
-    let row: any = details;
-    while (row && !(StyleSheet.flatten(row.props?.style)?.paddingRight >= 64)) row = row.parent;
-    expect(row).toBeTruthy();
+  it('the title may take three lines; the reasoning is on the details, not on the list', () => {
+    const { t } = render();
+    expect(host(t, 'match-title')[0].props.numberOfLines).toBe(3);
+    expect(t.root.findAll((n) => typeof n.type === 'string' && textOf(n) === 'Indoklás')).toHaveLength(0);
   });
 });
 
-// Card [A]: the deadline is on the card, expired ones in red.
-describe('deadline line (card [A])', () => {
-  const withDeadline = (deadline: string | null) => ({ id: 'm2', business_id: 'b', grant_id: 'g', match_score: 60, match_reasoning: '', status: 'new', created_at: '', grants: { id: 'g', title: 'Határidős pályázat', provider: 'X', description: '', amount_min: null, amount_max: null, deadline } } as any);
-  const deadlineText = async (deadline: string | null) => {
-    let tree: renderer.ReactTestRenderer;
-    await act(async () => { tree = renderer.create(<MatchCard item={withDeadline(deadline)} onPress={() => {}} />); });
-    const node = tree!.root.findAll((n) => n.props.testID === 'match-deadline' && typeof n.props.children === 'string')[0];
-    return { text: node.props.children as string, style: JSON.stringify(node.props.style) };
-  };
-
-  beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(new Date(2026, 9, 25, 10, 0, 0)); });
-  afterEach(() => { jest.useRealTimers(); });
-
-  it('shows the days left for an open grant', async () => {
-    const { text } = await deadlineText(new Date(2026, 11, 30, 12).toISOString());
-    expect(text).toBe('Beadás: 2026. 12. 30. (még 66 nap)');
-  });
-
-  it('marks an expired grant in red', async () => {
-    const { text, style } = await deadlineText(new Date(2026, 9, 1, 12).toISOString());
-    expect(text).toBe('Lejárt: 2026. 10. 01.');
-    expect(style).toContain('#B71C1C');
-  });
-
-  it('says when there is no deadline', async () => {
-    const { text } = await deadlineText(null);
-    expect(text).toBe('Beadási határidő: nincs megadva');
-  });
-});
-
-// Round 2 (Lumen P2-6, P2-7).
-describe('round 2: the details button name and the stale subtitle contrast', () => {
-  const { contrastRatio, textColor } = require('../../test-utils/contrast');
-  const { StyleSheet } = require('react-native');
-
-  it('the details button name starts with the word it shows, then names the grant', async () => {
-    let tree: renderer.ReactTestRenderer;
-    await act(async () => { tree = renderer.create(<MatchCard item={{ id: 'm', business_id: 'b', grant_id: 'g', match_score: 70, match_reasoning: '', status: 'new', created_at: '', grants: { id: 'g', title: 'GINOP Plusz', provider: 'X', description: '', amount_min: null, amount_max: null } } as any} onPress={() => {}} />); });
-    const labels = tree!.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && /GINOP Plusz/.test(n.props.accessibilityLabel)).map((n) => n.props.accessibilityLabel);
-    expect(labels).toContain('Részletek: GINOP Plusz');
-  });
-
-  // Round 6 follow-up (Ellenőr 9293): the stale card faded its text with opacity 0.75; four of eight colours fell under
-  // AA. Now nothing on the card fades, the card has its own background, and every text colour is AA on it.
+describe('the day box (quick fix 5: the days lead, the date goes to the details)', () => {
   it.each([
-    ['expired', -3],
-    ['soon', 5],
-    ['normal', 40],
-  ])('a stale card (%s deadline): no opacity anywhere, and its texts are AA on its background', async (_tone, days) => {
-    const deadline = new Date(Date.now() + (days as number) * 864e5).toISOString().slice(0, 10);
-    const item = { id: 'm1', business_id: 'b', grant_id: 'g', match_score: 50, match_reasoning: 'Régi indoklás', status: 'stale', created_at: '', grants: { id: 'g', title: 'Régi pályázat', provider: 'Kiíró', description: '', amount_min: 1000000, amount_max: 5000000, deadline } } as any;
-    let tree!: renderer.ReactTestRenderer;
-    await act(async () => { tree = renderer.create(<MatchCard item={item} onPress={() => {}} />); });
-    // host elements only: a composite passes the same style down
-    const hosts = tree.root.findAll((n) => typeof n.type === 'string');
-    const opacities = hosts.map((n) => StyleSheet.flatten(n.props?.style)?.opacity).filter((o) => typeof o === 'number' && o < 1);
-    expect(opacities).toEqual([]);
-    const card = tree.root.findAll((n) => typeof n.type !== 'string' && StyleSheet.flatten(n.props?.style)?.backgroundColor === STALE_CARD_BG);
-    expect(card.length).toBeGreaterThan(0);
-    const colours = hosts
-      .filter((n) => typeof n.props.children === 'string' || (Array.isArray(n.props.children) && n.props.children.every((c: unknown) => typeof c === 'string')))
-      .map((n) => ({ text: [n.props.children].flat().join(''), color: textColor(n.props.style) }))
-      .filter((x) => /^#[0-9a-f]{6}$/i.test(x.color));
-    // the deadline, the provider, the stale line and the amount are all among them
-    expect(colours.map((x) => x.text).join(' | ')).toMatch(/Korábbi keresés találata/);
-    expect(colours.some((x) => x.text.startsWith('Összeg'))).toBe(true);
-    for (const x of colours) expect([x.text, contrastRatio(x.color, STALE_CARD_BG) >= 4.5]).toEqual([x.text, true]);
-    act(() => tree.unmount());
+    [-3, 'Lejárt'],
+    [0, 'ma'],
+    [5, '5'],
+    [20, '20'],
+    [207, '207'],
+  ])('%i days: "%s", readable on its box', (n, big) => {
+    const info = formatDeadline(day(n));
+    expect(dayBoxText(info).big).toBe(big);
+    const c = dayBoxColors(info);
+    expect(contrastRatio(c.fg, c.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.ink2, c.bg)).toBeGreaterThanOrEqual(4.5); // the small "nap"
+  });
+
+  it('closer is warmer: under 14 days warn, within 30 saffron, later quiet', () => {
+    expect(dayBoxColors(formatDeadline(day(5))).fg).toBe(tokens.warn);
+    expect(dayBoxColors(formatDeadline(day(20))).fg).toBe(tokens.accent);
+    expect(dayBoxColors(formatDeadline(day(60))).fg).toBe(tokens.ink);
+    expect(dayBoxColors(formatDeadline(day(-1))).fg).toBe(tokens.bad);
+  });
+
+  it('it is read with the date', () => {
+    const info = formatDeadline(day(9));
+    expect(dayBoxText(info).spoken).toBe(`Még 9 nap a beadásig, ${info.date}`);
   });
 });
 
-// Round 11-21 (#2): the "Új" label of a match that came in after the previous visit.
-describe('round 11-21: the "Új" label', () => {
-  const { contrastRatio } = require('../../test-utils/contrast');
-  const { NEW_BADGE_BG } = require('../MatchCard');
-  const item = (grantType: string | null, status = 'new') =>
-    ({ id: 'm', business_id: 'b', grant_id: 'g', match_score: 70, match_reasoning: '', status, created_at: '2026-11-21T09:00:00Z', grants: { id: 'g', title: 'GINOP Plusz', provider: 'X', description: '', grant_type: grantType, amount_min: null, amount_max: null } }) as any;
-  const render = async (props: Record<string, unknown>) => {
-    let tree: renderer.ReactTestRenderer;
-    await act(async () => { tree = renderer.create(<MatchCard onPress={() => {}} {...(props as any)} />); });
-    return tree!;
-  };
-  const badges = (tree: renderer.ReactTestRenderer) => tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'match-new-badge');
+describe('a stale match (card 2428c38f, Ellenőr 9293)', () => {
+  const stale = (days: number) => match({ status: 'stale', match_score: 50 }, { deadline: day(days) });
 
-  it('shows "Új" only when the card is new, next to the kind label', async () => {
-    const fresh = await render({ item: item('Vissza nem térítendő támogatás (VNT)'), isNew: true });
-    expect(badges(fresh)).toHaveLength(1);
-    expect(fresh.root.findAll((n) => typeof n.type === 'string' && n.props.children === 'Új').length).toBeGreaterThan(0);
-    expect(fresh.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'grant-kind-badge')).toHaveLength(1);
-    expect(badges(fresh)[0].props.accessibilityLabel).toBe('Új találat a legutóbbi látogatásod óta');
-    expect(badges(await render({ item: item('Vissza nem térítendő támogatás (VNT)') }))).toHaveLength(0);
-    expect(badges(await render({ item: item('Vissza nem térítendő támogatás (VNT)'), isNew: false }))).toHaveLength(0);
+  it('says it is an older result with its old score, may wrap, and draws no score bar', () => {
+    const { t } = render({ item: stale(40) });
+    const line = host(t, 'match-stale-line')[0];
+    expect(textOf(line)).toBe('Korábbi keresés találata (egyezés akkor: 50%)');
+    expect(line.props.numberOfLines).toBeUndefined();
+    expect(host(t, 'match-score')).toHaveLength(0);
   });
 
-  it('a new card without a kind label still gets the label, and the title keeps the row\'s spacing', async () => {
-    const tree = await render({ item: item(null), isNew: true });
-    expect(badges(tree)).toHaveLength(1);
-    const title = tree.root.findAll((n) => n.props.title === 'GINOP Plusz' && n.props.style)[0];
-    expect(title.props.style.paddingTop).toBe(4);
-  });
-
-  it('white on the label stays at least 4.5:1 (the stale card no longer fades it)', () => {
-    expect(contrastRatio('#FFFFFF', NEW_BADGE_BG)).toBeGreaterThanOrEqual(4.5);
+  it.each([-3, 5, 40])('deadline in %i days: nothing fades, and every text is AA on its own background', (days) => {
+    const { t } = render({ item: stale(days) });
+    const hosts = t.root.findAll((n) => typeof n.type === 'string');
+    expect(hosts.map((n) => (StyleSheet.flatten(n.props?.style) as { opacity?: number } | undefined)?.opacity).filter((o) => typeof o === 'number' && o < 1)).toEqual([]);
+    expect(hosts.some((n) => (StyleSheet.flatten(n.props?.style) as { backgroundColor?: string } | undefined)?.backgroundColor === STALE_CARD_BG)).toBe(true);
+    const all = textContrasts(t, STALE_CARD_BG);
+    expect(all.map((x) => x.text)).toEqual(expect.arrayContaining(['Korábbi keresés találata (egyezés akkor: 50%)', '10–100 M Ft']));
+    for (const x of all) expect([x.text, x.ratio >= 4.5]).toEqual([x.text, true]);
   });
 });
 
-// Round 6 (Lumen P2-1): "Részletek" is the main action of a fresh card; the two answers are quiet text buttons.
-describe('the card actions (round 6, P2-1)', () => {
-  const card = (status: string) => ({ id: 'm1', grant_id: 'g', business_id: 'b', match_score: 70, match_reasoning: 'Indoklás', status, created_at: '', grants: { id: 'g', title: 'Cím', provider: 'X', description: '', amount_min: null, amount_max: null, grant_type: null } }) as any;
-  const mountCard = async (status: string) => {
-    let tree!: renderer.ReactTestRenderer;
-    await act(async () => { tree = renderer.create(<MatchCard item={card(status)} onPress={() => {}} rank={1} />); });
-    return tree;
-  };
-  const byLabel = (tree: renderer.ReactTestRenderer, label: string) => tree.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.type !== 'string' && n.props.mode !== undefined)[0];
-  const heightOf = (node: any) => {
-    const { StyleSheet } = require('react-native');
-    return StyleSheet.flatten(node.props.contentStyle)?.minHeight;
-  };
-
-  it('a fresh card: Részletek is filled, the answers are text buttons, all three 44 px tall', async () => {
-    const tree = await mountCard('new');
-    expect(byLabel(tree, 'Részletek: Cím').props.mode).toBe('contained');
-    expect(byLabel(tree, 'Hasznos találat').props.mode).toBe('text');
-    expect(byLabel(tree, 'Nem releváns találat').props.mode).toBe('text');
-    for (const l of ['Részletek: Cím', 'Hasznos találat', 'Nem releváns találat']) expect(heightOf(byLabel(tree, l))).toBeGreaterThanOrEqual(44);
-    act(() => tree.unmount());
-  });
-
-  it('a stale card keeps the outlined Részletek (white on the faded blue would be under AA)', async () => {
-    const tree = await mountCard('stale');
-    expect(byLabel(tree, 'Részletek: Cím').props.mode).toBe('outlined');
-    act(() => tree.unmount());
-  });
-
-  it('the answers keep their icon and visible label', async () => {
-    const tree = await mountCard('new');
-    expect(byLabel(tree, 'Hasznos találat').props.icon).toBe('thumb-up-outline');
-    expect(byLabel(tree, 'Hasznos találat').props.children).toBe('Hasznos');
-    expect(byLabel(tree, 'Nem releváns találat').props.children).toBe('Nem releváns');
-    act(() => tree.unmount());
+describe('a fresh card is AA everywhere', () => {
+  it.each([95, 80, 79, 60, 59, 10])('score %i%%: every text on its own background', (score) => {
+    const { t } = render({ item: match({ match_score: score }), isNew: true });
+    for (const x of textContrasts(t, tokens.surface)) expect([x.text, x.ratio >= 4.5]).toEqual([x.text, true]);
   });
 });
 
-// UX round 2026-12-03 (Lumen #2): score and deadline as labels, the reason readable, the amount not in the link blue.
-describe('UX round 2026-12-03: the card labels', () => {
-  const { contrastRatio, textColor } = require('../../test-utils/contrast');
-  const { scorePillColors, DEADLINE_PILL_BG } = require('../MatchCard');
-  const { BRAND_BLUE } = require('../../config/brand');
-  const item = (over: any = {}) => ({ id: 'm', business_id: 'b', grant_id: 'g', match_score: 85, match_reasoning: 'Indoklás', status: 'new', created_at: '', grants: { id: 'g', title: 'Cím', provider: 'Kiíró', description: '', amount_min: 1000000, amount_max: 5000000, deadline: new Date(Date.now() + 40 * 864e5).toISOString() }, ...over }) as any;
-  const render = async (it: any) => { let t!: renderer.ReactTestRenderer; await act(async () => { t = renderer.create(<MatchCard item={it} onPress={() => {}} rank={1} />); }); return t; };
-
-  it.each([[95], [80], [79], [60], [59], [10]])('the score %i%% label is AA on its own background', (score) => {
-    const { bg, fg } = scorePillColors(score as number);
-    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+describe('the "Új" label (round 11-21 #2)', () => {
+  it('only on a new card', () => {
+    expect(host(render({ isNew: true }).t, 'match-new-badge')).toHaveLength(1);
+    expect(host(render({ isNew: false }).t, 'match-new-badge')).toHaveLength(0);
   });
 
-  it.each([
-    ['expired', '#B71C1C'],
-    ['soon', '#A15C00'],
-    ['normal', '#424242'],
-    ['unknown', '#616161'],
-  ])('the %s deadline colour is AA on its label background', (tone, fg) => {
-    expect(contrastRatio(fg as string, (DEADLINE_PILL_BG as any)[tone as string])).toBeGreaterThanOrEqual(4.5);
+  it('is readable on its label', () => {
+    expect(contrastRatio(tokens.onFill, NEW_BADGE_BG)).toBeGreaterThanOrEqual(4.5);
   });
+});
 
-  it('a fresh card shows the score as a label next to the deadline label; a stale card shows only the deadline label', async () => {
-    const fresh = await render(item());
-    expect(fresh.root.findAllByProps({ testID: 'match-score-pill' }).length).toBeGreaterThan(0);
-    expect(fresh.root.findAllByProps({ testID: 'match-deadline-pill' }).length).toBeGreaterThan(0);
-    const stale = await render(item({ status: 'stale' }));
-    expect(stale.root.findAllByProps({ testID: 'match-score-pill' })).toHaveLength(0);
-    expect(stale.root.findAllByProps({ testID: 'match-deadline-pill' }).length).toBeGreaterThan(0);
-  });
-
-  it('the reason is 14 px text (bodyMedium) of at most four lines', async () => {
-    const t = await render(item());
-    const reason = t.root.findAll((n) => n.props.children === 'Indoklás' && n.props.variant);
-    expect(reason[0].props.variant).toBe('bodyMedium');
-    expect(reason[0].props.numberOfLines).toBe(4);
-  });
-
-  it('the amount is not in the link blue, and it is AA on white', async () => {
-    const t = await render(item());
-    const amount = t.root.findAll((n) => typeof n.type === 'string' && [n.props.children].flat().join('').startsWith('Összeg:'))[0];
-    const c = textColor(amount.props.style);
-    expect(c.toLowerCase()).not.toBe(BRAND_BLUE.toLowerCase());
-    expect(contrastRatio(c, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+describe('the quiet feedback (Marveen 10667: on every card, quiet, the card stays the main action)', () => {
+  it('two named 44 px icons; a chosen answer is a grey step, not the main colour', () => {
+    const item = match({ feedback: 'not_relevant' } as Partial<MatchWithGrant>);
+    const { t } = render({ item, rank: 1 });
+    const btn = (id: string) => t.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+    const useful = btn('feedback-useful-m1');
+    const notRel = btn('feedback-not-relevant-m1');
+    expect([useful.props.accessibilityLabel, notRel.props.accessibilityLabel]).toEqual(['Hasznos találat', 'Nem releváns találat']);
+    for (const b of [useful, notRel]) {
+      const st = StyleSheet.flatten(b.props.style) as { width?: number; height?: number };
+      expect([st.width, st.height]).toEqual([44, 44]);
+    }
+    expect(notRel.props.accessibilityState.selected).toBe(true);
+    // the web: React Native Web drops accessibilityState, so the state also goes as aria-* (measured 12-05)
+    expect([useful.props['aria-pressed'], notRel.props['aria-pressed']]).toEqual([false, true]);
+    expect(notRel.props['aria-busy']).toBe(false);
+    expect(notRel.props.containerColor).toBe(QUIET_SELECTED_BG);
+    expect(notRel.props.containerColor).not.toBe(tokens.fill);
+    // Ellenőr 10677 (M1b): the grey step must differ from the card it sits on, or only the filled icon would show it.
+    expect([tokens.surface, tokens.bg]).not.toContain(QUIET_SELECTED_BG);
+    expect(contrastRatio(QUIET_SELECTED_BG, tokens.surface)).toBeGreaterThanOrEqual(1.5);
+    expect(notRel.props.icon).toBe('thumb-down');
+    expect(useful.props.icon).toBe('thumb-up-outline');
+    // the chosen icon is readable on its grey step (a non-text graphic needs 3:1; it meets text AA)
+    expect(contrastRatio(notRel.props.iconColor, QUIET_SELECTED_BG)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(useful.props.iconColor, tokens.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });

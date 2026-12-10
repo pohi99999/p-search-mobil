@@ -17,6 +17,7 @@ import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
 import { getErrorMessage } from '../utils/error';
 import { getAppVersionLabel } from '../lib/appVersion';
 import { useBilling } from '../context/BillingContext';
+import { trialSettingsLine } from '../lib/trialCountdown';
 import { clearStoredChatHistory } from '../hooks/useCopilotChat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +25,7 @@ import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
 export { PRIVACY_POLICY_URL };
 import type { SettingsScreenProps } from '../types/navigation';
+import { tokens } from '../config/tokens';
 
 type SearchFrequency = 'daily' | 'weekly' | 'manual';
 
@@ -60,8 +62,9 @@ export const DELETE_CONFIRM_WORD = 'TÖRLÉS';
 
 /**
  * P-Search kör 12-03 (Marveen 10136): deleting the account does NOT cancel a Google Play subscription, Play keeps
- * charging. A user with Pro is told so in the delete card, with a way to Play's own subscription page. The product
- * id is the one in Play (measured 2026-12-03 through the Play API: psearch_pro_monthly).
+ * charging. A user with a purchase is told so in the delete card, with a way to Play's own subscription page. The
+ * product id is the one in Play (measured 2026-12-03 through the Play API: psearch_pro_monthly).
+ * Round 12-10 (A1): a user on the 14-day trial has no purchase and gave no card, so they are not told this.
  */
 export const PLAY_SUBSCRIPTIONS_URL =
   'https://play.google.com/store/account/subscriptions?sku=psearch_pro_monthly&package=com.pohankaestarsa.psearch';
@@ -102,7 +105,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // (version footer) slide behind the system bar (Péter's screenshot, 1786).
   const insets = useSafeAreaInsets();
   const billing = useBilling();
-  const proDescription = billing?.isPro
+  // Feature 1 (Péter 20014): while the trial runs (no purchase), the row says how long it lasts.
+  const trialLine = billing ? trialSettingsLine(billing.trial, billing.subscribed) : null;
+  const proDescription = trialLine
+    ? trialLine
+    : billing?.isPro
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
     : 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.';
   const [loading, setLoading] = useState(true);
@@ -247,7 +254,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={styles.loadingText}>Beállítások betöltése...</Text>
       </View>
     );
@@ -261,6 +268,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           size={24}
           onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           testID="settings-back-button"
+          style={styles.iconTarget44}
           accessibilityLabel="Vissza a főoldalra"
         />
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
@@ -334,7 +342,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     testID={`frequency-${option.value}`}
                     left={(props) => (
                       <View aria-hidden importantForAccessibility="no-hide-descendants">
-                        <List.Icon {...props} icon={checked ? 'radiobox-marked' : 'radiobox-blank'} color={checked ? '#1976D2' : '#616161'} />
+                        <List.Icon {...props} icon={checked ? 'radiobox-marked' : 'radiobox-blank'} color={checked ? tokens.accentInk : tokens.ink3} />
                       </View>
                     )}
                   />
@@ -347,6 +355,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
         {/* Round 6 (Lumen P2-3): Mentés sits right under the choice it saves; it was under the read-only status block,
             a screen away from the radios on a phone. */}
         <Button
+          contentStyle={styles.target44}
           mode="contained"
           onPress={handleSave}
           loading={saving}
@@ -429,10 +438,10 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             <Card.Content style={styles.logoutContent}>
               <Text variant="bodyMedium">Biztosan kijelentkezel?</Text>
               <View style={styles.dangerRow}>
-                <Button mode="text" onPress={() => setLogoutOpen(false)} disabled={loggingOut} testID="logout-cancel">
+                <Button mode="text" onPress={() => setLogoutOpen(false)} disabled={loggingOut} contentStyle={styles.target44} testID="logout-cancel">
                   Mégse
                 </Button>
-                <Button mode="contained" onPress={handleSignOut} loading={loggingOut} disabled={loggingOut} testID="logout-confirm">
+                <Button mode="contained" onPress={handleSignOut} loading={loggingOut} disabled={loggingOut} contentStyle={styles.target44} testID="logout-confirm">
                   Kijelentkezés
                 </Button>
               </View>
@@ -447,12 +456,13 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             subtitleNumberOfLines={3}
           />
           <Card.Content>
-            {billing.isPro && (
+            {billing.purchaseOnRecord && (
               <View style={styles.proWarning} testID="delete-account-pro-warning">
                 <Text variant="bodyMedium" role="alert" style={styles.proWarningText}>
                   {DELETE_PRO_WARNING}
                 </Text>
                 <Button
+                  contentStyle={styles.target44}
                   mode="outlined"
                   icon="open-in-new"
                   onPress={() => { void Linking.openURL(PLAY_SUBSCRIPTIONS_URL); }}
@@ -466,8 +476,9 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             )}
             {!deleteOpen ? (
               <Button
+                contentStyle={styles.target44}
                 mode="outlined"
-                textColor="#B71C1C"
+                textColor={tokens.bad}
                 onPress={() => setDeleteOpen(true)}
                 accessibilityLabel="Fiók törlésének indítása"
                 testID="delete-account-open"
@@ -491,6 +502,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 />
                 <View style={styles.dangerRow}>
                   <Button
+                    contentStyle={styles.target44}
                     mode="text"
                     onPress={() => {
                       setDeleteOpen(false);
@@ -502,8 +514,9 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     Mégse
                   </Button>
                   <Button
+                    contentStyle={styles.target44}
                     mode="contained"
-                    buttonColor="#B71C1C"
+                    buttonColor={tokens.bad}
                     onPress={handleDeleteAccount}
                     loading={deleting}
                     disabled={deleting || deleteWord.trim() !== DELETE_CONFIRM_WORD}
@@ -535,19 +548,28 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  // Paper's Button is 40 px tall; 44 px is the smallest comfortable touch target (visual review 12-05).
+  target44: {
+    minHeight: 44,
+  },
+  // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
+  iconTarget44: {
+    width: 44,
+    height: 44,
+  },
   cardTitle: {
     paddingVertical: 8,
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   centerContainer: {
     flex: 1,
     padding: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: tokens.bg,
   },
   loadingText: {
     marginTop: 16,
@@ -556,14 +578,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: tokens.surface,
     elevation: 2,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
   },
   scrollContent: {
     padding: 16,
@@ -575,12 +597,12 @@ const styles = StyleSheet.create({
   infoSurface: {
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: tokens.surface,
     marginBottom: 24,
   },
   infoTitle: {
     fontWeight: 'bold',
-    color: '#1A237E',
+    color: tokens.heading,
     marginBottom: 12,
   },
   infoRow: {
@@ -590,29 +612,29 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   infoLabel: {
-    color: '#666666',
+    color: tokens.ink2,
   },
   infoValue: {
     flex: 1,
     textAlign: 'right',
     fontWeight: '600',
-    color: '#212121',
+    color: tokens.ink,
     marginLeft: 16,
   },
   saveButton: {
-    backgroundColor: '#1976D2',
+    backgroundColor: tokens.fill,
     // The save button sat flush against the privacy card below it (review P1-8).
     marginBottom: 24,
   },
   // the "Pro is still billed" note in the delete card: amber of a warning, AA (#5D4037 on #FFF8E1)
   proWarning: {
-    backgroundColor: '#FFF8E1',
+    backgroundColor: tokens.warnSoft,
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
   },
   proWarningText: {
-    color: '#5D4037',
+    color: tokens.warn,
   },
   proWarningButton: {
     marginTop: 8,
@@ -620,10 +642,10 @@ const styles = StyleSheet.create({
   },
   dangerCard: {
     marginTop: 24,
-    borderColor: '#B71C1C',
+    borderColor: tokens.bad,
   },
   dangerText: {
-    color: '#B71C1C',
+    color: tokens.bad,
     marginBottom: 8,
   },
   dangerInput: {
@@ -641,7 +663,7 @@ const styles = StyleSheet.create({
   versionText: {
     textAlign: 'center',
     // Round 2 (Lumen P2-7): #888888 was 3.25:1 on the #F5F5F5 page.
-    color: '#616161',
+    color: tokens.ink3,
     marginTop: 24,
   },
 });

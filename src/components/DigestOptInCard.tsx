@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, HelperText, Surface, Text } from 'react-native-paper';
 import { DIGEST_COPY, loadDigestPreference, saveDigestPreference } from '../lib/digestPreference';
 import { logger } from '../utils/logger';
+import { tokens } from '../config/tokens';
 
 interface Props {
   /** Shown only after the first successful search (Marveen 9199). */
@@ -74,7 +75,7 @@ export function DigestOptInCard({ hasSearched }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { margin: 16, marginBottom: 8, padding: 16, borderRadius: 12, backgroundColor: '#fff' },
-  question: { marginTop: 6, color: '#333' },
+  card: { margin: 16, marginBottom: 8, padding: 16, borderRadius: 12, backgroundColor: tokens.surface },
+  question: { marginTop: 6, color: tokens.ink2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
 });
