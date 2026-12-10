@@ -647,6 +647,8 @@ describe('DocumentUploadScreen', () => {
     it("another revenue in the statement is named, and one tap takes it", async () => {
       const { component, text } = await open(typed);
       expect(text()).toContain(`A beszámolóban ${(7650000).toLocaleString('hu-HU')} Ft szerepel.`);
+      // Read on its own, the button must still say which figure it takes.
+      expect(byId(component, 'take-statement-revenue').props.accessibilityLabel).toBe(`Átveszem az árbevételt: ${(7650000).toLocaleString('hu-HU')} Ft`);
       written = { data: [{ ...typed, yearly_revenue: 7650000, net_revenue: null }], error: null };
       await tap(component, 'take-statement-revenue');
       expect(update.mock.calls).toEqual([[{ yearly_revenue: 7650000, net_revenue: null }]]);

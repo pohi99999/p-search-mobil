@@ -19,6 +19,8 @@ const FIXTURE = `
   create role authenticated nologin noinherit;
   create role service_role nologin noinherit bypassrls;
   grant usage on schema public to anon, authenticated, service_role;
+  -- as on Supabase: a new function in public is executable by the API roles by name, not only through PUBLIC
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
   create schema auth;
   grant usage on schema auth to anon, authenticated, service_role;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -113,6 +115,15 @@ test('PRIVILEGES: the migration adds exactly two column grants to authenticated 
   const added = after.filter((g) => !grantsBefore.includes(g));
   assert.deepEqual(added, ['authenticated.weekly_digest.UPDATE', 'authenticated.weekly_digest_asked_at.UPDATE']);
   assert.deepEqual(grantsBefore.filter((g) => !after.includes(g)), []);
+});
+
+test('PRIVILEGES: the consent trigger function is not executable by the API roles', async () => {
+  const can = async (role, fn) => (await db.query(`select has_function_privilege($1, $2, 'execute') ok`, [role, fn])).rows[0].ok;
+  for (const role of ['anon', 'authenticated']) {
+    assert.equal(await can(role, 'public.get_scheduler_secret()'), true, `${role}: the fixture must grant by default, or the next line proves nothing`);
+    assert.equal(await can(role, 'public.stamp_weekly_digest_consent()'), false, role);
+  }
+  assert.equal((await db.query(`select count(*)::int n from pg_proc p, aclexplode(p.proacl) a where p.proname = 'stamp_weekly_digest_consent' and a.grantee = 0`)).rows[0].n, 0, 'PUBLIC');
 });
 
 test('the earlier lock holds: entitlement and id columns are still not writable by the app, also next to the new columns', async () => {
