@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { callCodeOf, fetchGrantWindows, submissionState, type GrantWindow } from '../grantWindows';
 
 const mockSelect = jest.fn();
@@ -78,4 +80,9 @@ describe('fetchGrantWindows', () => {
     mockSelect.mockRejectedValueOnce(new Error('network'));
     await expect(fetchGrantWindows()).resolves.toEqual([]);
   });
+});
+
+it('the server has the same rule file', () => {
+  const root = join(__dirname, '..', '..', '..');
+  expect(readFileSync(join(root, 'supabase/functions/_shared/submission-window.ts'), 'utf8')).toBe(readFileSync(join(root, 'src/lib/submissionWindow.ts'), 'utf8'));
 });

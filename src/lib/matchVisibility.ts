@@ -13,6 +13,7 @@ export const NON_FINANCIAL_TITLE_RE = /tagság|tagsági|minősítés|jogviszony/
 export interface VisibilityFields {
   id: string;
   match_score: number;
+  exclusion_reason?: string | null;
   grants?: { title?: string | null; amount_min?: number | null; amount_max?: number | null } | null;
 }
 
@@ -23,11 +24,11 @@ export function isNonFinancialGrant(grant: VisibilityFields['grants']): boolean 
 }
 
 /**
- * The matches worth showing. A match an action plan hangs on always stays (the user started working on it), the same
+ * The matches worth showing. A surely excluded one (C3) stays whatever its score: the list says why, at its end. A match an action plan hangs on always stays (the user started working on it), the same
  * rule as withoutExpired; like that one, the caller applies it only when the plan list loaded.
  */
 export function withoutWeakMatches<T extends VisibilityFields>(rows: T[], planMatchIds: Set<string>): T[] {
   return rows.filter(
-    (m) => planMatchIds.has(m.id) || (m.match_score >= MIN_VISIBLE_MATCH_SCORE && !isNonFinancialGrant(m.grants)),
+    (m) => planMatchIds.has(m.id) || ((!!m.exclusion_reason || m.match_score >= MIN_VISIBLE_MATCH_SCORE) && !isNonFinancialGrant(m.grants)),
   );
 }

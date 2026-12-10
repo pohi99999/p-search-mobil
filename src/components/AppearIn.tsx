@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Platform } from 'react-native';
+import { Animated, Platform } from 'react-native';
+import { useReduceMotion } from '../hooks/useReduceMotion';
 
 /** The step between two cards' entrances, and the cap so a long list does not keep the last cards waiting. */
 export const APPEAR_STEP_MS = 70;
@@ -12,15 +13,7 @@ export const APPEAR_MAX_STEPS = 6;
 export function AppearIn({ index, children }: { index: number; children: React.ReactNode }) {
   // A state initialiser, not a ref: the React compiler rule forbids reading refs during render.
   const [progress] = useState(() => new Animated.Value(0));
-  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((on) => { if (alive) setReduceMotion(on); })
-      .catch(() => { if (alive) setReduceMotion(false); });
-    return () => { alive = false; };
-  }, []);
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
     if (reduceMotion === null) return;
