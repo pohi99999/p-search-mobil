@@ -30,6 +30,8 @@ interface ActionPlanCardProps {
   showAdIfAvailable: (callback: () => Promise<void>) => void;
   refetch: () => void;
   onProRequired?: () => void;
+  /** Above the steps: the reason the call rules the company out, when there is one. */
+  notice?: React.ReactNode;
 }
 
 export function ActionPlanCard({
@@ -44,7 +46,8 @@ export function ActionPlanCard({
   setPdfLoading,
   showAdIfAvailable,
   refetch,
-  onProRequired
+  onProRequired,
+  notice
 }: ActionPlanCardProps) {
   const { totalTasks, completedTasks } = planStats[plan.id] || { totalTasks: 0, completedTasks: 0 };
   const states = stepStates(planTasks);
@@ -88,6 +91,8 @@ export function ActionPlanCard({
           ) : null}
         </View>
       </View>
+
+      {notice}
 
       <View style={styles.steps} testID="action-plan-steps">
         {planTasks.map((task, index) => (
