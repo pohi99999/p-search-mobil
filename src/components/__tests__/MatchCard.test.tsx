@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 import { CONDITIONS_UNREAD, MatchCard, NEW_BADGE_BG, STALE_CARD_BG, dayBoxColors, dayBoxText } from '../MatchCard';
-import { QUIET_SELECTED_BG } from '../MatchFeedback';
+import { MatchFeedback, QUIET_SELECTED_BG } from '../MatchFeedback';
 import { formatDeadline } from '../../lib/deadline';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
 import type { MatchWithGrant } from '../../hooks/useHomeData';
@@ -307,6 +307,20 @@ describe('MatchCard, conditions not checked yet', () => {
     while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== 'row') row = row.parent;
     expect(row!.findAll((n) => n.props.testID === 'feedback-useful-m1').length).toBeGreaterThan(0);
     expect(row!.findAll((n) => n.props.testID === 'match-card-open')).toHaveLength(0);
+  });
+
+  // Ellenőr 11575: without any of these the message ran 115 px off a 320 px screen at x2 (measured there).
+  it('leaves room for "could not be saved": the row wraps, the text may be narrow, the icons\' block gives way', () => {
+    const t = unread();
+    const line = host(t, 'match-conditions-unread')[0];
+    let row = line.parent;
+    while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== 'row') row = row.parent;
+    expect(StyleSheet.flatten(row!.props.style).flexWrap).toBe('wrap');
+    const text = StyleSheet.flatten(line.props.style);
+    expect(text.flexShrink).toBe(1);
+    // the text and the two 44 px icons fit one line of the narrowest card (320 - 2 * 16 px)
+    expect((text.flexBasis as number) + 2 * 44 + 16).toBeLessThanOrEqual(288);
+    expect(StyleSheet.flatten(t.root.findByType(MatchFeedback).props.style).flexShrink).toBe(1);
   });
 
   it('is quiet (the secondary text colour), and readable on both card surfaces', () => {
