@@ -10,7 +10,7 @@ import { SearchAnnouncer } from '../components/SearchSummary';
 import { AppearIn, APPEAR_MAX_STEPS } from '../components/AppearIn';
 import { showTesterProgress } from '../config/env';
 
-import { RootStackNavigationProp } from '../types/navigation';
+import { RootStackNavigationProp, type RootStackParamList } from '../types/navigation';
 import { useHomeData, MatchWithGrant } from '../hooks/useHomeData';
 import { HomeEmptyState, type HomeEmptyStateKind } from '../components/HomeEmptyState';
 import { HomeLoadError } from '../components/HomeLoadError';
@@ -39,7 +39,7 @@ import { TrialCountdownCard } from '../components/TrialCountdownCard';
 /** Card 4762e3d7: the collapsed section of the matches an earlier search found. */
 export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
 
-export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp }) {
+export function HomeScreen({ navigation, route }: { navigation: RootStackNavigationProp; route?: { params?: RootStackParamList['Home'] } }) {
   const billing = useBilling();
   const {
     loading,
@@ -53,7 +53,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     fetchData,
     retryLoad,
     handleNewSearch
-  } = useHomeData(navigation);
+  } = useHomeData(navigation, route?.params?.search === true);
 
   // Card bc8e4135 (owner decision 2026-10-04): no ad inside the list, only the bottom banner.
   // Feature 5: in the compact layout the tab bar sits under this screen and takes the inset (withTabBar).

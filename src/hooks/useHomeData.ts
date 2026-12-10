@@ -319,7 +319,7 @@ function useGrantSearch({
   return { searching, lastSearch, handleNewSearch };
 }
 
-export function useHomeData(navigation: RootStackNavigationProp) {
+export function useHomeData(navigation: RootStackNavigationProp, searchRequested = false) {
   const { isPro } = useBilling();
   const { refreshProfile } = useProfile();
 
@@ -348,10 +348,19 @@ export function useHomeData(navigation: RootStackNavigationProp) {
   const autoSearched = useRef(false);
   useEffect(() => {
     // A list that failed to load says nothing about earlier searches, so it starts no AI search.
-    if (loading || loadError || searching || hasSearched || autoSearched.current || !profile || !userProfile?.id) return;
+    if (loading || loadError || searching || !profile || !userProfile?.id) return;
+    // Round 12-10 (B2): a search asked for by another screen. In this effect, so it can never run beside the first one;
+    // asked during a running search it waits for its end, as that one still read the old profile.
+    if (searchRequested) {
+      autoSearched.current = true;
+      navigation.setParams({ search: undefined });
+      void handleNewSearch();
+      return;
+    }
+    if (hasSearched || autoSearched.current) return;
     autoSearched.current = true;
     void handleNewSearch('after_onboarding');
-  }, [loading, loadError, searching, hasSearched, profile, userProfile, handleNewSearch]);
+  }, [loading, loadError, searching, searchRequested, hasSearched, profile, userProfile, handleNewSearch, navigation]);
 
   // The "Újra" button: reads again, the context's profile too (the other screens use that one), and searches nothing.
   const retryLoad = async () => {

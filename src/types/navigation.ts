@@ -5,7 +5,9 @@ import type { MatchWithGrant } from '../hooks/useHomeData';
 import type { PaywallSource } from '../services/events';
 
 export type RootStackParamList = {
-  Home: undefined;
+  // Round 12-10 (B2): search = start one search with the data just saved (the documents' button). One-shot: the home
+  // clears it when the search starts. Open it with popTo, so a home already in the stack is reused.
+  Home: { search?: boolean } | undefined;
   Auth: undefined;
   Onboarding: { edit?: boolean } | undefined;
   // [G2]: where it was opened from, for the paywall_view event.
