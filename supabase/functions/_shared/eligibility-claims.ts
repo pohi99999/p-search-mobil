@@ -1,0 +1,158 @@
+// What the model must not say about a company and a call, and how it is taken out of its text (Marveen 11376, 11443).
+// The app never promises that a company may apply or that a condition is fine, and it says that a call has no such
+// condition only when the rules we read say so. A word list cannot cover every phrasing: the first layer is the app's
+// own sentence in front of the chat's answer (chat-reply.ts) and in the first task of the plan.
+import type { EligibilityCondition } from './eligibility.ts';
+import type { GrantAnswer } from './eligibility-answer.ts';
+
+const TOPICS: Record<EligibilityCondition, RegExp> = {
+  headcount: /létszám|alkalmazott|foglalkoztatott|munkavállaló/iu,
+  closed_years: /lezárt\s+(?:teljes\s+)?(?:üzleti\s+)?év/iu,
+  location: /megvalósítás\p{L}*\s+hely|helyszín|megy[eé]|régió|székhely|telephely/iu,
+  size: /cégméret|vállalkozás\p{L}*\s+méret|méretkategóri|kkv/iu,
+  legal_form: /cégform|(?:vállalkozási|gazdálkodási|jogi)\s+form/iu,
+  revenue: /árbevétel/iu,
+  operating_result: /üzemi\s+(?:\p{L}+\s+)?eredmény/iu,
+  equity: /saját\s+tők/iu,
+};
+const topicsOf = (s: string): EligibilityCondition[] => (Object.keys(TOPICS) as EligibilityCondition[]).filter((c) => TOPICS[c].test(s));
+
+const ABOUT = /jogosult|kizár|küszöb|megfelel(?!ő)|indulhat|pályázhat|beadhat|adhat\p{L}*\s+be(?!\p{L})/iu;
+/** The text is about a condition or about who may apply. "Feltétel" alone counts in a question only: an answer has others. */
+export const aboutConditions = (text: string, question = false): boolean =>
+  ABOUT.test(text) || topicsOf(text).length > 0 || (question && /feltétel|esély/iu.test(text));
+
+// "aláírásra jogosult", "cégjegyzésre jogosult" is about a person, and "jogosult-e" is a question.
+const CLAIM = new RegExp(
+  [
+    String.raw`(?<!\p{L})(?:(?<!(?:aláírásra|cégjegyzésre|képvisel\p{L}*)\s)jogosult(?:ak|nak|ként)?(?!\p{L}|-e)`,
+    String.raw`megfelel(?:sz|tél|tetek)(?!\p{L}|-e)`,
+    String.raw`(?:cég(?:ed|etek)?|vállalkozás(?:od|otok)?)\s[^.!?\n]{0,60}megfelel(?!\p{L}|-e)`,
+    String.raw`eleget\s+tesz(?:el|tek)(?!\p{L}|-e)|feltétel(?:ek)?\s+(?:is\s+)?(?:adott(?:ak)?|teljesül(?:nek)?)(?!\p{L}|-e)`,
+    String.raw`(?:alkalmas|támogatható)\s+vagy(?!\p{L}|-e)|nem\s+lát(?:ok|unk)\s+(?:\S+\s+){0,2}?kizáró\s+okot`,
+    String.raw`teljesíted\s[^.!?\n]{0,60}(?:feltétel|követelmény|küszöb|kritérium|létszám|árbevétel)`,
+    String.raw`van\s+jogosultság(?:od|otok)(?!\p{L})|jogosultság(?:od|otok)\s+(?:meg)?van(?!\p{L}|-e)`,
+    String.raw`nincs(?:en)?\s+(?:\S+\s+){0,3}?(?:kizáró\s+ok(?:od|otok|a)?|akadály(?:a|od|otok)?)(?!\p{L}|-e))`,
+  ].join('|'),
+  'iu',
+);
+
+// "You may apply". Not a promise when the sentence asks ("milyen pályázaton indulhatsz") or restricts ("csak alacsony
+// eredménnyel pályázhatsz" is our own sentence about DIMOP 1.2.3).
+const MAY = /(?<!\p{L})(?:(?:pályázhat|indulhat)(?:sz|tok)|részt\s+vehet(?:sz|tek)|tudsz\s+(?:pályázni|indulni)|cég(?:ed|etek)?\s[^.!?\n]{0,60}(?:pályázhat|indulhat))(?!\p{L}|-e)/iu;
+const SUBMIT = /(?<!\p{L})(?:be(?:ad|nyújt)hat(?:od|játok)|(?:ad|nyújt)hat(?:od|játok)\s+be|be\s+tud(?:od|játok)\s+(?:adni|nyújtani))(?!\p{L}|-e)/iu;
+const ASKS_OR_LIMITS = /(?<!\p{L})(?:csak|kizárólag|milyen|melyik|mely|hogyan|hol|mire)(?!\p{L})/iu;
+/** "2027. 05. 03-ig beadhatod": the closing, which is true for every company that is not ruled out. */
+const DATED = /\d\.?-?(?:j?[áé]?ig|j?[áé]?t[óő]l|j?[áé]n)(?!\p{L})/iu;
+
+// "A létszámod megfelelő", "az árbevétel nem akadály", "Létszám: rendben".
+const NOT = String.raw`(?<!(?<!\p{L})(?:nem|sem)\s)(?<!\p{L})`;
+const FINE = new RegExp(
+  String.raw`${NOT}(?:rendben\s+va(?:n|nnak|gy|gytok)|teljesül(?:nek)?|teljesíti)(?!\p{L}|-e)|(?<!\p{L})nem\s+(?:lehet\s+|jelent\s+)?(?:akadály|kizáró|problém[aá]|gond)|(?<!\p{L})(?:nincs|nem\s+lesz)\s+(?:vele\s+)?(?:gond|probléma)(?!\p{L})`,
+  'iu',
+);
+const ENOUGH = new RegExp(String.raw`${NOT}(?:megfelelő(?:ek)?|megfelel(?:nek)?|elegendő(?:ek)?|elég|eléri(?:k)?|meghaladja|rendben|oké)(?!\p{L}|-e)|[✅✔✓]`, 'iu');
+const OWN =
+  /(?:létszám(?:od|otok|a)|árbevétel(?:ed|etek|e)|tőké(?:d|tek|je)|eredmény(?:ed|etek|e)|méret(?:ed|etek|e)|formá(?:d|tok|ja)|(?:szék|telep)hely(?:ed|etek|e)|helyszín(?:ed|etek|e)|év(?:ed|etek|e))(?!\p{L})/iu;
+/** "A 4 fős létszám elegendő", "az árbevétel is elég": the word right before the judgement. */
+const BARE_OWN = /(?:létszám|árbevétel|tőke|eredmény|méret|forma|hely)\s+(?:is\s+|már\s+)*(?:megfelelő|megfelel|elegendő|elég|rendben|oké)(?!\p{L}|-e)/iu;
+/** "Létszám: ...", "**Éves árbevétel** - ..." */
+const LABEL = /^[^:–-]{0,40}(?::|\s[–-]\s)/u;
+/** "Ha az árbevételed eléri a ...", "ellenőrizd, hogy a létszámod megfelelő": no claim. */
+const CONDITIONAL = /(?<!\p{L})(?:ha|amint|amikor|amíg|mihelyt)(?!\p{L})|(?<!\p{L})(?:ellenőriz|néz|győződ|ügyel|figyel|igazol|gondoskod)\p{L}*[^.!?]*\shogy(?!\p{L})/iu;
+
+// "Nincs árbevételi küszöb", "a felhívás nem szab létszámfeltételt", "bármekkora árbevétellel".
+const NOUN = String.raw`\p{L}*(?:küszöb|feltétel|követelmény|előírás|korlát|minimum|elvárás|kritérium|megkötés)(?:ek|ok)?(?:e|a|ja|ei|ai)?(?!\p{L}|-e)`;
+const NO_RULE = new RegExp(
+  [
+    String.raw`(?<!\p{L})nincs(?:en|enek)?\s+(?!meg(?!\p{L})|teljesít|ellenőriz|kitölt)(?:\S+\s+){0,5}?${NOUN}`,
+    String.raw`${NOUN}\s+(?:\S+\s+){0,3}?nincs(?:en|enek)?(?!\p{L}|-e|\s+(?:meg|teljesít|ellenőriz|kitölt))`,
+    String.raw`(?<!\p{L})nem\s+(?:szab|ír|köt|támaszt|kér|vár|határoz|számít)(?:nak|nek)?(?!\p{L})`,
+    String.raw`(?:küszöb|feltétel|követelmény|előírás|korlát|minim)\p{L}*\s[^.!?]*nem\s+szerepel|nem\s+(?:tartalmaz|szerepel)\s[^.!?]*(?:küszöb|feltétel|követelmény|előírás|korlát|minim)`,
+    String.raw`(?:létszám|árbevétel|méret)(?:tól|től)\s+függetlenül`,
+    String.raw`(?<!\p{L})(?:bármekkora|bármilyen|tetszőleges|mindegy)(?!\p{L})`,
+  ].join('|'),
+  'iu',
+);
+/** The same without naming the condition: "Nincs ilyen feltétel." */
+const NO_RULE_BARE = new RegExp(
+  String.raw`(?<!\p{L})(?:nincs(?:en|enek)?|nem\s+(?:szab|ír\s+elő|köt\s+ki|támaszt|tartalmaz))\s+(?:(?:ilyen|további|más|egyéb|külön|semmilyen|jogosultsági)\s+)*(?:küszöb|feltétel|követelmény|korlát|megkötés|kritérium)(?:ek)?(?:e|t|et|ot|öt)?(?!\p{L})`,
+  'iu',
+);
+
+/** The letters and figures of a sentence, without markup. */
+const bare = (s: string): string => s.replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?:]+$/, '').toLowerCase();
+
+function claims(sentence: string, a: GrantAnswer | null): boolean {
+  const s = sentence.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  const own = a ? [...a.checks, ...a.results.map((r) => r.derivedNote ?? '')].map(bare) : [];
+  const b = bare(s);
+  if (b.length > 0 && own.some((o) => o.includes(b))) return false; // our own sentence, quoted
+  if (CLAIM.test(s)) return true;
+  if (/\?["”)]*$/.test(s)) return false;
+  if (!ASKS_OR_LIMITS.test(s)) {
+    if (MAY.test(s)) return true;
+    if (SUBMIT.test(s) && (a?.verdict === 'excluded' || !DATED.test(s))) return true;
+  }
+  const topics = topicsOf(s);
+  if (topics.length === 0) return a !== null && NO_RULE_BARE.test(s);
+  if (!CONDITIONAL.test(s) && (FINE.test(s) || (ENOUGH.test(s) && (OWN.test(s) || BARE_OWN.test(s) || LABEL.test(s))))) return true;
+  return NO_RULE.test(s) && !topics.every((c) => a?.results.some((r) => r.condition === c && r.answer === 'no_condition'));
+}
+
+const SENTENCE_END = /(?<=[.!?][*_"”)]{0,3})\s+(?=["„(*_]*\p{Lu})/u;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+
+/** The text says that the company may apply or that a condition is fine or absent. `a` null: no call is discussed. */
+export const claimsEligibility = (text: string, a: GrantAnswer | null = null): boolean =>
+  text.split('\n').some((line) => (TABLE_ROW.test(line) ? [line] : line.split(SENTENCE_END)).some((s) => claims(s, a)));
+
+export const CLAIM_REMINDER =
+  'Az előző változatod azt állította, hogy a cég jogosult, megfelel egy feltételnek, vagy hogy egy feltétel nincs a kiírásban. Ilyet ne írj, és a jogosultsági ellenőrzés eredményének ne mondj ellent.';
+
+const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*)$/;
+/** A sentence that leans on the one before it. */
+const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
+const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
+const MIN_LEFT = 60;
+
+/**
+ * The text without its claiming sentences, and without the ones that only lean on them. `usable`: what is left can
+ * stand as an answer; a short rest, or one smaller than what was taken out, cannot.
+ */
+export function withoutClaims(text: string, a: GrantAnswer | null = null): { text: string; usable: boolean } {
+  const out: string[] = [];
+  let dropped = 0;
+  let under: number | null = null; // the indentation of a list item that is gone: its sub-points go with it
+  let cut = false; // the last sentence was taken out
+  for (const line of text.split('\n')) {
+    if (!line.trim()) {
+      out.push('');
+      continue;
+    }
+    const indent = line.search(/\S/);
+    if (under !== null && indent > under) {
+      dropped += letters(line);
+      continue;
+    }
+    under = null;
+    const [, mark, body] = TABLE_ROW.test(line) ? ['', '', line] : line.match(LINE)!;
+    const kept = (TABLE_ROW.test(line) ? [body] : body.split(SENTENCE_END)).filter((s) => {
+      cut = claims(s, a) || (cut && LEANS.test(s));
+      if (cut) dropped += letters(s);
+      return !cut;
+    });
+    if (kept.length === 0) {
+      if (/^\s*(?:[-*+]|\d+[.)])\s/.test(mark)) under = indent;
+      continue;
+    }
+    const left = kept.join(' ');
+    // a bold run that lost one of its ends
+    out.push(mark + ((left.match(/\*\*/g) ?? []).length % 2 === 0 ? left : left.replaceAll('**', '')));
+  }
+  if (dropped === 0) return { text, usable: true };
+  let left = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // "Nézzük sorban:" with nothing after it
+  left = left.replace(/(?:^|(?<=[.!?\n]))[^.!?\n]*:$/u, '').trim();
+  return { text: left, usable: letters(left) >= MIN_LEFT && letters(left) >= dropped };
+}

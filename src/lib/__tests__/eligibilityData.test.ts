@@ -5,7 +5,14 @@ import { callTextSource, ELIGIBILITY_QUESTIONS, fetchCallTexts, parseAnswer, sav
 
 const mockSelect = jest.fn();
 const mockSaved = jest.fn();
-const mockUpdate = jest.fn((_values: object) => ({ eq: (column: string, id: string) => ({ select: () => ({ single: () => mockSaved(column, id) }) }) }));
+/** Like PostgREST: the row comes back with the asked columns only. */
+const mockAsked = (columns: string | undefined, { data, error }: { data: Record<string, unknown> | null; error: unknown }) => ({
+  data: !data || !columns || columns === '*' ? data : Object.fromEntries(Object.entries(data).filter(([k]) => columns.split(/, ?/).includes(k))),
+  error,
+});
+const mockUpdate = jest.fn((_values: object) => ({
+  eq: (column: string, id: string) => ({ select: (columns?: string) => ({ single: async () => mockAsked(columns, await mockSaved(column, id)) }) }),
+}));
 const mockFrom = jest.fn((_table: string) => ({ select: mockSelect, update: mockUpdate }));
 jest.mock('../supabase', () => ({ supabase: { from: (table: string) => mockFrom(table) } }));
 
@@ -58,7 +65,7 @@ describe('a typed answer', () => {
 });
 
 describe('saving', () => {
-  it('writes the given answers only, on the own profile, and gives the row back', async () => {
+  it('writes the given answers only, on the own profile, and gives the whole row back', async () => {
     mockSaved.mockResolvedValueOnce({ data: { id: 'b1', closed_years: 2, closed_years_on: '2026-12-10' }, error: null });
     expect(await saveEligibilityAnswers('b1', { closed_years: 2, company_size: null })).toEqual({ id: 'b1', closed_years: 2, closed_years_on: '2026-12-10' });
     expect(mockFrom).toHaveBeenLastCalledWith('business_profiles');

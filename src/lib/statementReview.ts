@@ -18,6 +18,8 @@ export interface Statement {
   net_revenue: number | null;
   ebitda: number | null;
   equity: number | null;
+  /** Missing from an older server's answer. */
+  operating_result?: number | null;
   employee_count: number | null;
   document_year: number | null;
   extraction_confidence: 'high' | 'medium' | 'low' | null;
@@ -29,7 +31,7 @@ export interface Statement {
   employee_count_printed?: number | null;
 }
 
-export type ReviewField = 'revenue' | 'ebitda' | 'equity' | 'employees' | 'year';
+export type ReviewField = 'revenue' | 'operating' | 'ebitda' | 'equity' | 'employees' | 'year';
 export type ReviewForm = Record<ReviewField, string>;
 
 export const formatWhole = (value: number): string => value.toLocaleString('hu-HU');
@@ -39,6 +41,7 @@ const asText = (value: number | null): string => (value === null ? '' : formatWh
 export function formFromStatement(s: Statement): ReviewForm {
   return {
     revenue: asText(s.net_revenue),
+    operating: asText(s.operating_result ?? null),
     ebitda: asText(s.ebitda),
     equity: asText(s.equity),
     employees: asText(s.employee_count),
@@ -56,6 +59,7 @@ export function statementFromProfile(p: BusinessProfile): Statement {
     net_revenue: profileRevenue(p),
     ebitda: p.ebitda ?? null,
     equity: p.equity ?? null,
+    operating_result: p.operating_result ?? null,
     employee_count: p.employee_count ?? null,
     document_year: last?.document_year ?? null,
   };
@@ -67,6 +71,13 @@ export const hasFinancials = (p: BusinessProfile): boolean => {
   return s.net_revenue !== null || s.ebitda !== null || s.equity !== null;
 };
 
+/**
+ * Is the operating result a row of the review? Only when there is one, and only when the profile has the column: saving
+ * into a missing column would refuse the whole save (the app can be newer than the database).
+ */
+export const hasOperatingRow = (s: Statement, p: BusinessProfile): boolean =>
+  typeof s.operating_result === 'number' && p.operating_result !== undefined;
+
 /** "45 000 000 Ft", "45.000.000" or "-300" as a whole number; null for empty, undefined for anything else. */
 export function parseWhole(text: string): number | null | undefined {
   let t = text.replace(/\s/g, '').replace(/(?:ft|fő)\.?$/i, '').replace(/[−–]/g, '-');
@@ -76,7 +87,7 @@ export function parseWhole(text: string): number | null | undefined {
 }
 
 /** The profile columns a confirmed statement writes. `yearly_revenue` is the one revenue of the company. */
-export type ReviewUpdates = Partial<Pick<BusinessProfile, 'yearly_revenue' | 'net_revenue' | 'ebitda' | 'equity' | 'employee_count'>> & {
+export type ReviewUpdates = Partial<Pick<BusinessProfile, 'yearly_revenue' | 'net_revenue' | 'ebitda' | 'equity' | 'operating_result' | 'employee_count'>> & {
   raw_ocr_json: Statement;
 };
 
@@ -86,21 +97,23 @@ export type ReviewErrors = Partial<Record<ReviewField | 'form', string>>;
  * What to save from the form. An empty field changes nothing: "not in this document" must not erase what we know.
  * The confirmed revenue replaces `yearly_revenue`, the figure the user sees and edits in the profile; the older
  * `net_revenue` column is emptied with it, so that two different revenues never stand side by side.
+ * `operating`: the operating result is on the form (hasOperatingRow); without it nothing is said about it.
  * `clearEmpty`: the user edits the profile's own figures, where an emptied field means "remove it".
  */
 export function reviewUpdates(
   form: ReviewForm,
   statement: Statement,
   now: Date,
-  { clearEmpty = false }: { clearEmpty?: boolean } = {},
+  { clearEmpty = false, operating = false }: { clearEmpty?: boolean; operating?: boolean } = {},
 ): { updates: ReviewUpdates } | { errors: ReviewErrors } {
   const errors: ReviewErrors = {};
-  const money = (field: 'revenue' | 'ebitda' | 'equity'): number | null => {
+  const money = (field: 'revenue' | 'operating' | 'ebitda' | 'equity'): number | null => {
     const n = parseWhole(form[field]);
     if (n === undefined || (field === 'revenue' && n !== null && n < 0)) errors[field] = 'Csak egész számot írj forintban, például 50 000 000.';
     return n ?? null;
   };
   const revenue = money('revenue');
+  const operatingResult = operating ? money('operating') : null;
   const ebitda = money('ebitda');
   const equity = money('equity');
   const employees = parseWhole(form.employees);
@@ -108,16 +121,17 @@ export function reviewUpdates(
   const year = parseWhole(form.year);
   if (year === undefined || (year !== null && (year < 1990 || year > now.getFullYear() + 1))) errors.year = 'Négyjegyű évszámot írj, például 2025.';
   if (Object.keys(errors).length > 0) return { errors };
-  if (!clearEmpty && revenue === null && ebitda === null && equity === null && (employees ?? null) === null) {
+  if (!clearEmpty && revenue === null && operatingResult === null && ebitda === null && equity === null && (employees ?? null) === null) {
     return { errors: { form: 'Írj be legalább egy adatot, vagy válaszd a „Nem mentem” gombot.' } };
   }
   return {
     updates: {
       ...(clearEmpty || revenue !== null ? { yearly_revenue: revenue, net_revenue: null } : {}),
+      ...(operating && (clearEmpty || operatingResult !== null) ? { operating_result: operatingResult } : {}),
       ...(clearEmpty || ebitda !== null ? { ebitda } : {}),
       ...(clearEmpty || equity !== null ? { equity } : {}),
       ...(clearEmpty || (employees ?? null) !== null ? { employee_count: employees ?? null } : {}),
-      raw_ocr_json: { ...statement, net_revenue: revenue, ebitda, equity, employee_count: employees ?? null, document_year: year ?? null },
+      raw_ocr_json: { ...statement, net_revenue: revenue, ...(operating ? { operating_result: operatingResult } : {}), ebitda, equity, employee_count: employees ?? null, document_year: year ?? null },
     },
   };
 }
