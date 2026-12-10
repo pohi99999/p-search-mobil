@@ -32,6 +32,9 @@ export interface Grant {
   created_at: string;
   // Card [H2]: when the loader found the call no longer Aktív at the source; null = open there.
   source_closed_at?: string | null;
+  /** The deadline before its last change at the source, and when the daily load saw it; null = no change seen. */
+  previous_deadline?: string | null;
+  deadline_changed_at?: string | null;
 }
 
 export interface GrantMatch {
