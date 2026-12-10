@@ -134,7 +134,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     const group = groupHeaderFor(item, index > 0 ? fresh[index - 1] : undefined);
     return (
       <>
-        {group ? <TimelineGroupHeader group={group} /> : null}
+        {group ? <TimelineGroupHeader group={group} first={index === 0} /> : null}
         <View style={styles.timelineItem}>{renderCard(item, index, true)}</View>
       </>
     );
@@ -336,7 +336,8 @@ const styles = StyleSheet.create({
   // "B) Idővonal": the top bar on the page colour, the labelled actions under it on a wide screen.
   header: {
     paddingHorizontal: 16,
-    paddingTop: 12,
+    // 4, not 12: ScreenFrame keeps the bar below the phone's status bar, and the first card needs the height.
+    paddingTop: 4,
     paddingBottom: 4,
     backgroundColor: tokens.bg,
   },

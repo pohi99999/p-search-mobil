@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 12,
     paddingTop: 12,
-    paddingBottom: 13,
+    paddingBottom: 10,
     borderRadius: 18,
     overflow: 'hidden',
     backgroundColor: tokens.hero,
@@ -108,5 +108,5 @@ const styles = StyleSheet.create({
   dim: { color: tokens.onHero2 },
   running: { height: NUMBER_LINE, justifyContent: 'center', alignItems: 'center' },
   arrow: { width: 14, fontFamily: FONT.semibold, fontWeight: 'normal', fontSize: 20, lineHeight: NUMBER_LINE, textAlign: 'center', color: tokens.onHero2 },
-  sentence: { marginTop: 10, color: tokens.onHero },
+  sentence: { marginTop: 6, color: tokens.onHero },
 });

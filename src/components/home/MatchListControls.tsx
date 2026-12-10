@@ -150,9 +150,11 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     gap: 8,
   },
+  // At a large font the text wraps next to the button; the button never drops to a row of its own (Péter's phone, 12-10).
   count: {
     color: tokens.ink2,
-    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
   },
   filterButton: {
     borderColor: tokens.lineStrong,
@@ -187,7 +189,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
     gap: 8,
   },
   target: {
