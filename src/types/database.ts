@@ -45,6 +45,11 @@ export interface Grant {
   /** The deadline before its last change at the source, and when the daily load saw it; null = no change seen. */
   previous_deadline?: string | null;
   deadline_changed_at?: string | null;
+  // Not columns: put on by withWindows (lib/grantSchedule) where a grant is loaded.
+  // The day it opens, while it cannot be submitted yet; the day it opens again; its deadline is a window's closing.
+  opens_at?: string | null;
+  reopens_at?: string | null;
+  by_window?: boolean;
 }
 
 export interface GrantMatch {
