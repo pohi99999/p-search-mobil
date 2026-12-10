@@ -8,7 +8,8 @@ export const WEB_MAX_CONTENT_WIDTH = 960;
 
 // On the web the screens sit in a centred column; on a phone this is a plain pass-through.
 // `wide` (feature 6, 12-05): the home screen's list and details side by side get up to WIDE_MAX_WIDTH; every other
-// screen keeps the reading width. `full` (round 12-10): the sign-in screen's two panels fill the window.
+// screen keeps the reading width. `full` (round 12-10): the screen fills the window and sets its own widths (the
+// sign-in screen's two panels, and the main screens beside the side menu).
 export function WebFrame({ children, wide = false, full = false }: { children: React.ReactNode; wide?: boolean; full?: boolean }) {
   if (Platform.OS !== 'web') return <>{children}</>;
   return (

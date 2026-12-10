@@ -15,6 +15,8 @@ import { logger } from '../utils/logger';
 import type { FollowedGrantsScreenProps } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
 import { tokens } from '../config/tokens';
+import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { useLayoutMode } from '../lib/layoutMode';
 
 export const FOLLOWED_TITLE = 'Saját pályázataim';
 export const FOLLOWED_EMPTY =
@@ -33,6 +35,7 @@ type GrantRow = MatchWithGrant['grants'] & { source_closed_at?: string | null };
  */
 export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) {
   const insets = useSafeAreaInsets();
+  const besideMenu = useLayoutMode() === 'wide';
   const { profile } = useProfile();
   const { isPro } = useBilling();
   const userId = profile?.user_id;
@@ -125,7 +128,8 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, besideMenu && MENU_PAGE_HEADER]}>
+        {besideMenu ? null : (
         <IconButton
           icon="arrow-left"
           size={24}
@@ -134,6 +138,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
           testID="followed-back-button"
           style={styles.iconTarget44}
         />
+        )}
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
           {FOLLOWED_TITLE}
         </Text>

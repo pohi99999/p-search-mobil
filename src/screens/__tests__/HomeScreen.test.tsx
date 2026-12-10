@@ -3,7 +3,7 @@ import renderer, { act } from 'react-test-renderer';
 import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { HomeHeaderActions } from '../../components/HomeHeaderActions';
+import { SideMenu } from '../../components/SideMenu';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -16,6 +16,8 @@ jest.mock('react-native', () => {
     Pressable: 'Pressable',
     ActivityIndicator: 'ActivityIndicator',
     FlatList: 'FlatList',
+    ScrollView: 'ScrollView',
+    useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
     StyleSheet: {
       create: (styles: any) => styles,
       hairlineWidth: 1,
@@ -69,7 +71,9 @@ jest.mock('react-native-paper', () => {
         FAB: 'FAB',
         AnimatedFAB: 'AnimatedFAB',
         IconButton: 'IconButton',
-        MD3Colors: { primary50: '#000000' }
+        MD3Colors: { primary50: '#000000' },
+        // config/fonts.ts (through the side menu) reads the type scale at import.
+        MD3LightTheme: { fonts: {} },
     }
 });
 
@@ -98,7 +102,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: jest.fn(() => mockInsets),
 }));
 
-// Features 5/6 (12-05): the layout mode. 'compact' (a phone) by default; the header-row tests switch to 'wide'.
+// Features 5/6 (12-05): the layout mode. 'compact' (a phone) by default; the side menu's tests switch to 'wide'.
 let mockLayoutMode: 'compact' | 'wide' = 'compact';
 jest.mock('../../lib/layoutMode', () => ({
   ...jest.requireActual('../../lib/layoutMode'),
@@ -197,13 +201,15 @@ describe('HomeScreen', () => {
   // Round 12-10 (B2): the search another screen asks for travels as a route parameter.
   it('hands the route\'s search request to the data hook, and only a real one', () => {
     (useHomeData as jest.Mock).mockReturnValue({ loading: true, profile: null, matches: [], isPro: false });
-    const asked = (route?: { params?: { search?: boolean } }) => {
+    const asked = (route?: { params?: { search?: boolean | 'idle' } }) => {
       (useHomeData as jest.Mock).mockClear();
       act(() => { renderer.create(<HomeScreen navigation={mockNavigation} route={route} />); });
       return (useHomeData as jest.Mock).mock.calls[0];
     };
     expect(asked({ params: { search: true } })).toEqual([mockNavigation, true]);
+    expect(asked({ params: { search: 'idle' } })).toEqual([mockNavigation, true]);
     expect(asked({ params: { search: undefined } })).toEqual([mockNavigation, false]);
+    expect(asked({ params: { search: false } })).toEqual([mockNavigation, false]);
     expect(asked({})).toEqual([mockNavigation, false]);
     expect(asked()).toEqual([mockNavigation, false]);
   });
@@ -599,7 +605,7 @@ describe('HomeScreen', () => {
 
   // Round 2 (Lumen P2-8): sign-out moved to Settings behind a confirmation; one tap next to the cog logged
   // the user out, and the text button squeezed the company name onto three lines.
-  it('the header has no one-tap sign-out (wide: the header row)', () => {
+  it('the menu has no one-tap sign-out (wide)', () => {
     mockLayoutMode = 'wide';
     const mockSignOut = jest.fn();
     (useHomeData as jest.Mock).mockReturnValue({
@@ -616,73 +622,70 @@ describe('HomeScreen', () => {
     const labels = root.root
       .findAll((n) => typeof n.props.accessibilityLabel === 'string')
       .map((n) => n.props.accessibilityLabel as string);
-    expect(labels).toContain('Beállítások megnyitása');
+    expect(labels).toContain('Beállítások');
     expect(labels.some((l) => /kijelentkez/i.test(l))).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
     mockLayoutMode = 'compact';
   });
 
+  // Round 12-10 (Péter 20778): on a wide window the side menu replaces the top bar and its row of three buttons.
+  describe('beside the side menu (wide)', () => {
+    beforeEach(() => { mockLayoutMode = 'wide'; });
+    afterEach(() => { mockLayoutMode = 'compact'; });
+    const base = {
+      loading: false, loadError: null, searching: false, profile: { company_name: 'T', user_id: 'u1' }, matches: [{ id: '1', grants: {} }], isPro: true,
+      fetchData: jest.fn(), retryLoad: jest.fn(), handleNewSearch: jest.fn(),
+    };
+    const mount = (over: object = {}, params?: { search?: boolean | 'idle' }) => {
+      const handleNewSearch = jest.fn();
+      (useHomeData as jest.Mock).mockReturnValue({ ...base, handleNewSearch, ...over });
+      const navigation = { navigate: jest.fn(), popTo: jest.fn(), replace: jest.fn(), setParams: jest.fn() } as any;
+      let root: any;
+      act(() => { root = renderer.create(<HomeScreen navigation={navigation} route={{ params }} />); });
+      const menu = () => root.root.findAllByType(SideMenu)[0];
+      const update = (next: object) => {
+        (useHomeData as jest.Mock).mockReturnValue({ ...base, handleNewSearch, ...next });
+        act(() => { root.update(<HomeScreen navigation={navigation} route={{ params }} />); });
+      };
+      return { root, navigation, handleNewSearch, menu, update };
+    };
+
+    it('the menu stands there instead of the top bar, and starts the search; a phone has the bar and no menu', () => {
+      const wide = mount();
+      expect(wide.root.root.findAllByType('HomeTopBar')).toHaveLength(0);
+      expect(wide.menu().props).toMatchObject({ current: 'Home', isPro: true, searching: false, navigation: wide.navigation });
+      act(() => { wide.menu().props.onSearch(); });
+      expect(wide.handleNewSearch).toHaveBeenCalledTimes(1);
+      mockLayoutMode = 'compact';
+      const phone = mount();
+      expect(phone.root.root.findAllByType('HomeTopBar')).toHaveLength(1);
+      expect(phone.menu()).toBeUndefined();
+    });
+
+    it('the menu stays while the list loads and when it could not be read, without a search button then', () => {
+      const { menu, update } = mount({ loading: true });
+      const first = menu();
+      expect(menu().props.onSearch).toBeUndefined();
+      update({});
+      expect(menu().props.onSearch).toBeDefined();
+      expect(menu()).toBe(first);
+      update({ loadError: 'matches', matches: [] });
+      expect(menu().props.onSearch).toBeUndefined();
+      // the reload at the end of a search keeps the button, which shows it
+      update({ loading: true, searching: true });
+      expect(menu().props).toMatchObject({ searching: true, onSearch: expect.any(Function) });
+    });
+
+    it('a search asked for in the menu while one runs is dropped; any other request waits', () => {
+      const dropped = mount({ searching: true }, { search: 'idle' });
+      expect(dropped.navigation.setParams).toHaveBeenCalledWith({ search: undefined });
+      expect(mount({ searching: false }, { search: 'idle' }).navigation.setParams).not.toHaveBeenCalled();
+      expect(mount({ searching: true }, { search: true }).navigation.setParams).not.toHaveBeenCalled();
+    });
+  });
+
   // Owner decision 2026-10-04 (Telegram 6053): no test ad unit may ship from the Home screen.
   // Card 4762e3d7: fresh matches first, the stale ones in a collapsed "Korábbi találatok (N)" section below.
-  // Round 11-21 (#5): the header opens the followed grants.
-  // Round 6 follow-up (Ellenőr 9290): the component test ran on its own fixture, so the HomeScreen's real labels, and
-  // the header being HomeHeaderActions at all, were not guarded (the old icon-only header passed every test).
-  describe('the labelled header (round 6 follow-up)', () => {
-    // Feature 5: the header row shows on a wide screen; a phone has the bottom tab bar.
-    beforeEach(() => { mockLayoutMode = 'wide'; });
-    afterEach(() => { mockLayoutMode = 'compact'; });
-    const mountHome = () => {
-      (useHomeData as jest.Mock).mockReturnValue({
-        loading: false, profile: { company_name: 'T' }, matches: [], isPro: false,
-        fetchData: jest.fn(), retryLoad: jest.fn(), signOut: jest.fn(), handleNewSearch: jest.fn(),
-      });
-      const navigation = { navigate: jest.fn(), replace: jest.fn() } as any;
-      let root: any;
-      act(() => { root = renderer.create(<HomeScreen navigation={navigation} />); });
-      return { root, navigation };
-    };
-    const flat = (n: any): string => (typeof n === 'string' ? n : Array.isArray(n) ? n.map(flat).join('') : n?.props ? flat(n.props.children) : '');
-    const EXPECTED = [
-      { testID: 'home-followed-button', label: 'Saját pályázataim', name: 'Saját pályázataim', route: 'FollowedGrants' },
-      { testID: 'home-document-upload-button', label: 'Iratok', name: 'Iratok: pénzügyi dokumentumok feltöltése', route: 'DocumentUpload' },
-      { testID: 'home-settings-button', label: 'Beállítások', name: 'Beállítások megnyitása', route: 'Settings' },
-    ];
-
-    it('the header is the labelled row, with these labels, names and screens', () => {
-      const { root, navigation } = mountHome();
-      expect(root.root.findAllByType(HomeHeaderActions)).toHaveLength(1);
-      for (const e of EXPECTED) {
-        const node = root.root.findAll((n: any) => n.props.testID === e.testID && typeof n.props.onPress === 'function')[0];
-        expect(node).toBeDefined();
-        expect(node.props.accessibilityLabel).toBe(e.name);
-        expect(flat(node.props.children).trim()).toBe(e.label);
-        // WCAG 2.5.3: the visible label is inside the name
-        expect(e.name.toLowerCase()).toContain(e.label.toLowerCase());
-        act(() => { node.props.onPress(); });
-        expect(navigation.navigate).toHaveBeenLastCalledWith(e.route);
-      }
-    });
-  });
-
-  describe('round 11-21: the followed grants button', () => {
-    // Feature 5: the header row shows on a wide screen; a phone has the bottom tab bar.
-    beforeEach(() => { mockLayoutMode = 'wide'; });
-    afterEach(() => { mockLayoutMode = 'compact'; });
-    it('opens "Saját pályázataim"', () => {
-      (useHomeData as jest.Mock).mockReturnValue({
-        loading: false, profile: { company_name: 'T' }, matches: [], isPro: false,
-        fetchData: jest.fn(), retryLoad: jest.fn(), signOut: jest.fn(), handleNewSearch: jest.fn(),
-      });
-      const navigation = { navigate: jest.fn(), replace: jest.fn() } as any;
-      let root: any;
-      act(() => { root = renderer.create(<HomeScreen navigation={navigation} />); });
-      const button = root.root.findByProps({ testID: 'home-followed-button' });
-      expect(button.props.accessibilityLabel).toBe('Saját pályázataim');
-      act(() => { button.props.onPress(); });
-      expect(navigation.navigate).toHaveBeenCalledWith('FollowedGrants');
-    });
-  });
-
   describe('stale matches section', () => {
     const fresh1 = { id: 'f1', status: 'new', match_score: 90, grants: { title: 'Friss 1' } };
     const fresh2 = { id: 'f2', status: 'viewed', match_score: 70, grants: { title: 'Friss 2' } };
@@ -936,7 +939,12 @@ describe('UX round 2026-12-03', () => {
     });
     return root;
   };
-  const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString();
+  // calendar days: n times 24 hours is an hour off after a clock change, and late in the evening that is another day
+  const day = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return d.toISOString();
+  };
   const rows = [
     { id: 'a', status: 'new', match_score: 95, grants: { title: 'A', deadline: day(40), amount_max: 5_000_000, grant_type: 'Vissza nem térítendő támogatás (VNT)' } },
     { id: 'b', status: 'new', match_score: 90, grants: { title: 'B', deadline: day(5), amount_max: 50_000_000, grant_type: 'Pénzügyi eszköz– hitel' } },

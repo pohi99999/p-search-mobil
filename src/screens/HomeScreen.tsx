@@ -25,7 +25,7 @@ import { nearestDeadlineDays } from '../lib/homeSummary';
 import { searchFunnel } from '../lib/searchFunnel';
 import { groupHeaderFor } from '../lib/timeline';
 import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
-import { HomeHeaderActions } from '../components/HomeHeaderActions';
+import { SideMenuLayout } from '../components/SideMenu';
 import { useHomeStatus } from '../hooks/useHomeStatus';
 import { useTesterDays } from '../hooks/useTesterDays';
 import { isNewMatch } from '../lib/seenMatches';
@@ -58,7 +58,13 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
     fetchData,
     retryLoad,
     handleNewSearch
-  } = useHomeData(navigation, route?.params?.search === true);
+  } = useHomeData(navigation, Boolean(route?.params?.search));
+
+  // The side menu's search, asked for while one is running: that one is enough, so none is queued after it.
+  const droppedSearch = route?.params?.search === 'idle' && Boolean(searching);
+  useEffect(() => {
+    if (droppedSearch) navigation.setParams({ search: undefined });
+  }, [droppedSearch, navigation]);
 
   // Card bc8e4135 (owner decision 2026-10-04): no ad inside the list, only the bottom banner.
   // Feature 5: in the compact layout the tab bar sits under this screen and takes the inset (withTabBar).
@@ -113,14 +119,23 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
 
   // The reload at the end of a search keeps the screen: the funnel goes from "running" to the numbers without the
   // full-screen spinner between them.
+  // On a wide window the side menu has the name, the search and the ways to the other screens (round 12-10), in both
+  // returns at the same place, so it stays while the list loads.
+  const beside = (page: React.ReactElement) => compact ? page : (
+    <SideMenuLayout current="Home" navigation={navigation} isPro={isPro} searching={Boolean(searching)} onSearch={failedKind || (loading && !searching) ? undefined : startSearch}>
+      {page}
+    </SideMenuLayout>
+  );
   if (loading && !searching) {
     return (
       <>
         {announcer}
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={BRAND_BLUE} />
-          <Text style={styles.loadingText}>Adataid betöltése...</Text>
-        </View>
+        {beside(
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={BRAND_BLUE} />
+            <Text style={styles.loadingText}>Adataid betöltése...</Text>
+          </View>
+        )}
       </>
     );
   }
@@ -251,23 +266,15 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   return (
     <>
     {announcer}
+    {beside(
     <View style={styles.container}>
+      {compact ? (
       <View style={styles.header}>
         {/* A failed load shows no search: it would start an AI search, or send a user whose profile was not read to the
             Onboarding (the same rule the round button had). */}
         <HomeTopBar isPro={isPro} searching={Boolean(searching)} onSearch={failedKind ? undefined : startSearch} />
-        {/* Round 6 (P1-3): labelled, 48 px tall, under the greeting. Round 11-21 (#5): the followed grants.
-            Feature 5 (12-05): on a phone the bottom tab bar has these, so the row shows on a wide screen only. */}
-        {compact ? null : (
-        <HomeHeaderActions
-          actions={[
-            { icon: 'bookmark-multiple', label: 'Saját pályázataim', accessibilityLabel: 'Saját pályázataim', onPress: () => navigation.navigate('FollowedGrants'), testID: 'home-followed-button' },
-            { icon: 'file-document-plus', label: 'Iratok', accessibilityLabel: 'Iratok: pénzügyi dokumentumok feltöltése', onPress: () => navigation.navigate('DocumentUpload'), testID: 'home-document-upload-button' },
-            { icon: 'cog', label: 'Beállítások', accessibilityLabel: 'Beállítások megnyitása', onPress: () => navigation.navigate('Settings'), testID: 'home-settings-button' },
-          ]}
-        />
-        )}
       </View>
+      ) : <View style={styles.menuTop} />}
       
       {failedKind ? (
         <>
@@ -316,6 +323,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
 
       <AdBanner bottomInset={!compact} />
     </View>
+    )}
     </>
   );
 }
@@ -360,7 +368,7 @@ const styles = StyleSheet.create({
     padding: 20,
     justifyContent: 'center',
   },
-  // "B) Idővonal": the top bar on the page colour, the labelled actions under it on a wide screen.
+  // "B) Idővonal": the top bar on the page colour.
   header: {
     paddingHorizontal: 16,
     // 4, not 12: ScreenFrame keeps the bar below the phone's status bar, and the first card needs the height.
@@ -368,6 +376,8 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     backgroundColor: tokens.bg,
   },
+  // Beside the side menu there is no top bar; the columns start a little under the window's edge.
+  menuTop: { height: 12 },
   listContent: {
     paddingBottom: 24,
   },

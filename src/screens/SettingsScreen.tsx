@@ -23,6 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
+import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { useLayoutMode } from '../lib/layoutMode';
 export { PRIVACY_POLICY_URL };
 import type { SettingsScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
@@ -104,6 +106,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // Android gesture/navigation bar: without the bottom inset the last rows
   // (version footer) slide behind the system bar (Péter's screenshot, 1786).
   const insets = useSafeAreaInsets();
+  const besideMenu = useLayoutMode() === 'wide';
   const billing = useBilling();
   // Feature 1 (Péter 20014): while the trial runs (no purchase), the row says how long it lasts.
   const trialLine = billing ? trialSettingsLine(billing.trial, billing.subscribed) : null;
@@ -262,7 +265,8 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, besideMenu && MENU_PAGE_HEADER]}>
+        {besideMenu ? null : (
         <IconButton
           icon="arrow-left"
           size={24}
@@ -271,6 +275,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza a főoldalra"
         />
+        )}
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
           Beállítások
         </Text>
