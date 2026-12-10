@@ -5,6 +5,7 @@ import { ActionPlanCard } from '../ActionPlanCard';
 import { supabase } from '../../../lib/supabase';
 import { logger } from '../../../utils/logger';
 import { generateAndSharePDF } from '../../../utils/documentGenerator';
+import { exclusionReasonOfMatch } from '../../../lib/matchExclusionReason';
 import { ActionPlan, BusinessProfile } from '../../../types/database';
 import { metasOutsideWhitelist, trackCalls } from '../../../test-utils/events';
 import { tokens } from '../../../config/tokens';
@@ -26,6 +27,9 @@ jest.mock('../../../utils/logger', () => ({
     error: jest.fn(),
   },
 }));
+
+// Its own tests are in matchExclusionReason.test.ts.
+jest.mock('../../../lib/matchExclusionReason', () => ({ exclusionReasonOfMatch: jest.fn().mockResolvedValue(null) }));
 
 jest.mock('../../../utils/documentGenerator', () => ({
   generateAndSharePDF: jest.fn(),
@@ -292,6 +296,39 @@ describe('ActionPlanCard PDF Generation', () => {
     expect(onProRequired).toHaveBeenCalled();
     expect(trackCalls('doc_generated')).toEqual([['doc_generated', { ok: false, error_code: 'pro_required' }]]);
     expect(metasOutsideWhitelist()).toEqual([]);
+  });
+
+  // Round 12-10 (C3, Marveen 11387): the document looks ready to submit.
+  describe('a call that surely rules the company out', () => {
+    const REASON = 'Kizáró ok: cégméret. A felhívás 2026. 10. 27-i szövege alapján.';
+    const press = async () => {
+      (exclusionReasonOfMatch as jest.Mock).mockResolvedValueOnce(REASON);
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: { html: '<p/>' }, error: null });
+      let root!: renderer.ReactTestRenderer;
+      await act(async () => { root = renderer.create(<ActionPlanCard {...defaultProps} />); });
+      await act(async () => { await getPdfButton(root)?.props.onPress(); });
+      return (Alert.alert as jest.Mock).mock.calls[0];
+    };
+
+    it('the reason comes first, and nothing is made until the user says so', async () => {
+      const [, message, buttons] = await press();
+      expect(exclusionReasonOfMatch).toHaveBeenCalledWith('match-123', mockProfile);
+      expect(message).toContain(REASON);
+      expect(buttons.map((b: { text: string }) => b.text)).toEqual(['Mégsem', 'Mégis elkészítem']);
+      expect(supabase.functions.invoke).not.toHaveBeenCalled();
+      expect(defaultProps.showAdIfAvailable).not.toHaveBeenCalled();
+      // the button is free again while the question is open
+      expect(defaultProps.setPdfLoading.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it('"Mégis elkészítem" makes it once, "Mégsem" does nothing', async () => {
+      const [, , [cancel, go]] = await press();
+      expect(cancel.style).toBe('cancel');
+      expect(cancel.onPress).toBeUndefined();
+      await act(async () => { go.onPress(); });
+      expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
+      expect(generateAndSharePDF).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('shows alert if profile or match_id is missing', async () => {

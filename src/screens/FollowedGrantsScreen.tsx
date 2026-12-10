@@ -6,9 +6,11 @@ import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useFollowed } from '../hooks/useFollowed';
 import type { MatchWithGrant } from '../hooks/useHomeData';
-import { formatDeadline } from '../lib/deadline';
 import { FREE_FOLLOW_LIMIT, sortByDeadline, unfollowGrant, type FollowedGrant } from '../lib/followedGrants';
+import { deadlineChangeLine, grantDeadline } from '../lib/grantSchedule';
+import { fetchGrantWindows, type GrantWindow } from '../lib/grantWindows';
 import { supabase } from '../lib/supabase';
+import { withWindows } from '../lib/withWindows';
 import { logger } from '../utils/logger';
 import type { FollowedGrantsScreenProps } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
@@ -36,6 +38,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
   const userId = profile?.user_id;
   const { followed, loaded } = useFollowed(userId);
   const [fresh, setFresh] = useState<Record<string, GrantRow>>({});
+  const [windows, setWindows] = useState<GrantWindow[]>([]);
 
   const ids = useMemo(() => followed.map((f) => f.grantId).sort().join(','), [followed]);
   useEffect(() => {
@@ -43,9 +46,13 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
     let alive = true;
     void (async () => {
       try {
-        const { data, error } = await supabase.from('grants').select('*').in('id', ids.split(','));
+        const [{ data, error }, read] = await Promise.all([
+          supabase.from('grants').select('*').in('id', ids.split(',')),
+          fetchGrantWindows(),
+        ]);
         if (error) throw error;
         if (!alive) return;
+        setWindows(read);
         const byId: Record<string, GrantRow> = {};
         for (const g of (data ?? []) as GrantRow[]) byId[g.id] = g;
         setFresh(byId);
@@ -62,16 +69,21 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
   const items: FollowedGrant[] = useMemo(
     () =>
       sortByDeadline(
-        followed.map((f) => (fresh[f.grantId] ? { ...f, match: { ...f.match, grants: { ...f.match.grants, ...fresh[f.grantId] } } } : f)),
+        followed.map((f) => {
+          const row = fresh[f.grantId];
+          // The stored copy already carries the windows of the day it was followed; a fresh row gets today's.
+          return row ? { ...f, match: { ...f.match, grants: withWindows({ ...f.match.grants, ...row }, windows) } } : f;
+        }),
       ),
-    [followed, fresh],
+    [followed, fresh, windows],
   );
 
   const renderItem = ({ item }: { item: FollowedGrant }) => {
     const grant = item.match.grants as GrantRow | undefined;
     const title = grant?.title || 'Ismeretlen pályázat';
-    const deadline = formatDeadline(grant?.deadline);
+    const deadline = grantDeadline(grant);
     const closed = !!grant?.source_closed_at;
+    const changed = closed || deadline.tone === 'expired' ? null : deadlineChangeLine(grant, item.followedAt);
     return (
       <Card style={styles.card} mode="elevated">
         <View style={styles.row}>
@@ -89,6 +101,11 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
               <Text variant="labelLarge" style={[styles.deadline, deadlineStyles[closed ? 'expired' : deadline.tone]]} testID="followed-deadline">
                 {closed ? CLOSED_AT_SOURCE : deadline.label}
               </Text>
+              {changed ? (
+                <Text variant="bodyMedium" style={styles.changed} testID="followed-changed">
+                  {changed}
+                </Text>
+              ) : null}
             </View>
           </TouchableRipple>
           <IconButton
@@ -177,6 +194,7 @@ const styles = StyleSheet.create({
   open: { flex: 1, padding: 16, borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   title: { marginBottom: 6 },
   deadline: { fontWeight: 'bold' },
+  changed: { marginTop: 4, color: tokens.accentInk },
   // #555555 on #f5f5f5: 6.8:1.
   count: { color: tokens.ink2, marginHorizontal: 16, marginBottom: 4 },
   empty: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { BusinessProfile } from '../types/database';
 import { logger } from '../utils/logger';
@@ -34,11 +34,11 @@ export const useProfile = () => useContext(ProfileContext);
 export const ProfileProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [profile, setProfileState] = useState<BusinessProfile | null>(cachedProfile);
 
-  const setProfile = (newProfile: BusinessProfile | null) => {
+  const setProfile = useCallback((newProfile: BusinessProfile | null) => {
     cachedProfile = newProfile;
     hasFetched = true;
     setProfileState(newProfile);
-  };
+  }, []);
   const [loading, setLoading] = useState(true);
 
   const fetchProfile = async (forceRefresh = false, userId?: string) => {
@@ -126,7 +126,7 @@ export const ProfileProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [setProfile]);
 
   return (
     <ProfileContext.Provider value={{ profile, loading, refreshProfile: () => fetchProfile(true), setProfile }}>

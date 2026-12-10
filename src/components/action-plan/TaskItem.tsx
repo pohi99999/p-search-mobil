@@ -3,6 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Icon, Text, TouchableRipple } from 'react-native-paper';
 import type { ActionTask, ActionTaskStatus } from '../../types/database';
 import type { StepState } from '../../lib/planSteps';
+import { formatTaskDue } from '../../lib/taskDue';
+import { DEADLINE_PILL_BG, deadlineStyles } from '../MatchPills';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
 
@@ -24,6 +26,20 @@ export const STEP_NODE_SIZE = 44;
 // Card 83c9d624: Android's default break strategy split long words mid-word ("Megfelelőség-viz|sgálat"); these two
 // props keep the title breaking at spaces and hyphens (both Android-only, iOS already wraps at word boundaries).
 const TITLE_BREAK = { textBreakStrategy: 'simple', android_hyphenationFrequency: 'none' } as const;
+
+/** The step's due date (round 12-09, proposal 3) in the grant card's deadline colours; nothing without a date. */
+function DuePill({ task, done }: { task: ActionTask; done: boolean }) {
+  const due = formatTaskDue(task.due_date, done);
+  if (!due) return null;
+  return (
+    <View style={[styles.duePill, { backgroundColor: DEADLINE_PILL_BG[due.tone] }]} testID={`task-due-${task.id}`}>
+      <Icon source={due.tone === 'expired' ? 'calendar-remove' : 'calendar-clock'} size={14} color={String(StyleSheet.flatten(deadlineStyles[due.tone]).color)} />
+      <Text variant="labelMedium" style={[styles.dueText, deadlineStyles[due.tone]]} testID={`task-due-text-${task.id}`}>
+        {due.label}
+      </Text>
+    </View>
+  );
+}
 
 /**
  * "B) Idővonal" (Péter 20098, PR 4): one step on the "Út a beadásig" line. The node on the line is the step's
@@ -64,6 +80,7 @@ export const TaskItem = memo(({ task, index, state, isLast, onSetStatus, onHelp 
           <Text {...TITLE_BREAK} style={[styles.title, styles.titleCurrent]} testID={`task-title-${task.id}`}>
             {task.title}
           </Text>
+          <DuePill task={task} done={false} />
           {task.description ? (
             <Text variant="bodyMedium" style={styles.description} testID={`task-description-${task.id}`}>
               {task.description}
@@ -100,6 +117,7 @@ export const TaskItem = memo(({ task, index, state, isLast, onSetStatus, onHelp 
           <Text {...TITLE_BREAK} style={[styles.title, done && styles.titleDone]} testID={`task-title-${task.id}`}>
             {task.title}
           </Text>
+          <DuePill task={task} done={done} />
         </View>
       )}
     </View>
@@ -187,6 +205,19 @@ const styles = StyleSheet.create({
   titleCurrent: {
     fontSize: 17,
     lineHeight: 24,
+  },
+  duePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  dueText: {
+    flexShrink: 1,
   },
   currentPanel: {
     flex: 1,

@@ -189,6 +189,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         success: true,
         matches_found: summary.inserted,
         candidates_considered: summary.candidates,
+        excluded: summary.excluded,
       },
       200,
     );

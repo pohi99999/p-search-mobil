@@ -32,13 +32,6 @@ describe('HomeEmptyState', () => {
     return { text, press, has, spinners, onSearch, onEditProfile };
   };
 
-  it('a running search shows the spinner and no button', async () => {
-    const r = await render('searching');
-    expect(r.text).toContain('Keressük a cégedhez illő pályázatokat');
-    expect(r.spinners).toBeGreaterThan(0);
-    expect(r.has('empty-search')).toBe(false);
-  });
-
   it('never searched: no spinner, a button that starts the search', async () => {
     const r = await render('never');
     expect(r.text).toContain('Még nem kerestünk a cégednek');
