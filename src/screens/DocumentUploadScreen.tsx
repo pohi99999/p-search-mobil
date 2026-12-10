@@ -290,12 +290,12 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                     <Button
                       mode="contained"
                       icon="magnify"
-                      onPress={() => navigation.navigate('Home')}
+                      onPress={() => navigation.popTo('Home', { search: true })}
                       style={styles.searchButton}
                       contentStyle={styles.target44}
                       testID="search-with-new-figures"
                     >
-                      Tovább a kereséshez
+                      Keresés az új adatokkal
                     </Button>
                   ) : null}
                   <Button mode="text" icon="pencil" onPress={handleEdit} disabled={uploading} style={styles.editButton} contentStyle={styles.target44} testID="edit-figures">

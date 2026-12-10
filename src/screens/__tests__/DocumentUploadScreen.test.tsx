@@ -58,6 +58,7 @@ const createNavigationMock = () =>
     canGoBack: jest.fn().mockReturnValue(true),
     goBack: jest.fn(),
     navigate: jest.fn(),
+    popTo: jest.fn(),
   }) as unknown as NativeStackNavigationProp<RootStackParamList, 'DocumentUpload'>;
 
 const renderDocumentUploadScreen = () =>
@@ -444,7 +445,7 @@ describe('DocumentUploadScreen', () => {
       expect(text()).not.toContain('Ezeket olvastuk ki');
       expect(text()).toContain('Amit a cégedről tudunk');
       expect(text()).toContain((7500001).toLocaleString('hu-HU'));
-      expect(text()).toContain('Tovább a kereséshez');
+      expect(text()).toContain('Keresés az új adatokkal');
       expect(text()).not.toContain('merleg.pdf');
       expect(trackCalls('profile_updated')).toEqual([['profile_updated', expect.objectContaining({ has_revenue: true, has_goals: true })]]);
       expect(metasOutsideWhitelist()).toEqual([]);
@@ -543,7 +544,7 @@ describe('DocumentUploadScreen', () => {
       await tap(component, 'statement-cancel');
       expect(update).not.toHaveBeenCalled();
       expect(text()).toContain('Frissítem új beszámolóval');
-      expect(text()).not.toContain('Tovább a kereséshez');
+      expect(text()).not.toContain('Keresés az új adatokkal');
     });
 
     it("another company's statement is named, and the button says it", async () => {
@@ -601,7 +602,7 @@ describe('DocumentUploadScreen', () => {
       expect(text()).toContain('nincs megadva');
       expect(text()).toContain('2024');
       expect(text()).toContain('Frissítem új beszámolóval');
-      expect(text()).not.toContain('Tovább a kereséshez');
+      expect(text()).not.toContain('Keresés az új adatokkal');
     });
 
     it('the operating result is among the figures only when the profile holds one, and it can be removed', async () => {
@@ -635,8 +636,11 @@ describe('DocumentUploadScreen', () => {
         yearly_revenue: 8000000, net_revenue: null, ebitda: 905000, equity: null, employee_count: 4,
         raw_ocr_json: { net_revenue: 8000000, equity: null, document_year: 2024, document_type: 'balance_sheet' },
       });
+      expect(navigation.popTo).not.toHaveBeenCalled();
       await tap(component, 'search-with-new-figures');
-      expect(navigation.navigate).toHaveBeenCalledWith('Home');
+      // popTo: the home in the stack is reused, and it starts the one search itself (#358).
+      expect((navigation.popTo as jest.Mock).mock.calls).toEqual([['Home', { search: true }]]);
+      expect(navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('"Mégsem" while editing writes nothing', async () => {
