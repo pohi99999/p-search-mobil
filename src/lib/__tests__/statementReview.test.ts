@@ -77,7 +77,7 @@ describe('reviewUpdates', () => {
 
 describe('the operating result', () => {
   const read: Statement = { ...STATEMENT, operating_result: -1200000 };
-  const save = (text: string, options: { operating?: boolean; clearEmpty?: boolean }) => {
+  const save = (text: string, options: Parameters<typeof reviewUpdates>[3]) => {
     const r = reviewUpdates({ ...formFromStatement(read), operating: text }, read, NOW, options);
     return 'errors' in r ? r.errors : r.updates;
   };
@@ -93,8 +93,8 @@ describe('the operating result', () => {
     expect(save('-1 300 000', { operating: true })).toMatchObject({ operating_result: -1300000, raw_ocr_json: { operating_result: -1300000 } });
     expect(save('-1 300 000', {})).not.toHaveProperty('operating_result');
     expect(save('', { operating: true })).not.toHaveProperty('operating_result');
-    expect(save('', { operating: true, clearEmpty: true })).toHaveProperty('operating_result', null);
-    expect(save('', { clearEmpty: true })).not.toHaveProperty('operating_result');
+    expect(save('', { operating: true, edited: PROFILE })).toHaveProperty('operating_result', null);
+    expect(save('', { edited: PROFILE })).not.toHaveProperty('operating_result');
     expect(save('sok', { operating: true })).toHaveProperty('operating');
   });
 
@@ -158,11 +158,11 @@ describe('a profile edited or shown', () => {
   const stmt = (): Statement => ({ net_revenue: 45000000, ebitda: 5200000, equity: 12800000, employee_count: 5, document_year: 2025, extraction_confidence: 'high', notes: null });
 
   describe('edit mode: an emptied field removes the figure', () => {
-    const edit = (form: Parameters<typeof reviewUpdates>[0], s: Statement = stmt()) => reviewUpdates(form, s, NOW, { clearEmpty: true });
+    const edit = (form: Parameters<typeof reviewUpdates>[0], p: BusinessProfile = prof({ raw_ocr_json: stmt() })) => reviewUpdates(form, statementFromProfile(p), NOW, { edited: p });
     it('everything empty is allowed and writes the four nulls and no net_revenue', () => {
       const r = edit({ revenue: '', ebitda: '', equity: '', employees: '', year: '' }) as { updates: Record<string, unknown> };
       expect(r.updates).toMatchObject({ yearly_revenue: null, net_revenue: null, ebitda: null, equity: null, employee_count: null });
-      expect((r.updates.raw_ocr_json as Record<string, unknown>)).toMatchObject({ net_revenue: null, ebitda: null, equity: null, employee_count: null, document_year: null });
+      expect(r.updates.raw_ocr_json).toEqual({ ...stmt(), document_year: null });
     });
     it('one emptied field only removes that one; the others are written as typed', () => {
       const r = edit({ revenue: '180 000 000', ebitda: '', equity: '5 127 000', employees: '12', year: '2025' }) as { updates: Record<string, unknown> };
@@ -174,8 +174,27 @@ describe('a profile edited or shown', () => {
     });
     it('the saved statement keeps its type and notes (so the server keeps protecting an annual report)', () => {
       const p = prof({ yearly_revenue: 5, ebitda: 1, equity: 2, employee_count: 3, raw_ocr_json: { document_type: 'balance_sheet', document_year: 2025, notes: 'x', extraction_confidence: 'high' } });
-      const r = edit(formFromStatement(statementFromProfile(p)), statementFromProfile(p)) as { updates: { raw_ocr_json: Record<string, unknown> } };
-      expect(r.updates.raw_ocr_json).toMatchObject({ document_type: 'balance_sheet', document_year: 2025, notes: 'x', net_revenue: 5, ebitda: 1, equity: 2, employee_count: 3 });
+      const r = edit(formFromStatement(statementFromProfile(p)), p) as { updates: { raw_ocr_json: Record<string, unknown> } };
+      expect(r.updates.raw_ocr_json).toEqual({ document_type: 'balance_sheet', document_year: 2025, notes: 'x', extraction_confidence: 'high' });
+    });
+    // Marveen 11604: the profile's figures were written over the statement's.
+    it.each([
+      ['every figure the statement held stays, the year is corrected', { yearly_revenue: 8000000, net_revenue: 7650000, ebitda: 9, raw_ocr_json: { net_revenue: 7650000, ebitda: 1, equity: 2, employee_count: 3, operating_result: 4, document_year: 2025 } }, { year: '2024' },
+        { net_revenue: 7650000, ebitda: 1, equity: 2, employee_count: 3, operating_result: 4, document_year: 2024 }],
+      ['a revenue only the column held is kept, because the save empties the column', { yearly_revenue: 8000000, net_revenue: 7650000 }, {}, { net_revenue: 7650000, document_year: null }],
+      ['the statement wins over the column', { yearly_revenue: 8000000, net_revenue: 6000000, raw_ocr_json: { net_revenue: 7650000 } }, {}, { net_revenue: 7650000, document_year: null }],
+      ['a zero is a figure', { yearly_revenue: 8000000, net_revenue: 5, raw_ocr_json: { net_revenue: 0 } }, {}, { net_revenue: 0, document_year: null }],
+      ['a zero only the column held is a figure too', { yearly_revenue: 8000000, net_revenue: 0 }, {}, { net_revenue: 0, document_year: null }],
+      ['a year without a statement is stored, the typed figures are not a statement', { yearly_revenue: 8000000 }, { year: '2025' }, { document_year: 2025 }],
+      ['no statement and no year: nothing is made up', { yearly_revenue: 8000000 }, {}, undefined],
+    ])('%s', (_name, o, typed, expected) => {
+      const p = prof(o);
+      const r = edit({ ...formFromStatement(statementFromProfile(p)), ...typed }, p);
+      if ('errors' in r) throw new Error(JSON.stringify(r.errors));
+      expect(r.updates.raw_ocr_json).toEqual(expected);
+      expect(r.updates).toMatchObject({ yearly_revenue: 8000000, net_revenue: null });
+      expect('raw_ocr_json' in r.updates).toBe(expected !== undefined);
+      expect(differingStatementRevenue({ ...p, ...r.updates } as BusinessProfile)).toEqual(differingStatementRevenue(p));
     });
   });
 
