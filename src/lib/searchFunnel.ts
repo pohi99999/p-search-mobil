@@ -38,7 +38,8 @@ const SEARCHING = 'Az AI most veti össze a cégprofilodat a hozzád legközeleb
  * The search found nothing, but the list below still holds earlier matches (the ones the user acted on). "Egyik sem
  * illik" over a list of matches contradicts it (Ellenőr 11462), so here the words are about this search alone.
  */
-export const NOTHING_NEW = 'Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.';
+const nothingNewText = (earlier: number) =>
+  `Ez a keresés nem hozott új találatot. ${earlier === 1 ? 'A korábbi találatod lent van.' : 'A korábbi találataid lent vannak.'}`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Null when there is nothing true to show: no search running, none finished, no match on the list. */
@@ -81,9 +82,9 @@ export function searchFunnel({ searching, openCount, lastSearch, matchCount, nea
         { key: 'fits', label: nothingNew ? 'új találat' : 'illik hozzád', value: fits },
       ],
       // The nearest deadline belongs to the ones that fit; an older match on the list is not among them.
-      note: nothingNew ? NOTHING_NEW : fits > 0 ? near : null,
+      note: nothingNew ? nothingNewText(matchCount) : fits > 0 ? near : null,
       spoken: nothingNew
-        ? `${looked}. ${NOTHING_NEW}`
+        ? `${looked}. ${nothingNewText(matchCount)}`
         : fits > 0
           ? withNear(`${looked}, ${fits} illik a cégedhez.`)
           : `${looked}, most egyik sem illik a cégedhez.`,
