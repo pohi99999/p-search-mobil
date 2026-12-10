@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, Linking, ScrollView, type TextInput as RNTextInput } from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, type TextInput as RNTextInput } from 'react-native';
 import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -8,7 +8,7 @@ import { AuthHero } from '../components/auth/AuthHero';
 import { AuthModeTabs, type AuthMode } from '../components/auth/AuthModeTabs';
 import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
-import { logger } from '../utils/logger';
+import { LegalLink } from '../components/LegalLink';
 import { notify } from '../lib/notify';
 import { useLayoutMode } from '../lib/layoutMode';
 import { FREE_DAILY_SEARCHES } from '../lib/planLimits';
@@ -359,23 +359,13 @@ export function AuthScreen() {
             // Round 3 (Lumen P1): the sign-up names the terms and the privacy notice, with links.
             <Text variant="bodySmall" style={styles.consent} testID="auth-consent">
               {'A regisztrációval elfogadod az '}
-              <Text
-                style={styles.link}
-                accessibilityRole="link"
-                onPress={() => openLegal(TERMS_URL)}
-                testID="auth-terms-link"
-              >
+              <LegalLink url={TERMS_URL} style={styles.link} testID="auth-terms-link">
                 ÁSZF
-              </Text>
+              </LegalLink>
               {'-et és az '}
-              <Text
-                style={styles.link}
-                accessibilityRole="link"
-                onPress={() => openLegal(PRIVACY_POLICY_URL)}
-                testID="auth-privacy-link"
-              >
+              <LegalLink url={PRIVACY_POLICY_URL} style={styles.link} testID="auth-privacy-link">
                 Adatkezelési tájékoztatót
-              </Text>
+              </LegalLink>
               {'.'}
             </Text>
           )}
@@ -409,10 +399,6 @@ export function AuthScreen() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-function openLegal(url: string) {
-  Linking.openURL(url).catch((err) => logger.error('A jogi oldal nem nyílt meg:', err));
 }
 
 const styles = StyleSheet.create({

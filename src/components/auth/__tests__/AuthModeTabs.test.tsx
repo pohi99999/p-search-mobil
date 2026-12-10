@@ -11,6 +11,12 @@ describe('AuthModeTabs', () => {
   const render = (mode: AuthMode, onChange = jest.fn()) => { let t!: renderer.ReactTestRenderer; act(() => { t = renderer.create(<AuthModeTabs mode={mode} onChange={onChange} />); }); return { t, onChange }; };
   const tab = (t: renderer.ReactTestRenderer, mode: AuthMode) => t.root.findAll((n) => n.props.testID === `auth-tab-${mode}` && typeof n.props.onPress === 'function')[0];
 
+  // The owner's request is sign-up first; a swapped order passed every test (Ellenőr 11582).
+  it.each(['signup', 'signin'] as const)('sign-up is the first tab, whichever is open (%s)', (mode) => {
+    const ids = render(mode).t.root.findAll((n) => typeof n.type === 'string' && /^auth-tab-/.test(n.props.testID ?? '')).map((n) => n.props.testID);
+    expect(ids).toEqual(['auth-tab-signup', 'auth-tab-signin']);
+  });
+
   it('a press on the other tab changes the mode, on the open one it does nothing', () => {
     const { t, onChange } = render('signup');
     act(() => tab(t, 'signup').props.onPress());
