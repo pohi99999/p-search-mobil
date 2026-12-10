@@ -9,12 +9,13 @@ const GRANT = {
   id: 'g1', title: 'GINOP Plusz 2.1.3', grant_type: 'VNT', deadline: '2099-05-03T22:00:00Z',
   source_url: 'https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=GINOP_PLUSZ-2.1.3-24',
 };
+const WINDOW = { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '4', opens_at: null, closes_at: '2098-02-02T11:00:00Z', amount_min: null, amount_max: null, checked_on: '2026-12-10' };
 const ENV = { SUPABASE_URL: 'http://db.test', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'g' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 interface Task { order_index: number; title: string; description: string }
 
-async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean } = {}) {
+async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean; windows?: object[] } = {}) {
   const prompts: string[] = [];
   let tasks: Task[] = [];
   let markdown = '';
@@ -23,6 +24,7 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
     business_profiles: [{ id: 'b1', user_id: USER, company_name: 'Minta Kft.', yearly_revenue: o.revenue ?? 5_000_000 }],
     grant_matches: [{ id: 'm1', business_id: 'b1', grants: GRANT }],
     grant_call_texts: CALLS,
+    grant_windows: o.windows ?? [],
   };
   const real = { fetch: globalThis.fetch, env: Object.keys(ENV).map((k) => [k, Deno.env.get(k)] as const) };
   for (const [k, v] of Object.entries(ENV)) Deno.env.set(k, v);
@@ -75,6 +77,11 @@ Deno.test("the model gets the check for this company, and the check's own words 
   assertStringIncludes(r.prompts[0], 'A fenti ellenőrzésnek soha ne mondj ellent.');
   assertEquals(r.markdown, CLEAN);
   assertEquals((await plan([CLEAN], { revenue: 90_000_000 })).titles[0], 'Nézd át a jogosultsági feltételeket', 'the own figure decides');
+});
+
+Deno.test('the plan is timed to the window that counts now, and without windows to the one deadline', async () => {
+  assertStringIncludes((await plan([CLEAN], { windows: [WINDOW] })).prompts[0], 'Beadási határidő: 2098. 02. 02. 12:00');
+  assertStringIncludes((await plan([CLEAN])).prompts[0], 'Beadási határidő: 2099. 05. 04.');
 });
 
 Deno.test('a plan that claims eligibility is asked again once, with the reminder', async () => {
