@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, Button, Surface, Snackbar, ActivityIndicator, IconButton } from 'react-native-paper';
 import { useProfile } from '../context/ProfileContext';
@@ -75,6 +75,51 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     }
     return stats;
   }, [visiblePlans, tasks]);
+
+  const openPaywall = (forMatch?: string) => navigation.navigate('Paywall', {
+    source: 'action_plan',
+    matchId: forMatch,
+    deadline: forMatch === matchId ? deadline ?? null : null,
+  });
+
+  const createPlan = () => profileGate(async () => {
+    if (!profile || !matchId) return;
+    setGenerating(true);
+    try {
+      await generatePlanForMatch(profile.id, matchId);
+      setSnackbarMessage('Akcióterv sikeresen legenerálva!');
+      setSnackbarVisible(true);
+    } catch (err: unknown) {
+      if ((err as { proRequired?: boolean })?.proRequired) {
+        // Pro feature: send the user to the Paywall (message already set by the hook).
+        openPaywall(matchId);
+        return;
+      }
+      logger.error('Hiba az akcióterv generálása során:', err);
+      setSnackbarMessage('Nem sikerült elkészíteni az akciótervet. Kérlek, próbáld újra később.');
+      setSnackbarVisible(true);
+    } finally {
+      setGenerating(false);
+    }
+  });
+
+  // Round 12-10 (A2): the user pressed "Akcióterv készítése" / "Elkészítem az akciótervet" on the screen before, so the
+  // plan is made at once instead of behind a second button with the same label. Once per request (the param is cleared
+  // first, so a failure or "Mégse" never loops), and only after the plans were read and have none for this grant: on the
+  // first render nothing is loading yet, and a plan that exists must not be made again. The read's own outcome is kept,
+  // because `error` can also be an earlier generation's (the Pro gate), which must not stop the new request.
+  const create = route?.params?.create === true;
+  const plansRead = useRef<'no' | 'loading' | 'ok' | 'failed'>('no');
+  useEffect(() => {
+    if (plansLoading) { plansRead.current = 'loading'; return; }
+    if (plansRead.current === 'loading') plansRead.current = error ? 'failed' : 'ok';
+    if (!create || plansRead.current === 'no' || profileLoading || !profile || !matchId) return;
+    navigation.setParams({ create: undefined });
+    if (plansRead.current === 'failed' || visiblePlans.length > 0) return;
+    createPlan();
+    // createPlan and visiblePlans are new on every render; the values below say when there is something to decide
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [create, plansLoading, profileLoading, profile, matchId, error]);
 
   const isLoading = profileLoading || plansLoading;
 
@@ -166,26 +211,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 <Button
                   mode="contained"
                   style={styles.primaryButton}
-                  onPress={() => profileGate(async () => {
-                    if (!profile || !matchId) return;
-                    setGenerating(true);
-                    try {
-                      await generatePlanForMatch(profile.id, matchId);
-                      setSnackbarMessage('Akcióterv sikeresen legenerálva!');
-                      setSnackbarVisible(true);
-                    } catch (err: unknown) {
-                      if ((err as { proRequired?: boolean })?.proRequired) {
-                        // Pro feature: send the user to the Paywall (message already set by the hook).
-                        navigation.navigate('Paywall', { source: 'action_plan' });
-                        return;
-                      }
-                      logger.error('Hiba az akcióterv generálása során:', err);
-                      setSnackbarMessage('Nem sikerült elkészíteni az akciótervet. Kérlek, próbáld újra később.');
-                      setSnackbarVisible(true);
-                    } finally {
-                      setGenerating(false);
-                    }
-                  })}
+                  onPress={createPlan}
                 >
                   Akcióterv készítése
                 </Button>
@@ -223,7 +249,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 setPdfLoading={setPdfLoading}
                 showAdIfAvailable={showAdIfAvailable}
                 refetch={refetch}
-                onProRequired={() => navigation.navigate('Paywall', { source: 'action_plan' })}
+                onProRequired={() => openPaywall(plan.match_id ?? undefined)}
               />
             );
           })}

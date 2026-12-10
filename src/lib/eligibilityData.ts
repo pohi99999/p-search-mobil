@@ -1,6 +1,8 @@
 // The app's side of the quick check (round 12-10, C3): the questions as they have to be asked, and the rules from the
 // database. What the answers mean is in eligibility.ts, which the search on the server shares.
 import { COMPANY_SIZE_LABELS, COUNTIES, LEGAL_FORM_LABELS, type CallText, type EligibilityProfile } from './eligibility';
+import type { BusinessProfile } from '../types/database';
+import { parseWhole } from './statementReview';
 import { supabase } from './supabase';
 
 type QuestionField = 'avg_headcount' | 'closed_years' | 'project_county' | 'company_size' | 'legal_form' | 'operating_result';
@@ -63,6 +65,30 @@ export const ELIGIBILITY_QUESTIONS: EligibilityQuestion[] = [
     options: [],
   },
 ];
+
+/** What the user typed for a number question: the number, null for an empty field, undefined when it cannot be one. */
+export function parseAnswer(q: EligibilityQuestion, text: string): number | null | undefined {
+  if (!q.number) return undefined;
+  const t = text.replace(/\s*év\.?\s*$/i, '');
+  const decimal = q.number.decimals ? t.replace(/\s|fő\.?\s*$/gi, '').match(/^(\d{1,6})[.,](\d{1,2})$/) : null;
+  const n = decimal ? Number(`${decimal[1]}.${decimal[2]}`) : parseWhole(t);
+  return typeof n === 'number' && n < 0 && !q.number.negative ? undefined : n;
+}
+
+export type EligibilityAnswers = Partial<Pick<BusinessProfile, QuestionField>>;
+
+/**
+ * Saves the given answers only (null takes one back) and gives the profile as it is after that; null when it failed.
+ * The day of the closed-years answer is stamped by the database, so the returned row has to replace the old one.
+ */
+export async function saveEligibilityAnswers(profileId: string, answers: EligibilityAnswers): Promise<BusinessProfile | null> {
+  try {
+    const { data, error } = await supabase.from('business_profiles').update(answers).eq('id', profileId).select('*').single();
+    return error ? null : (data as BusinessProfile);
+  } catch {
+    return null;
+  }
+}
 
 /** "a felhívás 2026. 12. 02-i szövege alapján": the rules are as old as the text they were read from. */
 export function callTextSource(call: Pick<CallText, 'document_date'>): string {
