@@ -12,6 +12,8 @@ export interface CompanyFields {
   yearly_revenue?: number | null;
   net_revenue?: number | null;
   goals?: string | null;
+  legal_form?: string | null;
+  project_county?: string | null;
 }
 
 export interface GrantFields {
