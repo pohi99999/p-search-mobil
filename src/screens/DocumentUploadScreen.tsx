@@ -44,6 +44,27 @@ type ProcessMasterDocumentResponse = {
   error?: string;
 };
 
+const GENERIC_ERROR = 'Nem sikerült feldolgozni a dokumentumot. Kérjük, próbáld újra később.';
+const DAILY_CAP_ERROR = 'Mára elérted a dokumentumfeltöltések keretét. Holnap újra feltölthetsz.';
+
+/** In a browser expo-document-picker's `base64` is a whole data URL ("data:application/pdf;base64,JVBE..."). */
+export const bareBase64 = (value: string): string => value.replace(/^data:[^,]{0,200},/, '');
+
+/**
+ * What to tell the user about a refused upload. The function's own Hungarian text is shown only when it comes with
+ * a `code` (the daily cap has one too): an answer without it can carry an internal error text.
+ */
+async function uploadErrorText(error: unknown): Promise<string> {
+  const context = (error as { context?: { status?: number; json?: () => Promise<{ error?: unknown; code?: unknown } | null> } } | null)?.context;
+  let body: { error?: unknown; code?: unknown } | null = null;
+  try {
+    body = (await context?.json?.()) ?? null;
+  } catch { /* not JSON: the default texts below */ }
+  const text = typeof body?.error === 'string' ? body.error.trim() : '';
+  if (text && typeof body?.code === 'string') return text;
+  return context?.status === 429 ? DAILY_CAP_ERROR : GENERIC_ERROR;
+}
+
 const acceptedMimeTypes = [
   'application/pdf',
   'image/jpeg',
@@ -89,6 +110,8 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [lowConfidenceVisible, setLowConfidenceVisible] = useState(false);
+  // An error stays on the screen until the user closes it or tries again (a 3-second snackbar was easy to miss).
+  const [errorText, setErrorText] = useState<string | null>(null);
 
   const showSnackbar = (message: string) => {
     setSnackbarMessage(message);
@@ -97,7 +120,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
 
   const handlePickAndUpload = async () => {
     if (!profile?.id) {
-      showSnackbar('A dokumentum feltöltéséhez először töltsd ki a cégprofilt.');
+      setErrorText('A dokumentum feltöltéséhez először töltsd ki a cégprofilt.');
       return;
     }
 
@@ -115,17 +138,19 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
         return;
       }
 
+      setErrorText(null);
+      setLowConfidenceVisible(false);
       const asset = result.assets[0];
       const mimeType = asset.mimeType ?? inferMimeType(asset.name);
 
       if (!acceptedMimeTypes.includes(mimeType)) {
-        showSnackbar('Nem támogatott fájltípus. PDF, JPEG, PNG vagy WebP dokumentumot tölts fel.');
+        setErrorText('Nem támogatott fájltípus. PDF, JPEG, PNG vagy WebP dokumentumot tölts fel.');
         setStatusText('');
         return;
       }
 
       if (typeof asset.size === 'number' && asset.size > MAX_DOCUMENT_BYTES) {
-        showSnackbar(DOCUMENT_TOO_LARGE_MESSAGE);
+        setErrorText(DOCUMENT_TOO_LARGE_MESSAGE);
         setStatusText('');
         return;
       }
@@ -134,7 +159,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
       setSelectedFileName(asset.name);
       setStatusText('Dokumentum előkészítése...');
 
-      const fileBase64 = asset.base64 ?? (await new File(asset.uri).base64());
+      const fileBase64 = asset.base64 ? bareBase64(asset.base64) : (await new File(asset.uri).base64());
 
       setStatusText('AI OCR feldolgozás folyamatban...');
       const { data, error } = await supabase.functions.invoke<ProcessMasterDocumentResponse>(
@@ -150,20 +175,10 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
       );
 
       if (error) {
-        // P-Search kör 2, P1-5 (Péter 12036): the 4th upload of the day gets 429 with the server's Hungarian text
-        // ("Mára elérted a dokumentumfeltöltések keretét..."); show that, not the generic failure.
-        const status = (error as { context?: { status?: number } })?.context?.status;
-        if (status === 429) {
-          let message = '';
-          try {
-            const ctx = (error as { context?: { json?: () => Promise<{ error?: string }> } }).context;
-            message = (ctx?.json ? (await ctx.json())?.error : '') ?? '';
-          } catch { /* fall through to the default text */ }
-          track('document_uploaded', { ok: false });
-          showSnackbar(message || 'Mára elérted a dokumentumfeltöltések keretét. Holnap újra feltölthetsz.');
-          return;
-        }
-        throw error;
+        logger.error('DocumentUploadScreen feltöltési hiba:', getErrorMessage(error));
+        track('document_uploaded', { ok: false });
+        setErrorText(await uploadErrorText(error));
+        return;
       }
       if (!data || !data.success || data.error) {
         throw new Error(data?.error ?? 'A dokumentum feldolgozása sikertelen.');
@@ -177,7 +192,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
     } catch (err: unknown) {
       logger.error('DocumentUploadScreen feltöltési hiba:', getErrorMessage(err));
       track('document_uploaded', { ok: false });
-      showSnackbar('Nem sikerült feldolgozni a dokumentumot. Kérjük, próbáld újra később.');
+      setErrorText(GENERIC_ERROR);
     } finally {
       setUploading(false);
       setStatusText('');
@@ -208,6 +223,21 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
           Dokumentum feltöltése
         </Text>
       </View>
+
+      {errorText ? (
+        <View accessibilityRole="alert" accessibilityLiveRegion="assertive" testID="document-upload-error">
+          <Banner
+            visible
+            icon="alert-circle-outline"
+            actions={[
+              { label: 'Bezárom', onPress: () => setErrorText(null), contentStyle: styles.target44 },
+              { label: 'Újra próbálom', onPress: handlePickAndUpload, disabled: uploading, contentStyle: styles.target44 },
+            ]}
+          >
+            {errorText}
+          </Banner>
+        </View>
+      ) : null}
 
       {/* Mounted only while shown: a hidden Paper Banner keeps its text and action in the accessibility tree. */}
       {lowConfidenceVisible ? (

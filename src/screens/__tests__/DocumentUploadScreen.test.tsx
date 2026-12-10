@@ -1,9 +1,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Button } from 'react-native-paper';
+import { Banner, Button } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
-import { DocumentUploadScreen, DOCUMENT_TOO_LARGE_MESSAGE, MAX_DOCUMENT_BYTES } from '../DocumentUploadScreen';
+import { bareBase64, DocumentUploadScreen, DOCUMENT_TOO_LARGE_MESSAGE, MAX_DOCUMENT_BYTES } from '../DocumentUploadScreen';
 import { supabase } from '../../lib/supabase';
 import { useProfile } from '../../context/ProfileContext';
 import { logger } from '../../utils/logger';
@@ -295,5 +295,98 @@ describe('DocumentUploadScreen', () => {
       expect(tree).not.toContain(DOCUMENT_TOO_LARGE_MESSAGE);
       expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
     }
+  });
+
+  // Round 12-10, B0: on 2026-12-10 the first real upload failed on the web, and its message was gone in 3 seconds.
+  const upload = async (over: { base64?: string; answer?: unknown } = {}) => {
+    if ('base64' in over) {
+      (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: 'file://merleg.pdf', name: 'merleg.pdf', mimeType: 'application/pdf', base64: over.base64 }],
+      });
+    }
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue(over.answer ?? { data: null, error: new Error('boom') });
+    let component!: renderer.ReactTestRenderer;
+    await act(async () => { component = renderDocumentUploadScreen(); });
+    const press = async () => {
+      const button = component.root.findAllByType(Button).find((b) => b.props.children === 'Dokumentum kiválasztása');
+      await act(async () => { await button!.props.onPress(); });
+    };
+    await press();
+    return { component, press, text: () => JSON.stringify(component.toJSON()) };
+  };
+  const refused = (status: number, body: unknown) => ({
+    data: null,
+    error: Object.assign(new Error('Edge Function returned a non-2xx status code'), { context: { status, json: () => Promise.resolve(body) } }),
+  });
+  const sentBase64 = () => (supabase.functions.invoke as jest.Mock).mock.calls[0][1].body.file_base64;
+
+  it('sends bare base64: from the browser data URL, from a plain value and from the phone file', async () => {
+    await upload({ base64: 'data:application/pdf;base64,JVBERi0xLjc=' });
+    expect(sentBase64()).toBe('JVBERi0xLjc=');
+    (supabase.functions.invoke as jest.Mock).mockClear();
+    await upload({ base64: 'JVBERi0xLjc=' });
+    expect(sentBase64()).toBe('JVBERi0xLjc=');
+    (supabase.functions.invoke as jest.Mock).mockClear();
+    await upload({ base64: undefined });
+    expect(sentBase64()).toBe('native-base64');
+    expect(bareBase64('data:image/png;name=a.png;base64,iVBO')).toBe('iVBO');
+  });
+
+  it('keeps the error on the screen until it is closed', async () => {
+    jest.useFakeTimers();
+    try {
+      const { component, text } = await upload();
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(text()).toContain('Nem sikerült feldolgozni a dokumentumot');
+      const actions = component.root.findByType(Banner).props.actions as { label: string; onPress: () => void }[];
+      expect(actions.map((a) => a.label)).toEqual(['Bezárom', 'Újra próbálom']);
+      await act(async () => { actions[0].onPress(); });
+      expect(text()).not.toContain('Nem sikerült feldolgozni a dokumentumot');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a retry that succeeds clears the error', async () => {
+    const { component, text } = await upload();
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+      data: { success: true, document_id: 'd', message: '', extracted_data: { net_revenue: 1000, ebitda: null, equity: null, employee_count: null, document_year: 2025, extraction_confidence: 'high', notes: null } },
+      error: null,
+    });
+    const retry = (component.root.findByType(Banner).props.actions as { label: string; onPress: () => Promise<void> }[])[1];
+    await act(async () => { await retry.onPress(); });
+    expect(supabase.functions.invoke).toHaveBeenCalledTimes(2);
+    expect(text()).not.toContain('Nem sikerült feldolgozni a dokumentumot');
+    expect(text()).toContain('Dokumentum sikeresen feldolgozva.');
+  });
+
+  it('a new upload clears the low-quality banner of the previous one', async () => {
+    const data = (confidence: string) => ({
+      data: { success: true, document_id: 'd', message: '', extracted_data: { net_revenue: null, ebitda: null, equity: null, employee_count: null, document_year: null, extraction_confidence: confidence, notes: null } },
+      error: null,
+    });
+    const { press, text } = await upload({ answer: data('low') });
+    expect(text()).toContain('A dokumentum minősége nem megfelelő');
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: null, error: new Error('boom') });
+    await press();
+    expect(text()).not.toContain('A dokumentum minősége nem megfelelő');
+  });
+
+  it('backing out of the file picker keeps the error', async () => {
+    const { press, text } = await upload();
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({ canceled: true, assets: null });
+    await press();
+    expect(text()).toContain('Nem sikerült feldolgozni a dokumentumot');
+  });
+
+  it("shows the function's own reason when it has a code, and never a text without one", async () => {
+    const known = await upload({ answer: refused(422, { success: false, code: 'pdf_password', error: 'Ez a PDF jelszóval védett.' }) });
+    expect(known.text()).toContain('Ez a PDF jelszóval védett.');
+    const raw = await upload({ answer: refused(500, { error: '[GoogleGenerativeAI Error]: Base64 decoding failed for data' }) });
+    expect(raw.text()).toContain('Nem sikerült feldolgozni a dokumentumot');
+    expect(raw.text()).not.toContain('GoogleGenerativeAI');
+    const bare = await upload({ answer: refused(429, null) });
+    expect(bare.text()).toContain('Mára elérted a dokumentumfeltöltések keretét.');
   });
 });
