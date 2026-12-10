@@ -16,6 +16,10 @@ import { useProfile } from '../context/ProfileContext';
 import { logger } from '../utils/logger';
 import { track } from '../services/events';
 import { getErrorMessage } from '../utils/error';
+import { profileFlags } from '../services/eventMeta';
+import type { BusinessProfile } from '../types/database';
+import { StatementReview } from '../components/StatementReview';
+import { formatWhole, hasFinancials, statementFromProfile, type ReviewUpdates, type Statement, type StatementWarning } from '../lib/statementReview';
 import type { DocumentUploadScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
 
@@ -24,26 +28,20 @@ import { tokens } from '../config/tokens';
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const DOCUMENT_TOO_LARGE_MESSAGE = 'A dokumentum legfeljebb 10 MB lehet. Tölts fel kisebb fájlt (például tömörített PDF-et vagy kisebb felbontású fotót).';
 
-type ExtractionConfidence = 'high' | 'medium' | 'low';
-
-type ExtractedFinancialData = {
-  net_revenue: number | null;
-  ebitda: number | null;
-  equity: number | null;
-  employee_count: number | null;
-  document_year: number | null;
-  extraction_confidence: ExtractionConfidence | null;
-  notes: string | null;
-};
-
 type ProcessMasterDocumentResponse = {
   success: boolean;
   document_id: string | null;
   message: string;
-  extracted_data: ExtractedFinancialData;
+  extracted_data: Statement;
+  /** The company named on the document, only to show it here. */
+  document_company?: string | null;
+  warnings?: StatementWarning[];
   error?: string;
 };
 
+type Review = { id: string; mode?: 'edit'; statement: Statement; company: string | null; warnings: StatementWarning[] };
+
+const SAVE_ERROR = 'A mentés nem sikerült, a cégprofilod nem változott. Próbáld újra.';
 const GENERIC_ERROR = 'Nem sikerült feldolgozni a dokumentumot. Kérjük, próbáld újra később.';
 const DAILY_CAP_ERROR = 'Mára elérted a dokumentumfeltöltések keretét. Holnap újra feltölthetsz.';
 
@@ -82,34 +80,17 @@ const inferMimeType = (fileName: string) => {
   return 'application/octet-stream';
 };
 
-const formatCurrency = (value: number | null) =>
-  value === null ? 'Nem talált' : `${value.toLocaleString('hu-HU')} Ft`;
-
-const formatNumber = (value: number | null) =>
-  value === null ? 'Nem talált' : value.toLocaleString('hu-HU');
-
-const formatConfidence = (value: ExtractionConfidence | null) => {
-  switch (value) {
-    case 'high':
-      return 'Magas';
-    case 'medium':
-      return 'Közepes';
-    case 'low':
-      return 'Alacsony';
-    default:
-      return 'Nem ismert';
-  }
-};
-
 export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) {
-  const { profile, loading: profileLoading, refreshProfile } = useProfile();
+  const { profile, loading: profileLoading, setProfile } = useProfile();
   const [uploading, setUploading] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
-  const [extractedData, setExtractedData] = useState<ExtractedFinancialData | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
-  const [lowConfidenceVisible, setLowConfidenceVisible] = useState(false);
   // An error stays on the screen until the user closes it or tries again (a 3-second snackbar was easy to miss).
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -139,7 +120,6 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
       }
 
       setErrorText(null);
-      setLowConfidenceVisible(false);
       const asset = result.assets[0];
       const mimeType = asset.mimeType ?? inferMimeType(asset.name);
 
@@ -161,7 +141,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
 
       const fileBase64 = asset.base64 ? bareBase64(asset.base64) : (await new File(asset.uri).base64());
 
-      setStatusText('AI OCR feldolgozás folyamatban...');
+      setStatusText('Olvassuk a beszámolódat…');
       const { data, error } = await supabase.functions.invoke<ProcessMasterDocumentResponse>(
         'process-master-document',
         {
@@ -170,6 +150,8 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
             file_base64: fileBase64,
             mime_type: mimeType,
             file_name: asset.name,
+            // Only read it: the profile is written by the user's Save below, not by the function.
+            review: true,
           },
         }
       );
@@ -184,11 +166,15 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
         throw new Error(data?.error ?? 'A dokumentum feldolgozása sikertelen.');
       }
 
-      setExtractedData(data.extracted_data);
-      setLowConfidenceVisible(data.extracted_data.extraction_confidence === 'low');
       track('document_uploaded', { ok: true });
-      await refreshProfile();
-      showSnackbar('Dokumentum sikeresen feldolgozva.');
+      setJustSaved(false);
+      setSaveError(null);
+      setReview({
+        id: data.document_id ?? asset.name,
+        statement: data.extracted_data,
+        company: data.document_company ?? null,
+        warnings: data.warnings ?? [],
+      });
     } catch (err: unknown) {
       logger.error('DocumentUploadScreen feltöltési hiba:', getErrorMessage(err));
       track('document_uploaded', { ok: false });
@@ -199,7 +185,42 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
     }
   };
 
-  if (profileLoading) {
+  const handleSaveReview = async (updates: ReviewUpdates) => {
+    if (!profile) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      // RLS: own profile only. The returned row proves the write: an update that matches no row is not an error.
+      const { data, error } = await supabase.from('business_profiles').update(updates).eq('id', profile.id).select();
+      if (error) throw error;
+      if (!data?.length) throw new Error('No profile row was updated.');
+      // What the screens show from here on is the stored row, not what we meant to store.
+      setProfile(data[0] as BusinessProfile);
+    } catch (err: unknown) {
+      logger.error('DocumentUploadScreen mentési hiba:', getErrorMessage(err));
+      setSaveError(SAVE_ERROR);
+      return;
+    } finally {
+      setSaving(false);
+    }
+    track('profile_updated', profileFlags({ ...profile, ...updates }));
+    setJustSaved(true);
+    setSelectedFileName(null);
+    setReview(null);
+    showSnackbar('Elmentve a cégprofilodba.');
+  };
+
+  const handleEdit = () => {
+    if (!profile) return;
+    setSaveError(null);
+    setJustSaved(false);
+    setReview({ id: 'edit', mode: 'edit', statement: statementFromProfile(profile), company: null, warnings: [] });
+  };
+
+  const known = profile && hasFinancials(profile) ? statementFromProfile(profile) : null;
+
+  // A background refresh of a loaded profile (a renewed session) must not unmount a half-corrected review.
+  if (profileLoading && !profile) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color={tokens.accentInk} />
@@ -239,89 +260,96 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
         </View>
       ) : null}
 
-      {/* Mounted only while shown: a hidden Paper Banner keeps its text and action in the accessibility tree. */}
-      {lowConfidenceVisible ? (
-        <Banner
-          visible
-          actions={[
-            {
-              label: 'Újra fotózom',
-              onPress: () => setLowConfidenceVisible(false),
-            },
-          ]}
-          icon="alert"
-        >
-          A dokumentum minősége nem megfelelő. Kérjük, tölts fel egy tisztább, olvashatóbb mérleget vagy főkönyvet!
-        </Banner>
-      ) : null}
-
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Card style={styles.card} mode="elevated">
-          <Card.Title
-            title="Pénzügyi beszámoló feltöltése"
-            subtitle="Tölts fel mérleget, főkönyvet vagy éves beszámolót."
-            subtitleNumberOfLines={2}
-            // Card [J]: a 2-line subtitle no longer fits Card.Title's fixed 72 px row without padding.
-            style={styles.cardTitle}
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        {review && profile ? (
+          <StatementReview
+            key={review.id}
+            mode={review.mode}
+            statement={review.statement}
+            documentCompany={review.company}
+            warnings={review.warnings}
+            profile={profile}
+            saving={saving}
+            saveError={saveError}
+            onSave={handleSaveReview}
+            onCancel={() => setReview(null)}
           />
-          <Card.Content>
-            <Text variant="bodyMedium" style={styles.description}>
-              Az AI kiolvassa a fő pénzügyi mutatókat, és frissíti velük a cégprofilodat.
-            </Text>
-            {selectedFileName && (
-              <Text variant="bodySmall" style={styles.fileName}>
-                Kiválasztott fájl: {selectedFileName}
-              </Text>
-            )}
-            {uploading && (
-              <View style={styles.progressContainer}>
-                <ActivityIndicator size="small" color={tokens.accentInk} />
-                <Text variant="bodyMedium" style={styles.statusText}>
-                  {statusText}
-                </Text>
-              </View>
-            )}
-            <Button
-              mode="contained"
-              icon="file-upload"
-              onPress={handlePickAndUpload}
-              loading={uploading}
-              disabled={uploading || !profile}
-              style={styles.primaryButton}
-              contentStyle={styles.target44}
-              accessibilityLabel="Pénzügyi dokumentum kiválasztása és feltöltése"
-            >
-              Dokumentum kiválasztása
-            </Button>
-            {!profile && (
-              <Text variant="bodySmall" style={styles.missingProfileText}>
-                A feltöltéshez először cégprofil szükséges.
-              </Text>
-            )}
-          </Card.Content>
-        </Card>
-
-        {extractedData && (
-          <Card style={styles.card} mode="elevated">
-            <Card.Title title="Kinyert pénzügyi adatok" />
-            <Card.Content>
-              <ResultRow label="Nettó árbevétel" value={formatCurrency(extractedData.net_revenue)} />
-              <ResultRow label="EBITDA" value={formatCurrency(extractedData.ebitda)} />
-              <ResultRow label="Saját tőke" value={formatCurrency(extractedData.equity)} />
-              <ResultRow label="Létszám" value={formatNumber(extractedData.employee_count)} />
-              <ResultRow label="Dokumentum éve" value={formatNumber(extractedData.document_year)} />
-              <ResultRow
-                label="Kinyerés megbízhatósága"
-                value={formatConfidence(extractedData.extraction_confidence)}
+        ) : (
+          <>
+            {known ? (
+              <Card style={styles.card} mode="elevated" testID="company-figures">
+                <Card.Title title="Amit a cégedről tudunk" />
+                <Card.Content>
+                  <ResultRow label="Nettó árbevétel" value={figure(known.net_revenue, 'Ft')} />
+                  <ResultRow label="EBITDA" value={figure(known.ebitda, 'Ft')} />
+                  <ResultRow label="Saját tőke" value={figure(known.equity, 'Ft')} />
+                  <ResultRow label="Létszám" value={figure(known.employee_count, 'fő')} />
+                  {known.document_year !== null ? <ResultRow label="Melyik évről szól" value={String(known.document_year)} /> : null}
+                  {justSaved ? (
+                    <Button
+                      mode="contained"
+                      icon="magnify"
+                      onPress={() => navigation.navigate('Home')}
+                      style={styles.searchButton}
+                      contentStyle={styles.target44}
+                      testID="search-with-new-figures"
+                    >
+                      Tovább a kereséshez
+                    </Button>
+                  ) : null}
+                  <Button mode="text" icon="pencil" onPress={handleEdit} disabled={uploading} style={styles.editButton} contentStyle={styles.target44} testID="edit-figures">
+                    Javítom az adatokat
+                  </Button>
+                </Card.Content>
+              </Card>
+            ) : null}
+            <Card style={styles.card} mode="elevated">
+              <Card.Title
+                title={known ? 'Frissítés új beszámolóval' : 'Pénzügyi beszámoló feltöltése'}
+                subtitle="Tölts fel mérleget, főkönyvet vagy éves beszámolót."
+                subtitleNumberOfLines={2}
+                // Card [J]: a 2-line subtitle no longer fits Card.Title's fixed 72 px row without padding.
+                style={styles.cardTitle}
               />
-              {extractedData.notes && (
-                <Text variant="bodySmall" style={styles.notes}>
-                  Megjegyzés: {extractedData.notes}
+              <Card.Content>
+                <Text variant="bodyMedium" style={styles.description}>
+                  Kiolvassuk belőle a fő pénzügyi adatokat. Te nézed át őket, és csak a Mentés után kerülnek a cégprofilodba.
                 </Text>
-              )}
-            </Card.Content>
-          </Card>
+                {selectedFileName && (
+                  <Text variant="bodySmall" style={styles.fileName}>
+                    Kiválasztott fájl: {selectedFileName}
+                  </Text>
+                )}
+                {uploading && (
+                  <View style={styles.progressContainer}>
+                    <ActivityIndicator size="small" color={tokens.accentInk} />
+                    <Text variant="bodyMedium" style={styles.statusText}>
+                      {statusText}
+                    </Text>
+                  </View>
+                )}
+                <Button
+                  mode={known ? 'outlined' : 'contained'}
+                  icon="file-upload"
+                  onPress={handlePickAndUpload}
+                  loading={uploading}
+                  disabled={uploading || !profile}
+                  style={known ? undefined : styles.primaryButton}
+                  contentStyle={styles.target44}
+                  accessibilityLabel="Pénzügyi dokumentum kiválasztása és feltöltése"
+                >
+                  {known ? 'Frissítem új beszámolóval' : 'Dokumentum kiválasztása'}
+                </Button>
+                {!profile && (
+                  <Text variant="bodySmall" style={styles.missingProfileText}>
+                    A feltöltéshez először cégprofil szükséges.
+                  </Text>
+                )}
+              </Card.Content>
+            </Card>
+          </>
         )}
+
       </ScrollView>
 
       <Snackbar
@@ -334,6 +362,8 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
     </View>
   );
 }
+
+const figure = (value: number | null, unit: string): string => (value === null ? 'nincs megadva' : `${formatWhole(value)} ${unit}`);
 
 function ResultRow({ label, value }: { label: string; value: string }) {
   return (
@@ -395,6 +425,13 @@ const styles = StyleSheet.create({
   card: {
     marginBottom: 16,
   },
+  searchButton: {
+    marginTop: 12,
+    backgroundColor: tokens.fill,
+  },
+  editButton: {
+    marginTop: 8,
+  },
   description: {
     color: tokens.ink2,
     marginBottom: 16,
@@ -434,9 +471,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: tokens.ink,
     marginLeft: 16,
-  },
-  notes: {
-    marginTop: 12,
-    color: tokens.ink2,
   },
 });

@@ -17,7 +17,7 @@
 // profile already gives (not to be asked again) and asks only for the rest.
 // Plain TypeScript, no Deno API.
 
-import { type CompanyFields } from './company-context.ts';
+import { type CompanyFields, companyRevenue, knownFigure } from './company-context.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 
 /** The search's threshold, unchanged: 0.45 would have dropped 0 of 40 measured hits (see above). */
@@ -118,15 +118,13 @@ export function buildRagContext(opts: {
 export const TEGEZES_RULE =
   '- Tegezd a felhasználót, ahogy az alkalmazás is teszi (te, neked, tudsz, add meg). Magázó alakot (Ön, Önnek, tudná, adja meg, kérem) ne használj.';
 
-const known = (v: unknown): boolean => v !== null && v !== undefined && String(v).trim() !== '' && Number(v) > 0;
-
 /**
  * The rule on asking back for company data. The profile stores the revenue and the headcount; the company form
  * and the region it has no column for, so those stay askable. What the profile gives is named as known.
  */
 export function profileAskRule(profile: CompanyFields | null): string {
-  const revenue = known(profile?.yearly_revenue);
-  const headcount = known(profile?.employee_count);
+  const revenue = companyRevenue(profile) !== null;
+  const headcount = knownFigure(profile?.employee_count) !== null;
   const missing = ['cégforma'];
   if (!revenue) missing.push('éves árbevétel');
   if (!headcount) missing.push('aktuális foglalkoztatotti létszám');

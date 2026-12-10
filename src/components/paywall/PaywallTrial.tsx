@@ -81,8 +81,16 @@ export const PaywallTrialOffer = ({ onStart, busy, result }: OfferProps) => {
  * The running trial: until when, and how to keep Pro after it. Kenshin 10254: Google Play charges at the purchase and
  * does not add the remaining trial days (the trial is our server's, Play does not know it), so the copy says that
  * paying starts at the purchase; "subscribe until then and Pro stays" could read as "pay only at the end".
+ *
+ * Round 12-10 (A2): `next` is the way on after the start. Without it the only button on the screen was "Bezárás"
+ * (measured at 360-1280 px), and the user had to find the action plan they came for again.
  */
-export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | null; justStarted: boolean }) => (
+export const PaywallTrialRunning = ({ endsAt, justStarted, next }: {
+  endsAt: Date | null;
+  justStarted: boolean;
+  next?: { label: string; onPress: () => void };
+}) => (
+  <View style={styles.runningBlock}>
   <View style={styles.running} testID="paywall-trial-running" role="status" accessibilityLiveRegion="polite">
     <Icon source="check-circle" size={22} color={tokens.good} />
     <View style={styles.runningText}>
@@ -93,6 +101,12 @@ export const PaywallTrialRunning = ({ endsAt, justStarted }: { endsAt: Date | nu
         {endsAt ? `Próba: ${trialEndText(endsAt)}. ` : ''}{trialKeepProText()}
       </Text>
     </View>
+  </View>
+  {next ? (
+    <Button mode="contained" onPress={next.onPress} contentStyle={styles.target48} style={styles.nextButton} testID="paywall-trial-next">
+      {next.label}
+    </Button>
+  ) : null}
   </View>
 );
 
@@ -143,6 +157,12 @@ const styles = StyleSheet.create({
   runningText: {
     flex: 1,
     gap: 2,
+  },
+  runningBlock: {
+    width: '100%',
+  },
+  nextButton: {
+    marginBottom: 16,
   },
   runningTitle: {
     color: TRIAL_COLORS.runningTitle[0],
