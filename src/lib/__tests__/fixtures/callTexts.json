@@ -137,7 +137,7 @@
    },
    {
     "position": 4,
-    "sentence": "Csak újdonságra jár: új terméket, prototípust, technológiát vagy szolgáltatást kell fejleszteni.",
+    "sentence": "Csak tudományos vagy műszaki újdonságra jár: új termék, prototípus, technológia vagy szolgáltatás fejlesztésére.",
     "condition": null
    }
   ]
@@ -984,7 +984,7 @@
   "checks": [
    {
     "position": 1,
-    "sentence": "A kért támogatás nem lehet több a cég saját tőkéjénél, ezért legalább 30 millió Ft saját tőke kell.",
+    "sentence": "A kért támogatás nem lehet több a cég saját tőkéjénél: a 4. és 5. szakaszban ehhez legalább 30 millió Ft saját tőke kell.",
     "condition": "equity"
    },
    {
@@ -1138,7 +1138,7 @@
    },
    {
     "position": 3,
-    "sentence": "Gáz-, szén- vagy vegyes tüzelésű berendezés vételére és felújítására nem jár.",
+    "sentence": "Gáz-, szén- vagy vegyes tüzelésű fűtésre, hűtésre, melegvízre nem jár, hőszivattyúra pedig csak más fejlesztéssel együtt.",
     "condition": null
    },
    {
@@ -1279,7 +1279,7 @@
    },
    {
     "position": 2,
-    "sentence": "Két célra kérhető: az egyiknél legalább 30% energiát kell megtakarítani, a másiknál meg kell tartani a munkahelyeket.",
+    "sentence": "Technológiaváltásnál kevesebb üvegházgáz, energiahatékonyságnál legalább 30% megtakarítás, zöld bővítésnél a munkahelyek megtartása kell.",
     "condition": null
    },
    {
