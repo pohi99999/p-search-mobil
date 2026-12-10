@@ -3,7 +3,7 @@
 // opt-in (profiles.weekly_digest), sender, allowlist and one-click unsubscribe.
 // Pure module: which reminders are due, their keys and their text. The handler (reminders-handler.ts) does the I/O.
 import { candidateVerdict } from './candidate-filter.ts';
-import { DIGEST_TIMEZONE, isOpenGrant, type DigestGrant } from './digest.ts';
+import { DIGEST_TIMEZONE, isOpenGrant, nextDate, type DigestGrant } from './digest.ts';
 import { FREE_DAILY_CHAT_CAP, FREE_DAILY_SEARCH_CAP } from './entitlement.ts';
 import { formatDeadlineHu } from './grant-text.ts';
 
@@ -19,7 +19,7 @@ export type ReminderKind = 'deadline_14' | 'deadline_3' | 'trial_end';
 
 export interface ReminderItem {
   kind: ReminderKind;
-  /** What the reminder is about: "<grant id>:<deadline day>" or "<trial end day>". A moved deadline is a new ref. */
+  /** What the reminder is about: "<grant id>:<deadline day>", "<grant id>:opens:<opening day>" or "<trial end day>". A moved deadline is a new ref. */
   ref: string;
   /** Calendar days left in Budapest (0 = today). */
   daysLeft: number;
@@ -49,22 +49,25 @@ export const reminderKey = (item: Pick<ReminderItem, 'kind' | 'ref'>): string =>
  * The deadline reminders due today for the followed grants. The 14-day one goes once the deadline is within 14 days
  * (so a grant followed 10 days before still gets one), the 3-day one once it is within 3; whichever applies today, not
  * both on the same day. Only open grants the digest would also show (financial, not closed at the source); each
- * (kind, grant, deadline day) at most once, by `sent` (reminderKey values already sent). Nearest first.
+ * (kind, grant, day) at most once, by `sent` (reminderKey values already sent). Nearest first.
+ * A call that cannot be submitted yet (between two windows, or before the first) is reminded of its opening instead,
+ * in the same two steps; the stored kind stays, because the table accepts only these, and the ref tells them apart.
  */
 export function deadlineReminders(followed: DigestGrant[], sent: Set<string>, now: Date): ReminderItem[] {
   const today = budapestDay(now);
   const seen = new Set<string>();
   const items: ReminderItem[] = [];
   for (const g of followed) {
-    if (!g?.deadline || seen.has(g.id) || !isOpenGrant(g, now) || !candidateVerdict(g).keep) continue;
+    const date = g && nextDate(g);
+    if (!date || seen.has(g.id) || !isOpenGrant(g, now) || !candidateVerdict(g).keep) continue;
     seen.add(g.id);
-    const at = new Date(g.deadline);
+    const at = new Date(date);
     if (Number.isNaN(at.getTime())) continue;
     const day = budapestDay(at);
     const daysLeft = daysBetween(today, day);
     if (daysLeft < 0 || daysLeft > DEADLINE_FIRST_DAYS) continue;
     const kind: ReminderKind = daysLeft <= DEADLINE_LAST_DAYS ? 'deadline_3' : 'deadline_14';
-    const item: ReminderItem = { kind, ref: `${g.id}:${day}`, daysLeft, grant: g };
+    const item: ReminderItem = { kind, ref: `${g.id}:${g.opens_at ? 'opens:' : ''}${day}`, daysLeft, grant: g };
     if (!sent.has(reminderKey(item))) items.push(item);
   }
   return items.sort((a, b) => a.daysLeft - b.daysLeft);
@@ -96,18 +99,24 @@ function escapeHtml(s: string): string {
 
 const when = (daysLeft: number): string => (daysLeft === 0 ? 'ma' : `${daysLeft} nap múlva`);
 
+const isOpening = (i: ReminderItem): boolean => !!i.grant?.opens_at;
+
 export function reminderSubject(items: ReminderItem[]): string {
   const deadlines = items.filter((i) => i.kind !== 'trial_end');
   const trial = items.find((i) => i.kind === 'trial_end');
   if (deadlines.length && trial) return 'P-Search: határidő-emlékeztető';
   if (trial) return `P-Search: ${when(trial.daysLeft)} lejár a Pro-próbád`;
-  if (deadlines.length === 1) return `P-Search: ${when(deadlines[0].daysLeft)} lejár egy követett pályázat határideje`;
-  return 'P-Search: közelgő határidők a követett pályázataidnál';
+  if (deadlines.length === 1) {
+    return isOpening(deadlines[0])
+      ? `P-Search: ${when(deadlines[0].daysLeft)} megnyílik egy követett pályázat`
+      : `P-Search: ${when(deadlines[0].daysLeft)} lejár egy követett pályázat határideje`;
+  }
+  return `P-Search: közelgő ${deadlines.some(isOpening) ? 'időpontok' : 'határidők'} a követett pályázataidnál`;
 }
 
 function deadlineLine(i: ReminderItem): string {
   const g = i.grant as DigestGrant;
-  return `${g.title}: beadási határidő ${formatDeadlineHu(g.deadline ?? null) ?? ''} (${i.daysLeft === 0 ? 'ma' : `még ${i.daysLeft} nap`})`;
+  return `${g.title}: ${isOpening(i) ? 'a benyújtás kezdete' : 'beadási határidő'} ${formatDeadlineHu(nextDate(g)) ?? ''} (${i.daysLeft === 0 ? 'ma' : `még ${i.daysLeft} nap`})`;
 }
 
 function trialText(i: ReminderItem): string[] {
@@ -134,7 +143,9 @@ export function renderReminder(input: ReminderRenderInput): { subject: string; t
   const text: string[] = [greeting, ''];
   const html: string[] = [`<p>${escapeHtml(greeting)}</p>`];
   if (deadlines.length) {
-    const head = deadlines.length === 1 ? 'Közeleg egy követett pályázatod határideje:' : 'Közelegnek a követett pályázataid határidői:';
+    const head = deadlines.some(isOpening)
+      ? deadlines.length === 1 ? 'Hamarosan beadható egy követett pályázatod:' : 'Közelgő időpontok a követett pályázataidnál:'
+      : deadlines.length === 1 ? 'Közeleg egy követett pályázatod határideje:' : 'Közelegnek a követett pályázataid határidői:';
     text.push(head, ...deadlines.map((i) => `- ${deadlineLine(i)}`), '');
     html.push(`<p><strong>${escapeHtml(head)}</strong></p>`, `<ul>${deadlines.map((i) => `<li>${escapeHtml(deadlineLine(i))}</li>`).join('')}</ul>`);
   }

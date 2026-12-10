@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.112.3";
 import { getSubscriptionTier, isPro } from "../_shared/entitlement.ts";
 import { companyContext as buildCompanyContext, grantContext as buildGrantContext } from "../_shared/company-context.ts";
+import { loadGrantWindows, withGrantWindow } from "../_shared/grant-windows.ts";
 import { grantKind } from "../_shared/grant-kind.ts";
 import { documentBrief, documentErrorResponse, documentSystemPrompt, generateSections } from "./generation.ts";
 import { huThousands } from "../_shared/hu-numbers.ts";
@@ -115,7 +116,7 @@ serve(async (req) => {
     const companyName = profile.company_name;
     const grantTitle = match.grants?.title || "Kiválasztott Pályázat";
     const companyContext = buildCompanyContext(profile);
-    const grantContext = buildGrantContext(match.grants);
+    const grantContext = buildGrantContext(match.grants && withGrantWindow(match.grants, await loadGrantWindows(supabaseClient)));
 
     // 3. Gemini Prompt összeállítása a tartalmi blokkokhoz: a program típusa szerint (card e388efe1),
     // hitelnél hitelkérelem-anyag, hibridnél mindkettő, támogatásnál a korábbi pályázati anyag.

@@ -62,6 +62,8 @@ export interface GrantMatch {
   created_at: string;
   // [G]: the user's "Hasznos / Nem releváns" answer (set_match_feedback).
   feedback?: 'useful' | 'not_relevant' | null;
+  /** Not a column: why the company surely cannot apply, set on loading (matchExclusion.ts). */
+  exclusion_reason?: string | null;
 }
 
 export interface UserProfile {
