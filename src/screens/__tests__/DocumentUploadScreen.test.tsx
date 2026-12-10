@@ -450,6 +450,21 @@ describe('DocumentUploadScreen', () => {
       expect(metasOutsideWhitelist()).toEqual([]);
     });
 
+    it('the operating result read from the statement can be corrected, once the profile has the column', async () => {
+      const withResult = answer({ extracted_data: { ...extracted, operating_result: 400000 } });
+      const before = await upload({ answer: withResult });
+      expect(byId(before.component, 'statement-field-operating')).toBeUndefined();
+      await tap(before.component, 'statement-save');
+      expect(update.mock.calls[0][0]).not.toHaveProperty('operating_result');
+
+      (useProfile as jest.Mock).mockReturnValue({ profile: { ...profile, operating_result: null }, loading: false, setProfile });
+      const after = await upload({ answer: withResult });
+      expect(byId(after.component, 'statement-field-operating').props.value).toBe((400000).toLocaleString('hu-HU'));
+      await type(after.component, 'operating', '-50 000');
+      await tap(after.component, 'statement-save');
+      expect(update.mock.calls[1][0]).toMatchObject({ operating_result: -50000, ebitda: 905000 });
+    });
+
     it('a computed EBITDA says what it was made of, until the user writes their own', async () => {
       const COMPUTED = 'Üzemi eredmény + értékcsökkenés, számolt érték.';
       const { component, text } = await upload({ answer: answer({ extracted_data: { ...extracted, ebitda_computed: true } }) });
@@ -587,6 +602,18 @@ describe('DocumentUploadScreen', () => {
       expect(text()).toContain('2024');
       expect(text()).toContain('Frissítem új beszámolóval');
       expect(text()).not.toContain('Tovább a kereséshez');
+    });
+
+    it('the operating result is among the figures only when the profile holds one, and it can be removed', async () => {
+      const without = await open({ ...profile, operating_result: null });
+      expect(without.text()).not.toContain('Üzemi eredmény');
+      const { component, text } = await open({ ...profile, operating_result: -70000 });
+      expect(text()).toContain('Üzemi eredmény');
+      expect(text()).toContain(`${(-70000).toLocaleString('hu-HU')} Ft`);
+      await tap(component, 'edit-figures');
+      await type(component, 'operating', '');
+      await tap(component, 'statement-save');
+      expect(update.mock.calls[0][0]).toHaveProperty('operating_result', null);
     });
 
     it('a profile without figures gets only the upload', async () => {

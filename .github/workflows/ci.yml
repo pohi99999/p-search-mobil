@@ -34,6 +34,8 @@ jobs:
       - run: deno test --lock=deno.lock --allow-env supabase/functions/vies-check/
       - run: deno test --lock=deno.lock --allow-read supabase/functions/_shared/
       - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/generate-document/
+      # Both e-mail functions, the weekly one too
+      - run: deno test --lock=deno.lock --allow-env supabase/functions/deadline-reminders/
       # Card [K] (review 2026-10-25): these suites existed and passed but never ran in CI; match-grants is new.
       - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/backfill-grant-chunks/
       - run: deno test --lock=deno.lock --allow-env --allow-read supabase/functions/generate-action-plan/

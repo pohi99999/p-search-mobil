@@ -27,7 +27,7 @@ function escapeHtml(unsafe: string): string {
     .replace(/'/g, "&#039;");
 }
 
-serve(async (req) => {
+export async function handler(req: Request): Promise<Response> {
   // CORS preflight kérések kezelése
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -296,4 +296,8 @@ ${notice ? `
     // Gemini quota/busy/cut-off answers get their code and Hungarian text, anything else stays generic.
     return documentErrorResponse(err, corsHeaders);
   }
-});
+}
+
+if (import.meta.main) {
+  serve((req) => handler(req));
+}

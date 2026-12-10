@@ -70,6 +70,9 @@ describe('usePlanEligibility', () => {
     expect(mockReads.filter(([t]) => t === 'grant_matches')).toEqual([['grant_matches', 'id, grants(source_url)', { id: ['m1', 'm2'] }]]);
     await again([...PLANS], SMALL);
     expect(mockReads).toHaveLength(2);
+    // The same matches in another order are the same matches: nothing is read again.
+    await again([{ match_id: 'm2' }, { match_id: 'm1' }], SMALL);
+    expect(mockReads).toHaveLength(2);
     await again([...PLANS, { match_id: 'm3' }], SMALL);
     expect(mockReads).toHaveLength(4);
   });

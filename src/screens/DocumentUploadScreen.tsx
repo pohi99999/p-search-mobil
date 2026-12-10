@@ -281,6 +281,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                 <Card.Title title="Amit a cégedről tudunk" />
                 <Card.Content>
                   <ResultRow label="Nettó árbevétel" value={figure(known.net_revenue, 'Ft')} />
+                  {typeof known.operating_result === 'number' ? <ResultRow label="Üzemi eredmény" value={figure(known.operating_result, 'Ft')} /> : null}
                   <ResultRow label="EBITDA" value={figure(known.ebitda, 'Ft')} />
                   <ResultRow label="Saját tőke" value={figure(known.equity, 'Ft')} />
                   <ResultRow label="Létszám" value={figure(known.employee_count, 'fő')} />
