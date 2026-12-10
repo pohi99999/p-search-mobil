@@ -7,6 +7,7 @@ import { foreignMatchIds } from '../_shared/match-ownership.ts';
 import { extractNextSteps, stripMarkdownFence } from './tasks.ts';
 import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSection } from '../_shared/company-context.ts';
 import { actionPlanHint, grantKind } from '../_shared/grant-kind.ts';
+import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') || '';
 
@@ -145,6 +146,9 @@ serve(async (req) => {
       matchesData.push(null);
     }
 
+    // The closing that counts now, not the last one of a call with several submission windows (Marveen 11336).
+    const windows = matchesData.some((m: any) => m?.grants) ? await loadGrantWindows(supabaseClient) : [];
+
     // 4. Gemini hívások párhuzamosan (batch AI generation)
     const aiResults = await Promise.all(
       matchesData.map(async (matchItem: any) => {
@@ -153,7 +157,7 @@ serve(async (req) => {
 
         if (matchItem?.grants) {
           grantTitle = `${matchItem.grants.title} - Felkészülési Terv`;
-          grantData = matchItem.grants;
+          grantData = withGrantWindow(matchItem.grants, windows);
         }
 
         // Card e388efe1: the plan knows the programme type; a loan or a hybrid gets its own next steps.

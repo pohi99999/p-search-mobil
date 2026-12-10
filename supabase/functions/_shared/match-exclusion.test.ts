@@ -15,6 +15,7 @@ interface World {
   grants: Row[];
   matches?: Row[];
   chunks?: string[];
+  windows?: Row[];
   /** The columns or tables of the migration are missing. */
   old?: "profile" | "calls" | "throws";
   /** What the model gives; null = the call fails. */
@@ -49,6 +50,7 @@ async function search(w: World) {
     business_profiles: [{ id: "b0", project_county: "Heves", yearly_revenue: 1 }, { id: "b1", company_name: "Minta Kft.", employee_count: null, yearly_revenue: null, net_revenue: null, ...w.profile }],
     grants: w.grants,
     grant_call_texts: CALLS,
+    grant_windows: w.windows ?? [],
     grant_matches: (w.matches ?? []).map((m) => ({ business_id: "b1", status: "new", feedback: null, ...m })),
   };
   const prompts: string[] = [];
@@ -73,6 +75,7 @@ async function search(w: World) {
         in(c: string, ids: unknown[]) { tests.push((r) => ids.includes(r[c])); return b; },
         is(c: string, v: null) { tests.push((r) => (r[c] ?? null) === v); return b; },
         not(c: string, _op: string, list: string) { tests.push((r) => !list.includes(`"${r[c]}"`)); return b; },
+        gt(c: string, v: string) { tests.push((r) => String(r[c] ?? "") > v); return b; },
         or: () => b,
         order: () => b,
         limit(n: number) { max = n; return b; },
@@ -199,4 +202,12 @@ Deno.test("the New Year of the closed-years answer is the one in Budapest", asyn
   const reasonAt = async (now: string) => (await loadExclusionCheck(supabase, "b1", new Date(now)))({ source_url: link("GINOP_PLUSZ-1.4.5-25") });
   assertStringIncludes(await reasonAt("2026-12-31T22:59:00Z") ?? "", "lezárt üzleti évek (a kiírásban: legalább 3 teljes év, a profilodban: 2 év)");
   assertEquals(await reasonAt("2026-12-31T23:01:00Z"), null);
+});
+
+Deno.test("the model gets the closing of the window that counts now, unless the deadline moved after it was read", async () => {
+  const far = { ...G213, deadline: "2099-05-03T22:00:00Z" };
+  const windows = [{ call_code: "GINOP_PLUSZ-2.1.3-24", label: "4", opens_at: null, closes_at: "2098-02-02T11:00:00Z", amount_min: 30000000, amount_max: 100000000, checked_on: "2026-12-10" }];
+  const line = async (grant: Row) => (await search({ grants: [grant], windows })).prompts[0].match(/^Határidő: .*$/m)![0];
+  assertEquals(await line(far), "Határidő: 2098. 02. 02. 12:00");
+  assertEquals(await line({ ...far, deadline_changed_at: "2026-12-11T08:00:00Z" }), "Határidő: 2099. 05. 04.");
 });

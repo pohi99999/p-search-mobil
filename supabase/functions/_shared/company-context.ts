@@ -19,6 +19,8 @@ export interface GrantFields {
   provider?: string | null;
   grant_type?: string | null;
   deadline?: string | null;
+  /** Set by withGrantWindow (grant-windows.ts): the call cannot be submitted before this. */
+  opens_at?: string | null;
   amount_min?: number | null;
   amount_max?: number | null;
   eligibility_criteria?: string | null;
@@ -72,6 +74,8 @@ export function grantContext(g: GrantFields | null | undefined): string {
   const amount = formatAmountHu(g?.amount_min ?? null, g?.amount_max ?? null);
   if (amount) lines.push(`Támogatás összege: ${amount}`);
   const deadline = formatDeadlineHu(g?.deadline ?? null);
+  const opens = formatDeadlineHu(g?.opens_at ?? null);
+  if (opens) lines.push(`Benyújtás kezdete: ${opens} (előtte nem adható be)`);
   if (deadline) lines.push(`Beadási határidő: ${deadline}`);
   if (filled(g?.eligibility_criteria)) lines.push(`Kritériumok: ${String(g!.eligibility_criteria).trim()}`);
   if (filled(g?.description)) lines.push(`Pályázat leírása: ${String(g!.description).trim()}`);
