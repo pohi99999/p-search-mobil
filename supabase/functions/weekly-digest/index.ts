@@ -51,7 +51,7 @@ serve((req) => {
     getMatches: async (businessIds) => {
       const { data, error } = await admin
         .from('grant_matches')
-        .select(`id, match_score, status, created_at, grants(${GRANT_COLUMNS})`)
+        .select(`id, match_score, status, created_at, feedback, grants(${GRANT_COLUMNS})`)
         .in('business_id', businessIds);
       if (error) throw new Error(error.message);
       return (data ?? []) as unknown as DigestMatch[];

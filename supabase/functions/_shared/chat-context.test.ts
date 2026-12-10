@@ -101,12 +101,19 @@ Deno.test('filled profile: revenue and headcount are given, not asked again', ()
 });
 
 Deno.test('empty profile: the missing data is still asked for', () => {
-  for (const profile of [null, { ...LUMEN, employee_count: null, yearly_revenue: null }, { ...LUMEN, employee_count: 0, yearly_revenue: 0 }]) {
+  for (const profile of [null, { ...LUMEN, employee_count: null, yearly_revenue: null }]) {
     const rule = profileAskRule(profile);
     assert(rule.includes(`a hiányzó kulcsfontosságú részletekre: ${FOUR}.`), rule);
     assert(!rule.includes('ne kérdezd meg újra'), rule);
     assert(promptFor(profile as typeof LUMEN | null).includes(rule));
   }
+});
+
+Deno.test('a zero headcount or revenue is an answer, and a revenue read from a statement is known too', () => {
+  const zero = { ...LUMEN, employee_count: 0, yearly_revenue: 0 };
+  assertEquals(profileAskRule(zero), profileAskRule(LUMEN));
+  assert(promptFor(zero).includes('Alkalmazottak száma: 0 fő'), promptFor(zero));
+  assertEquals(profileAskRule({ ...LUMEN, yearly_revenue: null, net_revenue: 9_000_000 }), profileAskRule(LUMEN));
 });
 
 Deno.test('half-filled profile: only the missing one is asked for', () => {
