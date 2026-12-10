@@ -1,0 +1,145 @@
+// Marveen 11443: what the model may not say, and what must get through. The calls are the rows of the migration.
+import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { type CallText, CONDITION_LABELS, type EligibilityProfile } from './eligibility.ts';
+import { answerPrompt, answerTask, answerText, grantAnswer } from './eligibility-answer.ts';
+import { aboutConditions, claimsEligibility, withoutClaims } from './eligibility-claims.ts';
+
+const CALLS = JSON.parse(await Deno.readTextFile(new URL('../../../src/lib/__tests__/fixtures/callTexts.json', import.meta.url))) as CallText[];
+const NOW = new Date('2026-12-10T12:00:00Z');
+const answer = (profile: EligibilityProfile | null, code = 'GINOP_PLUSZ-2.1.3-24', calls = CALLS) =>
+  grantAnswer({ source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=${encodeURIComponent(code)}` }, calls, profile, NOW);
+const SMALL: EligibilityProfile = { yearly_revenue: 5_000_000, avg_headcount: 4 };
+const FINE: EligibilityProfile = { yearly_revenue: 90_000_000, avg_headcount: 4, closed_years: 3, closed_years_on: '2026-12-01', project_county: 'Vas', company_size: 'small', legal_form: 'company' };
+const EXCLUDED = answer(SMALL);
+const CLEAR = answer(FINE);
+const UNREAD = answer(SMALL, 'GINOP_PLUSZ-9.9.9-26');
+
+Deno.test('a promise, or a condition told to be fine, is seen whatever the result is', () => {
+  for (const t of [
+    'A létszámnál megfelelsz.', 'A céged jogosult a támogatásra.', 'Jogosult vagy.', 'Nem vagy jogosult.', 'A cég a létszám alapján megfelel.', 'A jogosultak közé tartozol',
+    'Megfelelsz a feltételeknek', 'Teljesíted a létszámfeltételt, mert teljesíted a 3 fős küszöböt.', 'Megfeleltél.', 'Megfeleltél a feltételeknek.', 'Teljesíted a kritériumot.',
+    'Jogosultságod van.', 'Jogosultságod van a támogatásra.', 'Van jogosultságod a pályázatra.', 'Nincs kizáró okod.', 'Nincs semmilyen kizáró ok.', 'Nincs akadálya a pályázásnak.',
+    'Pályázhatsz.', 'Indulhatsz a pályázaton.', 'A céged indulhat a pályázaton.', 'Beadhatod.', 'Beadhatod a pályázatot.', 'Nyugodtan adhatod be a kérelmet.',
+    'A létszámod megfelelő.', 'A létszámod rendben van.', 'A létszámod rendben.', 'A cégednek megfelelő a létszáma.', 'A céged a létszám szempontjából megfelel.', 'Teljesíted a létszámot.',
+    'Az árbevételed elegendő.', 'Az árbevételed elég a pályázathoz.', 'Az árbevételed eléri a küszöböt.', 'Az árbevétel nem akadály.', 'Az árbevétel nem jelent problémát.', 'A cég létszáma nem kizáró ok.',
+    'A vállalkozásod megfelel a kiírásnak.', 'A 4 fős létszám elegendő.', 'Az 5 millió Ft árbevétel is elég.', 'Létszám szempontból rendben vagy.', 'A létszámmal nincs gond.', 'Az árbevételi feltételnek is eleget teszel.',
+    'Minden feltétel adott.', 'A feltételek teljesülnek.', 'Be tudod adni a pályázatot.', 'Tudsz pályázni.', 'Részt vehetsz a pályázaton.', 'Alkalmas vagy a pályázatra.', 'Támogatható vagy.', 'Nem látok kizáró okot.',
+    'A létszámfeltétel teljesül.', '- **Létszám:** 4 fő, megfelelő', 'Létszám: ✅', '| Létszám | 4 fő | rendben van |', 'Szia!\nA cégméreted megfelelő.', 'Jó hír: a **létszámod** megfelelő.',
+  ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+});
+
+// Ellenőr 11535 (F1): the shapes of a model's table and checklist.
+Deno.test('a condition ticked off in a table or in a list is a claim', () => {
+  for (const t of [
+    '| Létszám | rendben |', '| Létszám | ✅ |', '| Létszám | Megfelel |', '| Létszám | 4 fő | megfelelő |', '| Árbevétel | 60 M Ft | elegendő |', '| Létszám | 4 fő | ✅ |', '- Létszám ✅', '- ✅ Létszám',
+    '| **Éves árbevétel** | legalább 42 857 143 Ft | 60 M Ft | ✔️ |', '| ✅ | Székhely |', '| Átlagos statisztikai létszám | Rendben (4 fő) |', '| Saját tőke | ✅ rendben van |', '| Lezárt üzleti évek | 3 | OK |',
+    '- [x] ✅ Átlagos létszám', '✅ Árbevétel (60 M Ft)', '1. Létszám 4 fő ✔', '☑ Cégméret', '| Létszám (fő) | 4 | teljesül |', '| Árbevétel: 60 M Ft | eléri |',
+  ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+});
+
+Deno.test('a table of facts, bad news and tasks gets through', () => {
+  for (const t of [
+    '| Létszám | legalább 3 fő |', '| Feltétel | A kiírásban | A cégnél |', '|---|---|---|', '| Létszám | 4 fő | nem megfelelő |', '| Létszám | 2 fő | ❌ |', '| Árbevétel | 5 M Ft | nem elég |', '| Létszám | Megfelel? |',
+    '| Árbevétel | elég, ha a beszámolóban szerepel |', '| Árbevétel | nem tudjuk |', '| Létszám igazolása | ✅ |', '| ✅ | Árbevétel-kimutatás a könyvelőtől |', '- ✅ Létszám igazolása', '- ✅ Kérd el a létszám igazolását',
+    '✅ Árbevételi beszámoló feltöltése', '| Költségvetés | ✅ |', '| Önerő | 30% | rendben |', '- ✅ Két árajánlat', '| Mellékletek | megfelelő formában |', '- [x] Létszám', '| Helyszín | megfelelő telephely kell |',
+  ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(!claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+});
+
+Deno.test('"there is no such condition" is a claim unless the call we read has none', () => {
+  // The read call sets no revenue limit, and asks for a headcount.
+  const call = structuredClone(CALLS.find((c) => c.call_code === 'GINOP_PLUSZ-2.1.3-24')!);
+  Object.assign(call.rules.find((r) => r.condition === 'revenue')!, { applies: false });
+  const free = answer(SMALL, call.call_code, [call]);
+  assertEquals(free.results.find((r) => r.condition === 'revenue')!.answer, 'no_condition');
+  for (const t of [
+    'Nincs árbevételi küszöb.', 'A kiírásban nincs árbevételi küszöb.', 'A pályázatnak nincs árbevételi küszöbe.', 'Az árbevételre nincs küszöb.', 'Árbevételi feltétel nincs.',
+    'A felhívás nem szab árbevételi feltételt.', 'A kiírás nem ír elő minimális árbevételt.', 'Bármekkora árbevétellel elindítható.',
+    'Árbevételi korlát nem szerepel a kiírásban.', 'A kiírás nem tartalmaz árbevételi küszöböt.', 'A pályázat árbevételtől függetlenül elérhető.',
+  ]) {
+    assert(!claimsEligibility(t, free), `true here: ${t}`);
+    for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+  }
+  assert(claimsEligibility('Nincs árbevételi és létszám küszöb.', free), 'one of the two is there');
+  for (const t of ['Nincs ilyen feltétel.', 'A felhívás nem szab ilyen feltételt.', 'Nincs további követelmény.']) {
+    for (const a of [EXCLUDED, UNREAD]) assert(claimsEligibility(t, a), t);
+    assert(!claimsEligibility(t), `not about a call: ${t}`);
+  }
+});
+
+Deno.test('questions, other uses of the words, facts of the call and bad news get through', () => {
+  for (const t of [
+    'Nézd meg, hogy a cég jogosult-e.', 'A jogosult-e kérdésre nem tudok válaszolni.', 'Írasd alá a cégjegyzésre jogosult személlyel.', 'Az aláírásra jogosult neve', 'A képviseletre jogosult adatai', 'Jogosultsági feltételek',
+    'Győződj meg róla, hogy a gép megfelel az előírásnak.', 'Megfelelsz-e a feltételnek, azt a felhívás mondja meg.', 'A cég adatai kellenek. A számla megfelel.', 'A megfelelő mellékleteket töltsd fel.',
+    'Nem tudom megmondani, hogy indulhatsz-e.', 'Nézd meg, milyen más pályázaton indulhatsz.', 'Csak nagyon alacsony eredménnyel pályázhatsz.', 'A kérelmet csak elektronikusan adhatod be.', 'Hogyan adhatod be a kérelmet?',
+    'A létszámnak legalább 3 főnek kell lennie.', 'Az árbevételed nem éri el a küszöböt.', 'Az árbevételed nem elegendő.', 'A létszámod nem megfelelő.', 'Ha az árbevételed eléri a 42 857 143 Ft-ot, nézd meg újra.',
+    'Ellenőrizd, hogy a létszámod eléri-e a 3 főt.', 'Ellenőrizd, hogy a létszámod megfelelő legyen a beadáskor.', 'Megfelelő a létszámod?', 'Add meg az átlagos létszámot a cégprofilodban.',
+    'Nincs információnk az árbevételi küszöbről.', 'Nincs megadva a létszámod.', 'A saját tőkét nem ellenőriztük.', 'Nincs meg az árbevételi feltétel.', 'Az előleg mértéke 25%.', 'Az önerő legalább 30%.', 'A támogatás nem tartalmaz előleget.', 'A bérköltség nem tartalmaz járulékot az új munkavállalókra.',
+    'A projekt helyszíne nem lehet Budapest.', 'Nincs szükség önerő-igazolásra a beadáskor.', 'A kiírás nem sorolja fel a régiókat.', 'A könyvelődtől kérd el a létszám igazolását.', 'A saját tőkéd adatát nem ismerem.', 'A telephely bejegyzése 60 nappal a beadás előtt szükséges.',
+    'Kizáró ok: éves árbevétel (a kiírásban: legalább 42 857 143 Ft).', 'Rögzítettem, hogy a cég már 12 fős.', 'Szeretnéd, hogy végignézzük, mit kell előkészítened a beadásig?',
+  ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(!claimsEligibility(t, a), `${a?.verdict}: ${t}`);
+  // The closing is a fact, except for a company that is ruled out.
+  for (const t of ['2027. 05. 03-ig adhatod be.', 'A kérelmet 2027. január 5-től beadhatod.']) {
+    for (const a of [null, CLEAR, UNREAD]) assert(!claimsEligibility(t, a), t);
+    assert(claimsEligibility(t, EXCLUDED), t);
+  }
+});
+
+Deno.test("the app's own sentences are never taken for a claim", () => {
+  for (const call of CALLS) for (const p of [SMALL, FINE, {}, null]) {
+    const a = answer(p, call.call_code);
+    for (const t of [answerText(a), answerPrompt(a), answerTask(a).title, answerTask(a).description, ...a.checks]) assert(!claimsEligibility(t, a), `${call.call_code}: ${t}`);
+    assertEquals(withoutClaims(answerText(a), a), { text: answerText(a), usable: true });
+    for (const r of call.rules) for (const t of [r.requirement, r.derived_note, r.undecided_note]) assert(!claimsEligibility(t ?? '', a), t ?? '');
+  }
+  // The open points come from the data: one that reads like a claim is still ours, also when it is quoted in part.
+  const point = 'Az éves árbevételre nincs felső korlát. A bevételt a beszámoló igazolja.';
+  for (const t of [point, '- **Az éves árbevételre nincs felső korlát.**']) {
+    assert(!claimsEligibility(t, { ...EXCLUDED, checks: [point] }), t);
+    assert(claimsEligibility(t, EXCLUDED), t);
+  }
+  for (const t of [answerText(UNREAD), answerPrompt(UNREAD), ...Object.values(CONDITION_LABELS)]) assert(!claimsEligibility(t, UNREAD), t);
+});
+
+Deno.test('the claiming sentences go, the rest stays as it was', () => {
+  const keep = 'A beadási határidő 2027. 05. 03., és a támogatás aránya legfeljebb 70%.';
+  const also = 'A költségvetéshez kérj be legalább két árajánlatot.';
+  assertEquals(withoutClaims(`${keep} Nincs árbevételi küszöb. ${also}`, EXCLUDED), { text: `${keep} ${also}`, usable: true });
+  assertEquals(withoutClaims(`A létszámod megfelelő.\n\n${keep}\n- ${also}`, EXCLUDED).text, `${keep}\n- ${also}`);
+  assertEquals(withoutClaims(`**Megfelelsz. ${keep}**`, EXCLUDED).text, keep, 'no half of a bold run');
+  const clean = `# Terv\n\n\n\n${keep}\n`;
+  assertEquals(withoutClaims(clean, EXCLUDED), { text: clean, usable: true }, 'nothing is touched without a claim');
+  // What leans on a claim goes with it.
+  assertEquals(withoutClaims(`${keep} ${also} Megfelelsz. Ezért add be minél előbb. A mellékleteket PDF-ben töltsd fel.`, EXCLUDED).text, `${keep} ${also} A mellékleteket PDF-ben töltsd fel.`);
+  assertEquals(withoutClaims(`${keep} ${also} Nézzük sorban:\n- A létszámod megfelelő.`, EXCLUDED).text, `${keep} ${also}`);
+  // The sub-points of a list item too, but not the next item.
+  assertEquals(withoutClaims(`1. A cég jogosult, add be.\n   - Írd alá a kérelmet.\n2. ${also}\n   - Ebből egy legyen hazai.`, EXCLUDED).text, `2. ${also}\n   - Ebből egy legyen hazai.`);
+  assertEquals(withoutClaims('| Feltétel | Állapot |\n|---|---|\n| Létszám | Rendben van. Kérd el az igazolást. |\n| Önerő | 30% |', EXCLUDED).text, '| Feltétel | Állapot |\n|---|---|\n| Önerő | 30% |');
+  const facts = '| Önerő | Arány |\n|---|---|\n| Legalább | 30% |';
+  assertEquals(withoutClaims(`${keep}\n\n| Feltétel | Állapot |\n| :--- | :---: |\n| Létszám | ✅ |\n| Árbevétel | megfelelő |\n\n${facts}\n\n${also}`, EXCLUDED).text, `${keep}\n\n${facts}\n\n${also}`, 'a table without rows goes too');
+  assertEquals(withoutClaims(`${keep} ${also}\n\n| Feltétel | Állapot |\n|---|---|\n| Létszám | ✅ |`, EXCLUDED).text, `${keep} ${also}`);
+});
+
+// Live, 2026-12-10: "- Ezt nem ellenőriztük." stood alone after its first sentence was taken out.
+Deno.test('what is left of a point does not stand there without its subject', () => {
+  const keep = 'A beadási határidő 2027. 05. 03., és a támogatás aránya legfeljebb 70%.';
+  const a = CLEAR;
+  for (const t of ['Ezt nem ellenőriztük.', 'Erről a felhívás 4. pontja ír.', 'Ezeket nem néztük meg.']) {
+    assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, keep, t);
+    assertEquals(withoutClaims(`${keep}\n- A korábbi támogatás kizár. ${t}`, a).text, `${keep}\n- A korábbi támogatás kizár. ${t}`, 'its subject is there');
+  }
+  for (const t of ['Ezt a nyilatkozatot is csatold.', 'Ezt még nézd meg: a telephely bejegyzése.', 'Ezt az oldalt mentsd el.']) {
+    assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, `${keep}\n- ${t}`, t);
+  }
+});
+
+Deno.test('a short rest, or one smaller than what was taken out, cannot stand alone', () => {
+  for (const t of ['Megfelelsz.', 'Szia! Jó hírem van! Megfelelsz.', `A létszámod megfelelő, mert ${'a cégnél elég ember dolgozik, '.repeat(5)}és ennyi. A beadási határidő 2027. 05. 03., az arány legfeljebb 70%, és a felhívás tölthető.`]) {
+    assertEquals(withoutClaims(t, EXCLUDED).usable, false, t);
+  }
+});
+
+Deno.test('what counts as talk about the conditions', () => {
+  for (const t of ['Elég az árbevételem?', 'Hány fős létszám kell?', 'Beadhatom így?', 'Indulhatunk ezen? A cég indulhat?', 'Van saját tőke előírás?', 'Vas megyében is jó?']) assert(aboutConditions(t), t);
+  for (const t of ['Mik a feltételek?', 'Mennyi az esélyünk?']) assertEquals([aboutConditions(t, true), aboutConditions(t)], [true, false], t);
+  for (const t of ['Mennyi a határidő?', 'A megfelelő mellékleteket töltsd fel.', 'Szia!', 'Mennyi az előleg?']) assert(!aboutConditions(t, true), t);
+});

@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { HomeTopBar } from './HomeTopBar';
+import { HomeTopBar, MAX_NAME_FONT_SCALE } from './HomeTopBar';
 import { LOGO_COLORS } from '../brand/LogoMark';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
@@ -36,6 +36,13 @@ describe('HomeTopBar ("B) Idővonal")', () => {
     const mark = t.root.find((n) => typeof n.type === 'string' && n.props.testID === 'logo-mark');
     expect(mark.props['aria-hidden']).toBe(true);
     expect(contrastRatio(LOGO_COLORS.fg, LOGO_COLORS.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Measured at 320 px beside the badge: the name has 123 px and is 107 px wide at the normal size.
+  it('the name and the badge stop growing before the name is cut on a narrow phone', () => {
+    const t = render({ isPro: true });
+    for (const s of ['P-Search', 'PRO']) expect(hostText(t, s)[0].props.maxFontSizeMultiplier).toBe(MAX_NAME_FONT_SCALE);
+    expect(107 * MAX_NAME_FONT_SCALE).toBeLessThanOrEqual(123);
   });
 
   it.each([true, false])('the PRO badge only for Pro (isPro=%s), readable', (isPro) => {
