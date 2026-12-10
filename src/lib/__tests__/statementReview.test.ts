@@ -49,6 +49,19 @@ describe('reviewUpdates', () => {
     expect(updatesOf(form({ revenue: '0' })).yearly_revenue).toBe(0);
   });
 
+  it('an empty EBITDA is not written either, and a headcount of zero is', () => {
+    const u = updatesOf(form({ ebitda: '', employees: '0' }));
+    expect(u).not.toHaveProperty('ebitda');
+    expect(u.employee_count).toBe(0);
+    expect(updatesOf(form({ revenue: '', ebitda: '', equity: '', employees: '0' }))).toMatchObject({ employee_count: 0 });
+  });
+
+  it('the limits: a headcount up to a million, a year from 1990', () => {
+    expect(errorsOf(form({ employees: '1 000 000', year: '1990' }))).toBeNull();
+    expect(Object.keys(errorsOf(form({ employees: '1 000 001' }))!)).toEqual(['employees']);
+    expect(Object.keys(errorsOf(form({ year: '1989' }))!)).toEqual(['year']);
+  });
+
   it('wrong fields are named and nothing is saved', () => {
     expect(Object.keys(errorsOf(form({ revenue: '-5', ebitda: 'sok', employees: '4,5', year: '25' }))!).sort()).toEqual(['ebitda', 'employees', 'revenue', 'year']);
     expect(Object.keys(errorsOf(form({ employees: '-1' }))!)).toEqual(['employees']);
