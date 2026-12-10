@@ -46,6 +46,18 @@ describe('submissionState', () => {
     expect(at(GINOP, '2027-04-02T07:00:00Z')).toEqual({ state: 'open', opensAt: null, closesAt: '2027-05-04T10:00:00Z', nextOpensAt: null, label: '5. szakasz' });
   });
 
+  it('a window is still open in the moment it closes', () => {
+    expect(at(GINOP, '2027-02-02T11:00:00Z')).toMatchObject({ state: 'open', closesAt: '2027-02-02T11:00:00Z', label: '4. szakasz' });
+  });
+
+  it('of several later windows the one that opens first is named', () => {
+    expect(at(GINOP, '2026-11-30T12:00:00Z')).toEqual({ state: 'opens_later', opensAt: '2026-12-01T08:00:00Z', closesAt: '2027-02-02T11:00:00Z', nextOpensAt: null, label: '4. szakasz' });
+    expect(at(GINOP, '2025-09-10T00:00:00Z')).toMatchObject({ label: '3. szakasz', nextOpensAt: '2026-12-01T08:00:00Z' });
+    // The one that opens first may close last.
+    const long = [w(GINOP, 'rövid', '2027-04-02T07:00:00Z', '2027-05-04T10:00:00Z'), w(GINOP, 'hosszú', '2027-03-01T08:00:00Z', '2027-12-31T10:00:00Z')];
+    expect(submissionState(grant(GINOP), long, NOW).window?.label).toBe('hosszú');
+  });
+
   it('a call before its first window opens later, and is open from that moment', () => {
     expect(at(JTF, NOW).state).toBe('opens_later');
     expect(at(JTF, NOW).opensAt).toBe('2027-01-31T23:00:00Z');
