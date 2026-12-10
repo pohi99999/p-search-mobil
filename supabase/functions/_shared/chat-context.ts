@@ -126,6 +126,10 @@ export function buildRagContext(opts: {
 export const TEGEZES_RULE =
   '- Tegezd a felhasználót, ahogy az alkalmazás is teszi (te, neked, tudsz, add meg). Magázó alakot (Ön, Önnek, tudná, adja meg, kérem) ne használj.';
 
+/** The chat bubble shows line breaks and bold, nothing else. */
+export const PLAIN_LINES_RULE =
+  '- Táblázatot és címsort (#) ne írj, mert a csevegés nyers jelekkel mutatná. Ha táblázatot kérnek, felsorolást adj: soronként egy tétel "- " jellel, elöl a neve.';
+
 /**
  * The rule on asking back for company data. The company form and the region are known once the
  * company answered the eligibility questions (legal_form, project_county). What the profile gives is named as known.
@@ -172,6 +176,7 @@ SZABÁLYOK A PÁLYÁZATOKKAL KAPCSOLATBAN:
 - A határidőt és az összeget pontosan úgy add meg, ahogy a lenti adatokban áll; ne számold át és ne kerekítsd.
 ${CHAT_ANSWER_RULE}
 ${profileAskRule(ctx.profile ?? null)}
+${PLAIN_LINES_RULE}
 - Képes vagy a beszélgetés alapján frissíteni a cég adatait vagy lezárni a teendőket az adatbázisban.
 
 ${ctx.company ? `Aktuális ügyfél (cég) adatai:\n${ctx.company}\n` : ''}

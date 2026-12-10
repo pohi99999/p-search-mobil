@@ -44,6 +44,13 @@ Deno.test('a call we have not read, and rules that could not be read: not checke
   }
 });
 
+Deno.test('a call whose rules are missing keeps its open points out of the text: the list of what to look up is there already', () => {
+  const call = { ...CALLS.find((c) => c.call_code === 'GINOP_PLUSZ-2.1.3-24')!, rules: [] };
+  const a = grantAnswer(grant(call.call_code), [call], SMALL, NOW);
+  assertEquals([a.verdict, a.checks.length > 0], [null, true]);
+  assert(!answerText(a).includes('Ezt még nézd meg'), answerText(a));
+});
+
 Deno.test('a condition the text does not have is told so, one whose rule is off is "not checked"', () => {
   const call = structuredClone(CALLS.find((c) => c.call_code === 'GINOP_PLUSZ-2.1.3-24')!);
   call.rules.find((r) => r.condition === 'operating_result')!.active = true;

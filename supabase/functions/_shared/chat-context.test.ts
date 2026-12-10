@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import {
   buildChatSystemPrompt,
+  PLAIN_LINES_RULE,
   buildRagContext,
   chatGrantContext,
   type ChatGrant,
@@ -75,6 +76,7 @@ Deno.test('grant context: the BAY deadline is the Budapest day, the amount as on
 
 Deno.test('the prompt asks for tegezés, and its sample reply uses it', () => {
   const p = buildChatSystemPrompt({ company: '', grant: '', rag: '', tasks: '' });
+  assertEquals(p.split(PLAIN_LINES_RULE).length, 2, 'no table in the chat');
   assert(p.includes(TEGEZES_RULE));
   const sample = p.slice(p.indexOf('Példa a kimenetre:'));
   assert(sample.includes('Szeretnéd'), sample);

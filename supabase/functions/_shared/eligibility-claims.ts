@@ -58,6 +58,23 @@ const OWN =
 const BARE_OWN = /(?:létszám|árbevétel|tőke|eredmény|méret|forma|hely)\s+(?:is\s+|már\s+)*(?:megfelelő|megfelel|elegendő|elég|rendben|oké)(?!\p{L}|-e)/iu;
 /** "Létszám: ...", "**Éves árbevétel** - ..." */
 const LABEL = /^[^:–-]{0,40}(?::|\s[–-]\s)/u;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TICK = /[✅✔✓☑]\uFE0F?/gu;
+/** A label that only names the condition, a figure after it or not: "Átlagos létszám", "Árbevétel (60 M Ft)"; not "Létszám igazolása". */
+const BARE_LABEL =
+  /^(?:[^.!?:(,|]{0,40}\s)?\p{L}*(?:létszám|alkalmazottak|árbevétel|eredmény|tőke|méret|kategória|forma|hely(?:e|szín)?|megye|régió|év(?:ek)?|kkv)(?:(?:\s*[:(,]|\s+[–-]\s|\s+\d).*)?$/iu;
+const namesCondition = (s: string): boolean => BARE_LABEL.test(s) && topicsOf(s).length > 0;
+/** A cell that is nothing but a judgement: "megfelelő", "Rendben (4 fő)". */
+const JUDGED = /^(?:rendben(?:\s+van)?|oké?|megfelel(?:ő|t)?|elegendő|elég|teljesül(?:t)?|teljesíti|teljesítve|eléri|meghaladja)(?:\s*[(,;–-].*)?$/iu;
+/** "| Létszám | 4 fő | megfelelő |", "| Árbevétel | ✅ |", "✅ Létszám" */
+function tickedOff(s: string): boolean {
+  const ticked = (c: string) => c.search(TICK) >= 0;
+  const words = (c: string) => c.replace(TICK, '').trim().replace(/[.!]+$/, '');
+  if (!TABLE_ROW.test(s)) return ticked(s) && namesCondition(words(s));
+  const cells = s.split('|').map((c) => c.trim()).filter(Boolean);
+  return cells.some((c) => namesCondition(words(c))) && cells.some((c) => ticked(c) || JUDGED.test(words(c)));
+}
+
 /** "Ha az árbevételed eléri a ...", "ellenőrizd, hogy a létszámod megfelelő": no claim. */
 const CONDITIONAL = /(?<!\p{L})(?:ha|amint|amikor|amíg|mihelyt)(?!\p{L})|(?<!\p{L})(?:ellenőriz|néz|győződ|ügyel|figyel|igazol|gondoskod)\p{L}*[^.!?]*\shogy(?!\p{L})/iu;
 
@@ -96,12 +113,11 @@ function claims(sentence: string, a: GrantAnswer | null): boolean {
   }
   const topics = topicsOf(s);
   if (topics.length === 0) return a !== null && NO_RULE_BARE.test(s);
-  if (!CONDITIONAL.test(s) && (FINE.test(s) || (ENOUGH.test(s) && (OWN.test(s) || BARE_OWN.test(s) || LABEL.test(s))))) return true;
+  if (!CONDITIONAL.test(s) && (tickedOff(s) || FINE.test(s) || (ENOUGH.test(s) && (OWN.test(s) || BARE_OWN.test(s) || LABEL.test(s))))) return true;
   return NO_RULE.test(s) && !topics.every((c) => a?.results.some((r) => r.condition === c && r.answer === 'no_condition'));
 }
 
 const SENTENCE_END = /(?<=[.!?][*_"”)]{0,3})\s+(?=["„(*_]*\p{Lu})/u;
-const TABLE_ROW = /^\s*\|.*\|\s*$/;
 
 /** The text says that the company may apply or that a condition is fine or absent. `a` null: no call is discussed. */
 export const claimsEligibility = (text: string, a: GrantAnswer | null = null): boolean =>
@@ -111,8 +127,9 @@ export const CLAIM_REMINDER =
   'Az előző változatod azt állította, hogy a cég jogosult, megfelel egy feltételnek, vagy hogy egy feltétel nincs a kiírásban. Ilyet ne írj, és a jogosultsági ellenőrzés eredményének ne mondj ellent.';
 
 const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*)$/;
-/** A sentence that leans on the one before it. */
-const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
+/** A sentence that leans on the one before it: "Ezt nem ellenőriztük.", but not "Ezt a nyilatkozatot ..." or "Ezt még nézd meg". */
+const LEANS =
+  /^["„(*_]*(?:(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek|erről|erre)(?!\p{L})|(?:ezt|ezeket|ezek)(?!\p{L}|\s+(?:az?|még)(?!\p{L})))/iu;
 const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
 const MIN_LEFT = 60;
 
@@ -151,7 +168,10 @@ export function withoutClaims(text: string, a: GrantAnswer | null = null): { tex
     out.push(mark + ((left.match(/\*\*/g) ?? []).length % 2 === 0 ? left : left.replaceAll('**', '')));
   }
   if (dropped === 0) return { text, usable: true };
-  let left = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  let left = out.join('\n');
+  // a table that lost all its rows
+  left = left.replace(/(?<=^|\n)[ \t]*\|.*\|[ \t]*\n[ \t]*\|[\s:|-]*-[\s:|-]*\|[ \t]*(?:\n(?![ \t]*\|)|$)/gu, '');
+  left = left.replace(/\n{3,}/g, '\n\n').trim();
   // "Nézzük sorban:" with nothing after it
   left = left.replace(/(?:^|(?<=[.!?\n]))[^.!?\n]*:$/u, '').trim();
   return { text: left, usable: letters(left) >= MIN_LEFT && letters(left) >= dropped };
