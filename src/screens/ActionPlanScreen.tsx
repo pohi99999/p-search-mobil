@@ -31,7 +31,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
 
 
   // Egyedi hook meghívása a cégprofil azonosítóval
-  const { plans, tasks, loading: plansLoading, error, refetch, updateTaskStatus, generatePlanForMatch } = useActionPlan(profile?.id);
+  const { plans, tasks, loading: plansLoading, error, refetch, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
 
   const visiblePlans = matchId ? plans.filter(p => p.match_id === matchId) : plans;
 
@@ -82,7 +82,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     deadline: forMatch === matchId ? deadline ?? null : null,
   });
 
-  const createPlan = () => profileGate(async () => {
+  const makePlan = async () => {
     if (!profile || !matchId) return;
     setGenerating(true);
     try {
@@ -101,7 +101,17 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     } finally {
       setGenerating(false);
     }
-  });
+  };
+  const createPlan = () => profileGate(makePlan);
+
+  // Round 12-10 (Ellenőr 11521): whoever left while the plan was being made and comes back sees that it is being made,
+  // and then the plan. Before, the screen offered the button again, and a press after the request had ended made a second
+  // plan. It joins the running request (the hook sends no new one), so the company data are not asked again.
+  useEffect(() => {
+    if (profile && matchId && isPlanRunning(profile.id, matchId)) makePlan();
+    // makePlan is new on every render; this is decided once, when the company and the grant are known
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, matchId]);
 
   // Round 12-10 (A2): the user pressed "Akcióterv készítése" / "Elkészítem az akciótervet" on the screen before, so the
   // plan is made at once instead of behind a second button with the same label. Once per request (the param is cleared
@@ -115,7 +125,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     if (plansRead.current === 'loading') plansRead.current = error ? 'failed' : 'ok';
     if (!create || plansRead.current === 'no' || profileLoading || !profile || !matchId) return;
     navigation.setParams({ create: undefined });
-    if (plansRead.current === 'failed' || visiblePlans.length > 0) return;
+    if (plansRead.current === 'failed' || visiblePlans.length > 0 || generating) return;
     createPlan();
     // createPlan and visiblePlans are new on every render; the values below say when there is something to decide
     // eslint-disable-next-line react-hooks/exhaustive-deps

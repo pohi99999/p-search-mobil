@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { track } from '../services/events';
 import { ActionPlan, ActionTask, ActionTaskStatus } from '../types/database';
@@ -54,8 +54,13 @@ async function requestPlan(businessProfileId: string, matchId: string | string[]
 // while it runs gets the same answer. Cleared when it ends, so a failure can be tried again.
 const running = new Map<string, ReturnType<typeof requestPlan>>();
 
+const requestKey = (businessProfileId: string, matchId: string | string[]) => JSON.stringify([businessProfileId, matchId]);
+
+/** Is a plan of this grant being made now, asked for on this screen or on one the user has left? */
+const isPlanRunning = (businessProfileId: string, matchId: string) => running.has(requestKey(businessProfileId, matchId));
+
 function generateOnce(businessProfileId: string, matchId: string | string[]) {
-  const key = JSON.stringify([businessProfileId, matchId]);
+  const key = requestKey(businessProfileId, matchId);
   const current = running.get(key);
   if (current) return current;
   const request = requestPlan(businessProfileId, matchId).finally(() => running.delete(key));
@@ -69,8 +74,12 @@ export const useActionPlan = (businessProfileId?: string) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the last read counts: one sent before a plan was saved can answer after the one that has it.
+  const lastRead = useRef(0);
+
   const fetchPlansAndTasks = useCallback(async () => {
     if (!businessProfileId) return;
+    const read = ++lastRead.current;
     setLoading(true);
     setError(null);
     try {
@@ -82,6 +91,7 @@ export const useActionPlan = (businessProfileId?: string) => {
         .order('created_at', { ascending: false })
         .order('order_index', { referencedTable: 'action_tasks', ascending: true });
 
+      if (read !== lastRead.current) return;
       if (plansError) throw plansError;
 
       if (plansData && plansData.length > 0) {
@@ -102,9 +112,9 @@ export const useActionPlan = (businessProfileId?: string) => {
         setTasks({});
       }
     } catch (err: unknown) {
-      setError(getErrorMessage(err) || 'Hiba történt az akciótervek betöltése során.');
+      if (read === lastRead.current) setError(getErrorMessage(err) || 'Hiba történt az akciótervek betöltése során.');
     } finally {
-      setLoading(false);
+      if (read === lastRead.current) setLoading(false);
     }
   }, [businessProfileId]);
 
@@ -160,6 +170,7 @@ export const useActionPlan = (businessProfileId?: string) => {
     error,
     refetch: fetchPlansAndTasks,
     updateTaskStatus,
-    generatePlanForMatch
+    generatePlanForMatch,
+    isPlanRunning
   };
 };

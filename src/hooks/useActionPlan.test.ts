@@ -381,6 +381,50 @@ describe('useActionPlan', () => {
       expect(trackCalls('plan_created')).toEqual([['plan_created', { match_id: 'm1', n_tasks: 2 }]]);
     });
 
+    // Ellenőr 11521: the one who comes back has to see it without pressing anything.
+    it('tells whether the plan of a grant is being made, also after the one who asked has left', async () => {
+      const first = open();
+      let left: Promise<unknown>;
+      await act(async () => { left = first.result.current.generatePlanForMatch('b1', 'm1'); });
+      await act(async () => { first.unmount(); });
+      const { result } = open();
+      await act(async () => {});
+      const asked = () => [['b1', 'm1'], ['b1', 'm2'], ['b2', 'm1']].map(([b, m]) => result.current.isPlanRunning(b, m));
+      expect(asked()).toEqual([true, false, false]);
+      await act(async () => { answers[0]({ data: {}, error: null }); await left; });
+      expect(asked()).toEqual([false, false, false]);
+    });
+
+    it.each([['an empty list', { data: [], error: null }], ['an error', { data: null, error: new Error('late') }], ['no connection', null]])(
+      'a read sent before the plan was saved, answering after it with %s, does not hide the plan', async (_what, late) => {
+        const reading: ((v: unknown) => void)[] = [];
+        const answer = (resolve: (v: unknown) => void, reject: (e: unknown) => void) => { reading.push((v) => (v ? resolve(v) : reject(new Error('offline')))); };
+        const table = { select: () => table, eq: () => table, order: () => table, then: answer };
+        (supabase.from as jest.Mock).mockReturnValue(table);
+        const { result } = open();
+        await act(async () => {});
+        await act(async () => { result.current.generatePlanForMatch('b1', 'm1'); answers[0]({ data: {}, error: null }); });
+        expect(reading).toHaveLength(2);
+        await act(async () => { reading[1]({ data: [{ id: 'p1', action_tasks: [] }], error: null }); });
+        await act(async () => { reading[0](late); });
+        expect(result.current.plans).toEqual([{ id: 'p1' }]);
+        expect(result.current.error).toBeNull();
+        expect(result.current.loading).toBe(false);
+      });
+
+    it('the spinner stays until the last read answers', async () => {
+      const reading: ((v: unknown) => void)[] = [];
+      const table = { select: () => table, eq: () => table, order: () => table, then: (resolve: (v: unknown) => void) => { reading.push(resolve); } };
+      (supabase.from as jest.Mock).mockReturnValue(table);
+      const { result } = open();
+      await act(async () => {});
+      await act(async () => { result.current.refetch(); });
+      await act(async () => { reading[0]({ data: [], error: null }); });
+      expect(result.current.loading).toBe(true);
+      await act(async () => { reading[1]({ data: [], error: null }); });
+      expect(result.current.loading).toBe(false);
+    });
+
     it('another grant, and another company, has its own request', async () => {
       const { result } = open();
       await act(async () => {
