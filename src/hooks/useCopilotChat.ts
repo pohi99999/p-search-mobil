@@ -16,6 +16,9 @@ export interface Message {
 
 export const MAX_HISTORY_MESSAGES = 50;
 
+/** Round 12-10 (A5): one name everywhere ("AI pályázati Copilot", "AI asszisztens" and "Copilot" meant the same). */
+export const COPILOT_WELCOME = 'Szia! A Copilot vagyok, a P-Search AI-segítője. Miben segíthetek a felkészülésben?';
+
 export const CHAT_HISTORY_KEY_PREFIX = '@copilot_chat_history_';
 
 export const getChatHistoryStorageKey = (userId: string, matchId: string | null) =>
@@ -36,7 +39,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'welcome',
-      text: 'Szia! Én vagyok a P-Search AI asszisztense. Miben segíthetek a pályázati felkészülésed során?',
+      text: COPILOT_WELCOME,
       sender: 'ai',
       created_at: new Date().toISOString()
     }
@@ -79,7 +82,8 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
         if (stored) {
           const parsed: unknown = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            setMessages(parsed as Message[]);
+            // a chat saved before 12-10 starts with the old greeting, under the old name
+            setMessages((parsed as Message[]).map((m) => (m.id === 'welcome' ? { ...m, text: COPILOT_WELCOME } : m)));
           }
         }
       } catch (err) {
@@ -100,10 +104,10 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     });
   }, [messages, matchId, userId]);
 
-  const handleSend = async () => {
-    if (!inputText.trim()) return;
-
-    const userText = inputText.trim();
+  /** Sends the text as the user's message; a draft in the input other than this text stays there. */
+  const sendText = async (text: string) => {
+    const userText = text.trim();
+    if (!userText) return;
 
     // The whole send runs inside try: anything that throws (2026-10-19 it was a missing global
     // `crypto` on the device, before the request even left) must surface as an error message in
@@ -117,7 +121,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
       };
 
       setMessages(prev => [...prev, userMessage]);
-      setInputText('');
+      setInputText(draft => (draft.trim() === userText ? '' : draft));
       setIsTyping(true);
 
       // Supabase Edge Function meghívása a valós AI válaszért
@@ -181,6 +185,8 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     }
   };
 
+  const handleSend = () => sendText(inputText);
+
   return {
     messages,
     setMessages,
@@ -188,6 +194,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     setInputText,
     isTyping,
     setIsTyping,
-    handleSend
+    handleSend,
+    sendText
   };
 }

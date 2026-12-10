@@ -38,6 +38,9 @@ jest.mock('../../lib/supabase', () => ({
 // Provide timers mock to resolve tearing down issues with setTimeout used inside React Native Paper and FlatList components
 jest.useFakeTimers();
 
+// The list's footer is a React element in a prop; its _owner points back into the tree.
+const treeText = (c: renderer.ReactTestRenderer) => JSON.stringify(c.toJSON(), (key, value) => (key === '_owner' ? undefined : value));
+
 describe('CopilotChatScreen Error Handling', () => {
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -82,8 +85,8 @@ describe('CopilotChatScreen Error Handling', () => {
       jest.runAllTimers();
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
-    expect(treeStr).toContain('Sajnálom, most nem érem el a P-Search asszisztenst. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.');
+    const treeStr = treeText(component!);
+    expect(treeStr).toContain('Sajnálom, a Copilot most nem érhető el. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.');
   });
 
 
@@ -120,8 +123,8 @@ describe('CopilotChatScreen Error Handling', () => {
       jest.runAllTimers();
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
-    expect(treeStr).toContain('Sajnálom, most nem érem el a P-Search asszisztenst. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.');
+    const treeStr = treeText(component!);
+    expect(treeStr).toContain('Sajnálom, a Copilot most nem érhető el. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.');
   });
 
   it('should display an error message if data.error is returned', async () => {
@@ -157,8 +160,8 @@ describe('CopilotChatScreen Error Handling', () => {
       jest.runAllTimers();
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
-    expect(treeStr).toContain('Sajnálom, most nem érem el a P-Search asszisztenst. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.');
+    const treeStr = treeText(component!);
+    expect(treeStr).toContain('Sajnálom, a Copilot most nem érhető el. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.');
   });
 
   it('should display a fallback error message if reply is empty', async () => {
@@ -194,7 +197,7 @@ describe('CopilotChatScreen Error Handling', () => {
       jest.runAllTimers();
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
+    const treeStr = treeText(component!);
     expect(treeStr).toContain('Sajnálom, hiba történt az AI válasz generálása során. Kérlek, próbáld újra!');
   });
 
@@ -229,9 +232,9 @@ describe('CopilotChatScreen Error Handling', () => {
       jest.runAllTimers();
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
+    const treeStr = treeText(component!);
     expect(treeStr).toContain('Sajnálom, egyedi hiba történt');
-    expect(treeStr).not.toContain('most nem érem el a P-Search asszisztenst');
+    expect(treeStr).not.toContain('a Copilot most nem érhető el');
   });
 });
 
@@ -360,10 +363,10 @@ describe('CopilotChatScreen Chat History Persistence', () => {
       );
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
+    const treeStr = treeText(component!);
     expect(treeStr).toContain('Korábbi kérdésem');
     expect(treeStr).toContain('Korábbi AI válasz');
-    expect(treeStr).not.toContain('Szia! Én vagyok a P-Search AI asszisztense');
+    expect(treeStr).not.toContain('Szia! A Copilot vagyok');
     expect(AsyncStorage.getItem).toHaveBeenCalledWith(expect.stringContaining('test-match-id'));
 
     await renderer.act(async () => {
@@ -420,8 +423,8 @@ describe('CopilotChatScreen Chat History Persistence', () => {
       );
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
-    expect(treeStr).toContain('Szia! Én vagyok a P-Search AI asszisztense');
+    const treeStr = treeText(component!);
+    expect(treeStr).toContain('Szia! A Copilot vagyok');
 
     await renderer.act(async () => {
       component.unmount();
@@ -438,8 +441,8 @@ describe('CopilotChatScreen Chat History Persistence', () => {
       );
     });
 
-    const treeStr = JSON.stringify(component!.toJSON());
-    expect(treeStr).toContain('Szia! Én vagyok a P-Search AI asszisztense');
+    const treeStr = treeText(component!);
+    expect(treeStr).toContain('Szia! A Copilot vagyok');
 
     await renderer.act(async () => {
       component.unmount();

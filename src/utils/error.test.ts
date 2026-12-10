@@ -57,14 +57,14 @@ describe('formatChatErrorMessage', () => {
   it('wraps the error message in a standard format if it does not contain "Sajnálom"', () => {
     const error = new Error('Valami rosszul sült el');
     expect(formatChatErrorMessage(error)).toBe(
-      'Sajnálom, most nem érem el a P-Search asszisztenst. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.'
+      'Sajnálom, a Copilot most nem érhető el. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.'
     );
   });
 
   it('uses a fallback message if the extracted error message is empty', () => {
     const error = new Error('');
     expect(formatChatErrorMessage(error)).toBe(
-      'Sajnálom, most nem érem el a P-Search asszisztenst. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.'
+      'Sajnálom, a Copilot most nem érhető el. Ellenőrizd az internetkapcsolatot, és küldd el újra a kérdést.'
     );
   });
 });

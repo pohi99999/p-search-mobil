@@ -6,6 +6,7 @@ import { CopilotChatScreen } from '../CopilotChatScreen';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
 
+jest.mock('../../hooks/useMatchGrant', () => ({ useMatchGrant: () => null }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: jest.fn(), navigate: jest.fn() }), useRoute: () => ({ params: undefined }) }));
 jest.mock('../../context/BillingContext', () => ({
   useBilling: () => ({ packages: [], purchasePackage: jest.fn(), restorePurchases: jest.fn(), isLoading: false, isPro: false }),
@@ -41,7 +42,8 @@ describe('screen claims', () => {
   it('the Copilot header says what it is for, not "Aktív és intelligens segítség"', async () => {
     const nav = { canGoBack: () => true, goBack: jest.fn(), navigate: jest.fn() } as any;
     const tree = await renderTree(<CopilotChatScreen navigation={nav} route={{ key: 'c', name: 'CopilotChat', params: { matchId: 'm1' } } as any} />);
-    expect(JSON.stringify(tree.toJSON())).not.toContain('Aktív és intelligens segítség');
+    // the list's footer is a React element in a prop; its _owner points back into the tree
+    expect(JSON.stringify(tree.toJSON(), (key, value) => (key === '_owner' || key === 'type' ? undefined : value))).not.toContain('Aktív és intelligens segítség');
     const subtitle = tree.root.findAll((n) => n.props.children === 'Kérdezz a kiválasztott pályázatról' && n.props.style)[0];
     expect(subtitle).toBeDefined();
     expect(contrastRatio(textColor(subtitle.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);

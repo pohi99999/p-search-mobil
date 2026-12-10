@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface, IconButton } from 'react-native-paper';
 import { useProfile } from '../context/ProfileContext';
 import { useCopilotChat, Message } from '../hooks/useCopilotChat';
+import { useMatchGrant } from '../hooks/useMatchGrant';
+import { formatDeadline } from '../lib/deadline';
 import { splitBold } from '../lib/inlineBold';
 
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -10,6 +12,12 @@ import { RootStackParamList } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
 import { tokens } from '../config/tokens';
 
+
+/**
+ * Round 12-10 (A5): the first question in one tap. They ask about the listing, not for a verdict on the company
+ * ("Jogosult a cégem?" would invite a yes the AI cannot vouch for).
+ */
+export const STARTER_QUESTIONS = ['Milyen feltételeknek kell megfelelnem?', 'Milyen iratok kellenek?', 'Mennyi önerő kell?'];
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CopilotChat'>;
 
@@ -77,8 +85,13 @@ export function CopilotChatScreen({ route, navigation }: Props) {
     inputText,
     setInputText,
     isTyping,
-    handleSend
+    handleSend,
+    sendText
   } = useCopilotChat(matchId, profile?.id);
+  const grant = useMatchGrant(matchId);
+  const deadline = grant ? formatDeadline(grant.deadline) : null;
+  // Only about a grant, and only until the first question of this chat.
+  const showStarters = !!matchId && !isTyping && !messages.some((m) => m.sender === 'user');
 
   // Automatikus görgetés a lista aljára, ha új üzenet érkezik vagy az AI gépel
   useEffect(() => {
@@ -105,8 +118,14 @@ export function CopilotChatScreen({ route, navigation }: Props) {
           accessibilityLabel="Vissza"
         />
         <View style={styles.headerTextContainer}>
-          <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>AI pályázati Copilot</Text>
-          <Text variant="bodySmall" style={styles.headerSubtitle}>Kérdezz a kiválasztott pályázatról</Text>
+          <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>Copilot</Text>
+          {/* The grant under discussion by name: "a kiválasztott pályázat" did not say which one. */}
+          <Text variant="bodySmall" style={styles.headerSubtitle} numberOfLines={2} testID="copilot-grant-title">
+            {grant?.title ?? (matchId ? 'Kérdezz a kiválasztott pályázatról' : 'Kérdezz a felkészülésről')}
+          </Text>
+          {deadline && deadline.tone !== 'unknown' ? (
+            <Text variant="bodySmall" style={styles.headerDeadline} testID="copilot-grant-deadline">{deadline.label}</Text>
+          ) : null}
         </View>
       </View>
 
@@ -121,8 +140,22 @@ export function CopilotChatScreen({ route, navigation }: Props) {
             <View style={styles.typingContainer}>
               <Surface style={styles.typingBubble} elevation={1}>
                 <ActivityIndicator size="small" color={BRAND_BLUE} style={styles.typingIndicator} />
-                <Text style={styles.typingText}>Az asszisztens gépel...</Text>
+                <Text style={styles.typingText}>A Copilot válaszol...</Text>
               </Surface>
+            </View>
+          ) : showStarters ? (
+            <View style={styles.starters} testID="copilot-starters">
+              {STARTER_QUESTIONS.map((q) => (
+                <Pressable
+                  key={q}
+                  onPress={() => sendText(q)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Kérdés küldése: ${q}`}
+                  style={({ pressed }) => [styles.starter, pressed && styles.starterPressed]}
+                >
+                  <Text variant="bodyMedium" style={styles.starterText}>{q}</Text>
+                </Pressable>
+              ))}
             </View>
           ) : null
         }
@@ -169,7 +202,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 8,
     backgroundColor: tokens.surface,
     borderBottomWidth: 1,
     borderBottomColor: tokens.line,
@@ -182,9 +215,33 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: tokens.heading,
   },
-  // #4CAF50 was 2.78:1 on white; #2E7D32 keeps the green and is 5.13:1.
+  // Not the green of tokens.good (it was, under a general line): on a grant's title it would read as "you are eligible".
   headerSubtitle: {
-    color: tokens.good,
+    color: tokens.ink,
+    fontWeight: '600',
+  },
+  headerDeadline: {
+    color: tokens.ink2,
+  },
+  starters: {
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 10,
+  },
+  starter: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: tokens.lineStrong,
+  },
+  starterPressed: {
+    backgroundColor: tokens.surface2,
+  },
+  starterText: {
+    color: tokens.accentInk,
     fontWeight: '600',
   },
   listContent: {
@@ -238,7 +295,7 @@ const styles = StyleSheet.create({
     color: tokens.bad,
   },
   timestampText: {
-    fontSize: 10,
+    fontSize: 12,
     marginTop: 4,
     alignSelf: 'flex-end',
   },
@@ -292,7 +349,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   sourcesTitle: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: 'bold',
     color: tokens.ink3,
     marginBottom: 4,
@@ -314,7 +371,7 @@ const styles = StyleSheet.create({
   },
   sourceTagText: {
     flexShrink: 1,
-    fontSize: 11,
+    fontSize: 12,
     color: tokens.ink2,
     fontWeight: '600',
   }
