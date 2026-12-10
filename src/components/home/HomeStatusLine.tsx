@@ -1,9 +1,10 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon, Text } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import type { TrialCountdown } from '../../lib/trialCountdown';
 import type { GrantFreshness } from '../../lib/homeStatusText';
 import { shortDay } from '../../lib/homeSummary';
+import { REQUIRED_TESTER_DAYS } from '../../hooks/useTesterDays';
 import { tokens } from '../../config/tokens';
 
 interface Props {
@@ -12,26 +13,29 @@ interface Props {
   freshness: GrantFreshness | null;
   /** Matches newer than the previous visit. */
   newCount: number;
+  /** The closed test's active days so far; null when there is nothing to show (useTesterDays). */
+  testerDays?: number | null;
 }
 
 /**
- * One status line instead of three blocks ("B) Idővonal", 4th quick fix): the calm trial, the grant list's freshness
- * and the new matches. Nothing is shown when there is nothing to say; a failed read is never a guess.
+ * One quiet line under the funnel: the calm trial, the new matches, the grant list's freshness and the closed test's
+ * days. "B) Idővonal" made it one line instead of three blocks; round 12-10 (A4) took its box away and moved the
+ * tester card into it. Nothing is shown when there is nothing to say; a failed read is never a guess.
  */
-export function HomeStatusLine({ countdown, freshness, newCount }: Props) {
+export function HomeStatusLine({ countdown, freshness, newCount, testerDays = null }: Props) {
   const trial = countdown && countdown.state === 'running' && !countdown.soon ? `Pro-próba: még ${countdown.daysLeft} nap` : null;
   const day = freshness ? shortDay(freshness.updatedAt) : null;
   const parts: { key: string; text: string; style: object }[] = [];
   if (trial) parts.push({ key: 'trial', text: trial, style: styles.good });
   if (newCount > 0) parts.push({ key: 'new', text: `${newCount} új`, style: styles.accent });
-  if (day) parts.push({ key: 'fresh', text: `frissítve ${day}`, style: styles.muted });
+  if (day) parts.push({ key: 'fresh', text: `${parts.length === 0 ? 'Frissítve' : 'frissítve'} ${day}`, style: styles.muted });
+  if (testerDays !== null) parts.push({ key: 'tester', text: `Béta-teszt: ${testerDays}/${REQUIRED_TESTER_DAYS} nap`, style: styles.muted });
   if (parts.length === 0) return null;
   return (
     <View style={styles.row} testID="home-status-line">
-      <Icon source="clock-outline" size={18} color={tokens.ink2} />
-      <Text variant="bodyMedium" style={styles.text}>
+      <Text style={styles.text}>
         {parts.map((p, i) => (
-          <Text key={p.key} variant="bodyMedium" style={p.style} testID={`home-status-${p.key}`}>
+          <Text key={p.key} style={p.style} testID={`home-status-${p.key}`}>
             {i > 0 ? ' · ' : ''}
             {p.text}
           </Text>
@@ -42,18 +46,8 @@ export function HomeStatusLine({ countdown, freshness, newCount }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: tokens.surface2,
-  },
-  text: { flex: 1, color: tokens.ink2 },
+  row: { marginHorizontal: 18, marginTop: 6 },
+  text: { fontSize: 13, lineHeight: 18, color: tokens.ink2 },
   good: { color: tokens.good, fontWeight: '600' },
   accent: { color: tokens.accentInk, fontWeight: '600' },
   muted: { color: tokens.ink2 },

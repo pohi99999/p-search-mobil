@@ -29,6 +29,7 @@ import { ProfileProvider } from './src/context/ProfileContext';
 import { WebNotifier } from './src/components/WebNotifier';
 import { WebFrame } from './src/components/WebFrame';
 import { withTabBar } from './src/components/withTabBar';
+import { screenFrameLayout } from './src/components/ScreenFrame';
 
 import type { RootStackParamList } from './src/types/navigation';
 import { SCREEN_TITLES } from './src/config/screenTitles';
@@ -97,7 +98,7 @@ export default function App() {
         <EmailConfirmationGate>
         <NavigationContainer ref={navigationRef} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
           <WebFrame wide={routeName === 'Home'} full={!session?.user}>
-          <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Navigator screenOptions={{ headerShown: false }} screenLayout={screenFrameLayout}>
             {session && session.user ? (
               <>
                 <Stack.Screen name="Home" component={HomeTab} options={{ title: SCREEN_TITLES.Home }} />
