@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { grantKindLabel } from '../lib/grantKind';
-import { AWAITS_SCORE } from '../lib/awaitingScore';
+import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import type { DeadlineInfo } from '../lib/deadline';
 import { grantDeadline } from '../lib/grantSchedule';
@@ -23,6 +23,9 @@ export const NEW_BADGE_BG = tokens.fill;
  * cooler surface and a thin outline mark the older result, and the text says so.
  */
 export const STALE_CARD_BG = tokens.surface2;
+
+/** Round 12-10 (Marveen 11533): we have not read this call. Quiet: it is not a fault of the grant. */
+export const CONDITIONS_UNREAD = 'Feltételek: még nem ellenőriztük';
 
 interface MatchCardProps {
   item: MatchWithGrant;
@@ -76,6 +79,8 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
   const excluded = item.exclusion_reason ?? null;
   const waits = !excluded && item.awaits_score === true;
   const unscored = !!excluded || waits;
+  // Not on a closed grant, nor where the last search did check it and stored the reason.
+  const unread = item.conditions_unread === true && deadline.tone !== 'expired' && !storedAsExcluded(item);
   const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
   // One name for the whole open area: what it shows, in reading order.
   const spoken = [
@@ -87,6 +92,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
     stale ? staleLine : unscored ? null : `Egyezés ${item.match_score}%`,
     waits ? AWAITS_SCORE : null,
     amount ? `Összeg: ${amount.spoken}` : null,
+    unread ? CONDITIONS_UNREAD : null,
   ]
     .filter(Boolean)
     .join('. ');
@@ -169,17 +175,32 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
           </View>
         </View>
       </TouchableRipple>
-      {rank !== undefined && (
-        <MatchFeedback
-          matchId={item.id}
-          grantId={item.grant_id}
-          score={item.match_score}
-          rank={rank}
-          initial={item.feedback ?? null}
-          style={styles.feedback}
-          quiet
-        />
-      )}
+      <View style={styles.foot}>
+        {/* Beside the two icons, so the card does not grow. Read out with the open area's name, not again here. */}
+        {unread ? (
+          <Text
+            variant="bodySmall"
+            style={styles.unread}
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            testID="match-conditions-unread"
+          >
+            {CONDITIONS_UNREAD}
+          </Text>
+        ) : null}
+        {rank !== undefined && (
+          <MatchFeedback
+            matchId={item.id}
+            grantId={item.grant_id}
+            score={item.match_score}
+            rank={rank}
+            initial={item.feedback ?? null}
+            style={styles.feedback}
+            quiet
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -298,10 +319,25 @@ const styles = StyleSheet.create({
     flex: 1,
     color: tokens.ink,
   },
+  // It wraps only when an answer could not be saved: that message takes the line under the text.
+  foot: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  unread: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 120,
+    color: tokens.ink2,
+    paddingLeft: 14,
+    paddingBottom: 6,
+  },
   // The two 44 px icons at the card's bottom right, under the open area.
   feedback: {
     marginTop: 0,
-    alignSelf: 'flex-end',
+    flexShrink: 1,
     paddingRight: 8,
     paddingBottom: 6,
   },

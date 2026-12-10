@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
-import { MatchCard, NEW_BADGE_BG, STALE_CARD_BG, dayBoxColors, dayBoxText } from '../MatchCard';
+import { CONDITIONS_UNREAD, MatchCard, NEW_BADGE_BG, STALE_CARD_BG, dayBoxColors, dayBoxText } from '../MatchCard';
 import { QUIET_SELECTED_BG } from '../MatchFeedback';
 import { formatDeadline } from '../../lib/deadline';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
@@ -281,5 +281,39 @@ describe('round 12-10 (C3): a match without a percentage', () => {
     for (const over of [{ exclusion_reason: REASON }, { match_score: 0, awaits_score: true }]) {
       for (const { text, ratio } of textContrasts(render({ item: match(over) }).t, tokens.surface)) expect([text, ratio >= 4.5]).toEqual([text, true]);
     }
+  });
+});
+
+// Round 12-10 (Marveen 11533): a call we have not read says so, quietly, beside the two icons.
+describe('MatchCard, conditions not checked yet', () => {
+  const unread = (over: Partial<MatchWithGrant> = {}, grants: Record<string, unknown> = {}) => render({ item: match({ conditions_unread: true, ...over }, grants), rank: 1 }).t;
+  const shown = (t: renderer.ReactTestRenderer) => host(t, 'match-conditions-unread').map(textOf);
+
+  it('says it on the card and in its name, once for a screen reader', () => {
+    const t = unread();
+    expect(shown(t)).toEqual([CONDITIONS_UNREAD]);
+    expect(open(t).props.accessibilityLabel.split('. ').filter((s: string) => s === CONDITIONS_UNREAD)).toHaveLength(1);
+    expect(host(t, 'match-conditions-unread')[0].props).toMatchObject({ 'aria-hidden': true, importantForAccessibility: 'no-hide-descendants' });
+  });
+
+  it('stands in the row of the two icons, outside the open area, so the card does not grow', () => {
+    const line = host(unread(), 'match-conditions-unread')[0];
+    let row = line.parent;
+    while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== 'row') row = row.parent;
+    expect(row!.findAll((n) => n.props.testID === 'feedback-useful-m1').length).toBeGreaterThan(0);
+    expect(row!.findAll((n) => n.props.testID === 'match-card-open')).toHaveLength(0);
+  });
+
+  it('is quiet (the secondary text colour), and readable on both card surfaces', () => {
+    expect(textColor(host(unread(), 'match-conditions-unread')[0].props.style)).toBe(tokens.ink2);
+    for (const bg of [tokens.surface, STALE_CARD_BG]) expect(contrastRatio(tokens.ink2, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('is not there for a call we have read, a closed grant, or one the last search did check', () => {
+    expect(shown(render({ rank: 1 }).t)).toEqual([]);
+    expect(shown(unread({}, { deadline: day(-2) }))).toEqual([]);
+    const stored = unread({ match_score: 0, match_reasoning: 'Kizáró ok: a megvalósítás helye' });
+    expect(shown(stored)).toEqual([]);
+    expect(open(stored).props.accessibilityLabel).not.toContain(CONDITIONS_UNREAD);
   });
 });

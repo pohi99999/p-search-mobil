@@ -3,7 +3,7 @@ import { join } from 'path';
 import type { BusinessProfile } from '../../types/database';
 import type { MatchWithGrant } from '../../hooks/useHomeData';
 import type { CallText } from '../eligibility';
-import { excludedLast, grantEligibility, withExclusions } from '../matchExclusion';
+import { conditionsUnread, excludedLast, grantEligibility, withExclusions } from '../matchExclusion';
 import { sortMatches } from '../matchSort';
 import { sortFreshFirst } from '../matchStatus';
 import { withoutWeakMatches } from '../matchVisibility';
@@ -62,6 +62,14 @@ describe('the list', () => {
     expect(withoutWeakMatches(withExclusions([club], CALLS, SMALL, NOW), new Set())).toEqual([]);
     expect(withExclusions([{ id: 'x', grants: null }], CALLS, SMALL, NOW)).toEqual([{ id: 'x', grants: null, exclusion_reason: null }]);
     expect(excludedLast([])).toEqual([]);
+  });
+
+  it('marks the calls we have not read, and none when no call could be read at all', () => {
+    const marks = (calls: CallText[]) => withExclusions(ROWS, calls, SMALL, NOW).map((r) => [r.id, r.conditions_unread]);
+    expect(Object.fromEntries(marks(CALLS))).toEqual({ g213: undefined, k510: undefined, a: true, b: true, weak: true });
+    expect(marks([]).filter(([, unread]) => unread)).toEqual([]);
+    expect(conditionsUnread(null, CALLS)).toBe(false);
+    expect(conditionsUnread({ source_url: link('NINCS-1.1.1-26') }, CALLS)).toBe(true);
   });
 
   it('today is the day on the device: a New Year may have closed one more year', () => {
