@@ -1,0 +1,213 @@
+// Round 12-10, C3: a grant whose call surely rules the company out takes no scoring place, is not sent to the model, and
+// is stored with its reason and 0 points. Run on the real entry (runMatchingForProfile), over a fake PostgREST that
+// returns only the columns a select asks for; the rules are the rows the migration inserts (callTexts.json).
+import { assert, assertEquals, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { runMatchingForProfile } from "./matching.ts";
+import { isVisibleMatch } from "./digest.ts";
+import { loadExclusionCheck } from "./exclusion-check.ts";
+
+type Row = Record<string, unknown>;
+const CALLS = JSON.parse(await Deno.readTextFile(new URL("../../../src/lib/__tests__/fixtures/callTexts.json", import.meta.url))) as Row[];
+const link = (code: string) => `https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=${encodeURIComponent(code)}`;
+
+interface World {
+  profile?: Row;
+  grants: Row[];
+  matches?: Row[];
+  chunks?: string[];
+  windows?: Row[];
+  /** The columns or tables of the migration are missing. */
+  old?: "profile" | "calls" | "throws";
+  /** What the model gives; null = the call fails. */
+  score?: number | null;
+}
+
+const NEW_COLUMNS = /avg_headcount|project_county|operating_result/;
+
+/** Splits a select list at its top-level commas. */
+function columnsOf(select: string): string[] {
+  const out: string[] = [];
+  let depth = 0, word = "";
+  for (const ch of select) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) { out.push(word.trim()); word = ""; } else word += ch;
+  }
+  return [...out, word.trim()];
+}
+
+/** The row as PostgREST gives it for this select: the asked columns only, inside an embedded list too. */
+function pick(row: Row, select: string): Row {
+  return Object.fromEntries(columnsOf(select).map((c) => {
+    const [, name, nested] = c.match(/^(\w+)(?::\w+\((.*)\))?$/)!;
+    const value = row[name] ?? null;
+    return [name, nested && Array.isArray(value) ? value.map((v) => pick(v as Row, nested)) : value];
+  }));
+}
+
+async function search(w: World) {
+  const tables: Record<string, Row[]> = {
+    business_profiles: [{ id: "b0", project_county: "Heves", yearly_revenue: 1 }, { id: "b1", company_name: "Minta Kft.", employee_count: null, yearly_revenue: null, net_revenue: null, ...w.profile }],
+    grants: w.grants,
+    grant_call_texts: CALLS,
+    grant_windows: w.windows ?? [],
+    grant_matches: (w.matches ?? []).map((m) => ({ business_id: "b1", status: "new", feedback: null, ...m })),
+  };
+  const prompts: string[] = [];
+  const embedded: string[] = [];
+  const supabase = {
+    rpc: () => Promise.resolve({ data: (w.chunks ?? []).map((grant_id) => ({ grant_id })), error: null }),
+    from(table: string) {
+      if (w.old === "throws" && table === "grant_call_texts") throw new TypeError("no such table");
+      const tests: ((r: Row) => boolean)[] = [];
+      let select = "", patch: Row | null = null, max = Infinity;
+      const answer = () => {
+        if (w.old === "calls" && table === "grant_call_texts") return { data: null, error: { code: "PGRST205" } };
+        if (w.old === "profile" && table === "business_profiles" && NEW_COLUMNS.test(select)) return { data: null, error: { code: "42703" } };
+        const rows = tables[table].filter((r) => tests.every((t) => t(r))).slice(0, max);
+        if (patch) rows.forEach((r) => Object.assign(r, patch));
+        return { data: rows.map((r) => pick(r, select)), error: null };
+      };
+      const b = {
+        select(c: string) { select = c; return b; },
+        update(p: Row) { patch = p; return b; },
+        eq(c: string, v: unknown) { tests.push((r) => r[c] === v); return b; },
+        in(c: string, ids: unknown[]) { tests.push((r) => ids.includes(r[c])); return b; },
+        is(c: string, v: null) { tests.push((r) => (r[c] ?? null) === v); return b; },
+        not(c: string, _op: string, list: string) { tests.push((r) => !list.includes(`"${r[c]}"`)); return b; },
+        gt(c: string, v: string) { tests.push((r) => String(r[c] ?? "") > v); return b; },
+        or: () => b,
+        order: () => b,
+        limit(n: number) { max = n; return b; },
+        single() { const a = answer(); return Promise.resolve(a.data ? { data: a.data[0] ?? null, error: null } : a); },
+        upsert(rows: Row[]) {
+          for (const row of rows) {
+            const had = tables[table].find((r) => r.business_id === row.business_id && r.grant_id === row.grant_id);
+            if (had) Object.assign(had, row);
+            else tables[table].push({ status: "new", feedback: null, ...row });
+          }
+          return Promise.resolve({ error: null });
+        },
+        then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve().then(answer).then(ok, ko),
+      };
+      return b;
+    },
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((url: unknown, init?: RequestInit) => {
+    const body = String(init?.body ?? "");
+    if (String(url).includes("embedContent")) {
+      embedded.push(JSON.parse(body).content.parts[0].text);
+      return Promise.resolve(new Response(JSON.stringify({ embedding: { values: Array(768).fill(0.1) } }), { status: 200 }));
+    }
+    const prompt = JSON.parse(body).contents[0].parts[0].text as string;
+    prompts.push(prompt);
+    if (w.score === null) return Promise.resolve(new Response("{}", { status: 400 }));
+    const scored = [...prompt.matchAll(/^id: (.+)$/gm)].map((m) => ({ grant_id: m[1], match_score: w.score ?? 70, match_reasoning: "Illik." }));
+    return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(scored) }] }, finishReason: "STOP" }] }), { status: 200 }));
+  }) as typeof fetch;
+  try {
+    // deno-lint-ignore no-explicit-any
+    const summary = await runMatchingForProfile(supabase as any, "b1", "key");
+    return { summary, stored: tables.grant_matches, prompts, embedded, sent: prompts.flatMap((p) => [...p.matchAll(/^id: (.+)$/gm)].map((m) => m[1])) };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+const grant = (id: string, code?: string): Row => ({ id, title: `GINOP ${id}`, deadline: null, eligibility_criteria: "Mikrovállalkozás", source_url: code ? link(code) : null });
+const others = (n: number) => Array.from({ length: n }, (_, i) => grant(`g${i}`));
+const G213 = grant("g213", "GINOP_PLUSZ-2.1.3-24");
+const K510 = grant("k510", "KEHOP_PLUSZ-5.1.0-26");
+/** Surely out of 2.1.3 (revenue) and 5.1.0 (county). */
+const SMALL = { yearly_revenue: 5000000, project_county: "Vas" };
+const row = (rows: Row[], id: string) => rows.find((r) => r.grant_id === id);
+
+Deno.test("a surely excluded grant takes none of the 12 places, is not scored, and is stored with its reason and 0 points", async () => {
+  const r = await search({ profile: SMALL, grants: [...others(14), G213], chunks: ["g5", "g213"] });
+  assertEquals(r.sent, ["g5", "g0", "g1", "g2", "g3", "g4", "g6", "g7", "g8", "g9", "g10", "g11"], "the model gets 12 others");
+  assertEquals(r.summary, { candidates: 12, scored: 12, inserted: 12, skippedLowScore: 0, excluded: 1 });
+  const out = row(r.stored, "g213")!;
+  assertEquals(out.match_score, 0);
+  assertEquals(String(out.match_reasoning).startsWith("Kizáró ok: éves árbevétel (a kiírásban: legalább 42 857 143 Ft, a profilodban: 5"), true, String(out.match_reasoning));
+  assertEquals(out.status, "new");
+});
+
+Deno.test("the match stored earlier with a high score is overwritten and stays among the current ones", async () => {
+  const before = [{ grant_id: "g213", match_score: 60, match_reasoning: "Jó.", status: "stale" }, { grant_id: "regi", match_score: 80 }];
+  const r = await search({ profile: SMALL, grants: [G213, ...others(2)], matches: before, chunks: ["g213"] });
+  assertEquals([row(r.stored, "g213")!.match_score, row(r.stored, "g213")!.status], [0, "new"]);
+  assertEquals(row(r.stored, "regi")!.status, "stale");
+});
+
+Deno.test("an unknown value excludes nothing: the grant is scored as before", async () => {
+  for (const profile of [{}, { yearly_revenue: null, employee_count: 3 }]) {
+    const r = await search({ profile, grants: [G213, K510, ...others(2)] });
+    assertEquals(r.sent, ["g213", "k510", "g0", "g1"]);
+    assertEquals(r.summary.excluded, 0);
+  }
+});
+
+Deno.test("a rejected grant stays out even when it is excluded too", async () => {
+  const r = await search({ profile: SMALL, grants: [G213, K510, ...others(1)], matches: [{ grant_id: "g213", match_score: 60, feedback: "not_relevant" }] });
+  assertEquals(r.sent, ["g0"]);
+  assertEquals(r.summary.excluded, 1);
+  assertEquals(row(r.stored, "g213")!.match_score, 60);
+});
+
+Deno.test("only excluded grants: stored without a scoring call", async () => {
+  const r = await search({ profile: SMALL, grants: [G213, K510], score: null });
+  assertEquals(r.prompts.length, 0);
+  assertEquals(r.summary, { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 2 });
+  assertEquals(r.stored.map((m) => m.grant_id), ["g213", "k510"]);
+});
+
+Deno.test("behind the 12th place nobody is looked at, so no far-off exclusion lands in the list", async () => {
+  const r = await search({ profile: SMALL, grants: [...others(13), G213] });
+  assertEquals(r.summary.excluded, 0);
+  assertEquals(row(r.stored, "g213"), undefined);
+});
+
+Deno.test("a database older than the migration, or any failed read: the search runs as before", async () => {
+  for (const old of ["profile", "calls", "throws"] as const) {
+    const r = await search({ profile: SMALL, grants: [G213, ...others(2)], old });
+    assertEquals(r.sent, ["g213", "g0", "g1"], old);
+    assertEquals(r.summary, { candidates: 3, scored: 3, inserted: 3, skippedLowScore: 0, excluded: 0 }, old);
+  }
+});
+
+Deno.test("the weekly e-mail leaves the excluded grant out", async () => {
+  const r = await search({ profile: SMALL, grants: [G213, ...others(1)] });
+  const visible = r.stored.map((m) => [m.grant_id, isVisibleMatch({ ...m, id: "m", created_at: "2026-12-10T10:00:00Z", grants: { id: m.grant_id, title: "GINOP" } } as unknown as Parameters<typeof isVisibleMatch>[0], new Date())]);
+  assertEquals(visible, [["g0", true], ["g213", false]]);
+});
+
+Deno.test("the model is told not to call the company eligible", async () => {
+  const r = await search({ grants: others(1) });
+  assertStringIncludes(r.prompts[0], 'a "jogosult" szót se használd');
+});
+
+// Ellenőr, #356: the select of the search could lose net_revenue without any test noticing.
+Deno.test("the search describes the company with the revenue of the statement, and a headcount of 0", async () => {
+  const r = await search({ profile: { net_revenue: 9000000, employee_count: 0 }, grants: others(1) });
+  for (const text of [r.embedded[0], r.prompts[0]]) {
+    assert(/Éves árbevétel: 9\s000\s000 Ft/.test(text), text.slice(0, 600));
+    assertStringIncludes(text, "Alkalmazottak száma: 0");
+  }
+});
+
+Deno.test("the New Year of the closed-years answer is the one in Budapest", async () => {
+  const answer = (data: unknown) => ({ select: () => ({ eq: () => ({ single: () => Promise.resolve({ data, error: null }) }), then: (ok: (v: unknown) => unknown) => ok({ data, error: null }) }) });
+  const supabase = { from: (t: string) => answer(t === "business_profiles" ? { closed_years: 2, closed_years_on: "2026-12-10" } : CALLS) };
+  const reasonAt = async (now: string) => (await loadExclusionCheck(supabase, "b1", new Date(now)))({ source_url: link("GINOP_PLUSZ-1.4.5-25") });
+  assertStringIncludes(await reasonAt("2026-12-31T22:59:00Z") ?? "", "lezárt üzleti évek (a kiírásban: legalább 3 teljes év, a profilodban: 2 év)");
+  assertEquals(await reasonAt("2026-12-31T23:01:00Z"), null);
+});
+
+Deno.test("the model gets the closing of the window that counts now, unless the deadline moved after it was read", async () => {
+  const far = { ...G213, deadline: "2099-05-03T22:00:00Z" };
+  const windows = [{ call_code: "GINOP_PLUSZ-2.1.3-24", label: "4", opens_at: null, closes_at: "2098-02-02T11:00:00Z", amount_min: 30000000, amount_max: 100000000, checked_on: "2026-12-10" }];
+  const line = async (grant: Row) => (await search({ grants: [grant], windows })).prompts[0].match(/^Határidő: .*$/m)![0];
+  assertEquals(await line(far), "Határidő: 2098. 02. 02. 12:00");
+  assertEquals(await line({ ...far, deadline_changed_at: "2026-12-11T08:00:00Z" }), "Határidő: 2099. 05. 04.");
+});

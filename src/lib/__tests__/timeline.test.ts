@@ -15,6 +15,12 @@ describe('timeline groups', () => {
     expect(list.map((x, i) => groupHeaderFor(x, list[i - 1], now))).toEqual(['urgent', null, 'months', null, 'later', 'none']);
   });
 
+  it('the surely excluded ones are one group at the end, whatever their deadline is', () => {
+    const out = (d: number | null) => ({ ...m(d), exclusion_reason: 'Kizáró ok: cégméret' });
+    const list = [m(9), m(null), out(0), out(45), out(null)];
+    expect(list.map((x, i) => groupHeaderFor(x, list[i - 1], now))).toEqual(['urgent', 'none', 'excluded', null, null]);
+  });
+
   it('the labels (no em dash in the copy)', () => {
     expect(TIMELINE_LABELS.urgent).toBe('Sürgős · 30 napon belül');
     for (const l of Object.values(TIMELINE_LABELS)) expect(l).not.toMatch(/—/);

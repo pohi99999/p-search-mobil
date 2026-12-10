@@ -2,7 +2,7 @@
 // component and its tests do not load the client.
 
 export interface GrantFreshness {
-  /** ISO time of the latest change in the grant list. */
+  /** ISO time of the last successful check of the grant list, or of its latest change when the check's is unknown. */
   updatedAt: string;
   /** Grants still open: deadline today or later, or none given, and not closed at the source. */
   openCount: number;

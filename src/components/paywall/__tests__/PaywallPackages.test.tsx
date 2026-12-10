@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { PaywallPackages } from '../PaywallPackages';
+import { noPackagesText, PaywallPackages } from '../PaywallPackages';
 import { PurchasesPackage, PACKAGE_TYPE } from 'react-native-purchases';
 import { contrastRatio, textColor } from '../../../test-utils/contrast';
 import { tokens } from '../../../config/tokens';
@@ -37,6 +37,13 @@ describe('PaywallPackages', () => {
   });
 
   const mockHandlePurchase = jest.fn();
+
+  // Round 12-10 (A2): on the web no package is the normal state, "jelenleg nem elérhető" read as a fault.
+  it('no packages: the web says where to subscribe, the phone that it is not available yet; no price in either', () => {
+    expect(noPackagesText('web').title).toBe('Előfizetni a mobilappban tudsz');
+    expect(noPackagesText('android').title).toBe('Az előfizetés jelenleg nem elérhető');
+    for (const os of ['web', 'android']) expect(Object.values(noPackagesText(os)).join(' ')).not.toMatch(/Ft|\d/);
+  });
 
   const mockPackages: PurchasesPackage[] = [
     {

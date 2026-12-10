@@ -25,6 +25,8 @@ import { generateText } from './llm.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
 import { companyRevenue } from './company-context.ts';
+import { type ExclusionCheck, loadExclusionCheck } from './exclusion-check.ts';
+import { type GrantWindow, loadGrantWindows, withGrantWindow } from './grant-windows.ts';
 
 /** Minimal shape of the Supabase client methods this module relies on. */
 // deno-lint-ignore no-explicit-any
@@ -51,7 +53,10 @@ export interface GrantRow {
   amount_min: number | null;
   amount_max: number | null;
   deadline: string | null;
+  /** Set by withGrantWindow: the call cannot be submitted before this. */
+  opens_at?: string | null;
   eligibility_criteria: string | null;
+  source_url?: string | null;
 }
 
 export interface MatchResult {
@@ -65,6 +70,8 @@ export interface MatchRunSummary {
   scored: number;
   inserted: number;
   skippedLowScore: number;
+  /** Found, but a condition of the call surely rules the company out: stored with the reason and 0 points. */
+  excluded: number;
 }
 
 /**
@@ -122,6 +129,9 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  * return nothing and the user would again see an empty screen.
  *
  * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
+ * `exclusion`: why the company surely cannot apply (exclusion-check.ts). Such a grant met before the places are full
+ * takes none either; it comes back in `excluded` with its reason, because the list still shows it, at the end.
+ * `windows`: the submission windows (grant-windows.ts); the model gets the closing that counts now, not the last one.
  */
 export async function collectCandidateGrants(
   supabase: SupabaseClient,
@@ -129,7 +139,9 @@ export async function collectCandidateGrants(
   geminiApiKey: string,
   embed: (text: string, apiKey: string) => Promise<number[]> = generateEmbedding,
   rejected: ReadonlySet<string> = new Set(),
-): Promise<GrantRow[]> {
+  exclusion: ExclusionCheck = () => null,
+  windows: readonly GrantWindow[] = [],
+): Promise<{ candidates: GrantRow[]; excluded: MatchResult[] }> {
   const nowIso = openGrantCutoffIso();
   const orderedIds: string[] = [];
 
@@ -160,7 +172,7 @@ export async function collectCandidateGrants(
   // (source_closed_at, card [H2]). The semantic hits are fetched by id: reading them
   // only out of the newest 60 open grants dropped every older relevant one once there were more than 60
   // (review 2026-10-25, Irisz). The newest 60 stay as the fallback order behind them.
-  const columns = 'id, title, description, provider, grant_type, amount_min, amount_max, deadline, eligibility_criteria';
+  const columns = 'id, title, description, provider, grant_type, amount_min, amount_max, deadline, eligibility_criteria, source_url';
   const openFilter = `deadline.is.null,deadline.gte.${nowIso}`;
   const [semantic, recent] = await Promise.all([
     orderedIds.length
@@ -194,7 +206,16 @@ export async function collectCandidateGrants(
 
   // P-Search kör 2 (Irisz P1-0): a call only public bodies may apply to, or a technical / HVSZ / intermediaries'
   // cost frame, never takes one of the scoring places; the filter runs before the cut, so an SME grant moves up.
-  return ranked.filter((g) => !rejected.has(g.id) && isSmeCandidate(g)).slice(0, MAX_CANDIDATES);
+  const candidates: GrantRow[] = [];
+  const excluded: MatchResult[] = [];
+  for (const grant of ranked) {
+    if (candidates.length === MAX_CANDIDATES) break;
+    if (rejected.has(grant.id) || !isSmeCandidate(grant)) continue;
+    const reason = exclusion(grant);
+    if (reason === null) candidates.push(withGrantWindow(grant, windows));
+    else excluded.push({ grant_id: grant.id, match_score: 0, match_reasoning: reason });
+  }
+  return { candidates, excluded };
 }
 
 /**
@@ -237,6 +258,7 @@ export async function scoreCandidates(
         // Copilot card: the app's amount and deadline rules, not the raw values (grant-text.ts).
         `Támogatás: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'Nincs megadva'}`,
         `Határidő: ${formatDeadlineHu(g.deadline) ?? 'Nincs megadva'}`,
+        ...(g.opens_at ? [`Még nem adható be, a benyújtás kezdete: ${formatDeadlineHu(g.opens_at)}`] : []),
         `Jogosultsági feltételek: ${g.eligibility_criteria ?? 'Nincs megadva'}`,
         `Leírás: ${(g.description ?? 'Nincs megadva').slice(0, 1200)}`,
       ].join('\n'),
@@ -268,6 +290,7 @@ FONTOS szabályok:
 - Az "id" mezőt pontosan másold vissza a fenti listából.
 - A "match_reasoning" 1-2 tömör magyar mondat legyen, ami konkrétan a cég adataira hivatkozik.
 - Ha egy adat hiányzik a cégprofilból, azt írd le kockázatként, ne feltételezz.
+- A "match_reasoning" szövegében ne állítsd, hogy a cég jogosult vagy biztosan pályázhat, és a "jogosult" szót se használd: azt írd le, mi illik össze, és mit kell még ellenőrizni.
 
 Válaszolj KIZÁRÓLAG egy JSON tömbbel, más szöveg nélkül, ebben a formában:
 [{"grant_id":"<id>","match_score":<0-100>,"match_reasoning":"<magyar indoklás>"}]`;
@@ -324,23 +347,27 @@ export async function runMatchingForProfile(
 
   const profileText = buildProfileText(profile as BusinessProfileRow);
   const rejected = await rejectedGrantIds(supabase, businessProfileId);
-  const candidates = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected);
+  const exclusion = await loadExclusionCheck(supabase, businessProfileId);
+  const windows = await loadGrantWindows(supabase);
+  const { candidates, excluded } = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows);
 
-  if (candidates.length === 0) {
-    return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0 };
+  if (candidates.length === 0 && excluded.length === 0) {
+    return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 0 };
   }
 
   const scored = await scoreCandidates(profileText, candidates, geminiApiKey);
   const worthShowing = scored.filter((m) => m.match_score >= MIN_MATCH_SCORE);
 
-  let inserted = 0;
-  if (worthShowing.length > 0) {
+  // 0 points keep an excluded grant out of the older apps' list and the weekly e-mail (both hide weak matches).
+  const toStore = [...worthShowing, ...excluded];
+
+  if (toStore.length > 0) {
     // Upsert on (business_id, grant_id): a re-scan refreshes the score of an
     // existing match instead of creating a duplicate card on the home screen.
     // `status` is deliberately not written so a user's own 'ignored'/'applied'
     // decision survives future scans.
     const { error: upsertError } = await supabase.from('grant_matches').upsert(
-      worthShowing.map((m) => ({
+      toStore.map((m) => ({
         business_id: businessProfileId,
         grant_id: m.grant_id,
         match_score: m.match_score,
@@ -352,20 +379,20 @@ export async function runMatchingForProfile(
     if (upsertError) {
       throw new Error(`Nem sikerült menteni az egyezéseket: ${upsertError.message}`);
     }
-    inserted = worthShowing.length;
   }
 
   // Card 2428c38f: a new scan re-scores only the grants it found; the business's older 'new'
   // matches kept their reasoning from the old profile and sat in the list mixed with the fresh ones.
   // They are marked 'stale' (not deleted: an action plan may hang on them), and a stale match the
   // new scan found again goes back to 'new'. A user's own 'ignored'/'applied' rows are not touched.
-  await markStaleMatches(supabase, businessProfileId, worthShowing.map((m) => m.grant_id));
+  await markStaleMatches(supabase, businessProfileId, toStore.map((m) => m.grant_id));
 
   return {
     candidates: candidates.length,
     scored: scored.length,
-    inserted,
+    inserted: worthShowing.length,
     skippedLowScore: scored.length - worthShowing.length,
+    excluded: excluded.length,
   };
 }
 

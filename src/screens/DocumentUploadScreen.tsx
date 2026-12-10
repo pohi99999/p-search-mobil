@@ -306,6 +306,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                       <HelperText type="error" visible>{saveError}</HelperText>
                     </View>
                   ) : null}
+                  {typeof known.operating_result === 'number' ? <ResultRow label="Üzemi eredmény" value={figure(known.operating_result, 'Ft')} /> : null}
                   <ResultRow label="EBITDA" value={figure(known.ebitda, 'Ft')} />
                   <ResultRow label="Saját tőke" value={figure(known.equity, 'Ft')} />
                   <ResultRow label="Létszám" value={figure(known.employee_count, 'fő')} />

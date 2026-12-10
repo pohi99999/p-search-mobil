@@ -128,3 +128,16 @@ it('the outlined answers of the detail view are 44 px tall targets', async () =>
     expect(b.props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
   }
 });
+
+it('a second press while the first is being saved sends nothing, so two answers cannot arrive out of order', async () => {
+  let done!: () => void;
+  (setMatchFeedback as jest.Mock).mockReturnValue(new Promise<void>((r) => { done = r; }));
+  const { button, selected } = await render();
+  await act(async () => { button('feedback-useful-m-1').props.onPress(); });
+  await act(async () => { button('feedback-not-relevant-m-1').props.onPress(); });
+  expect(setMatchFeedback).toHaveBeenCalledTimes(1);
+  expect(selected('feedback-useful-m-1')).toBe(true);
+  await act(async () => { done(); });
+  await act(async () => { button('feedback-not-relevant-m-1').props.onPress(); });
+  expect(setMatchFeedback).toHaveBeenCalledTimes(2);
+});

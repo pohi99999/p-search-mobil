@@ -53,7 +53,7 @@ Deno.test("collectCandidateGrants: public-only and technical rows never take a p
   const tech = [{ id: "tech", deadline: null, created_at: "2026-10-30", title: "HVSZ és közvetítők költségtérítése", eligibility_criteria: "Mikrovállalkozás" }];
   const sme = Array.from({ length: 12 }, (_, i) => ({ id: `sme${i}`, deadline: null, created_at: `2026-09-${String(28 - i).padStart(2, "0")}`, title: `GINOP ${i}`, eligibility_criteria: "Mikrovállalkozás, kisvállalkozás" }));
   // deno-lint-ignore no-explicit-any
-  const out = await collectCandidateGrants(fakeSupabase([...pub, ...tech, ...sme]) as any, "profil", "key", () => Promise.resolve([0.1]));
+  const { candidates: out } = await collectCandidateGrants(fakeSupabase([...pub, ...tech, ...sme]) as any, "profil", "key", () => Promise.resolve([0.1]));
   const ids = out.map((g) => g.id);
   assertEquals(ids.filter((id) => id.startsWith("pub") || id === "tech"), []);
   assertEquals(ids.length, 12, "the 12 places are all filled with SME grants");

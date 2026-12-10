@@ -7,6 +7,7 @@ import { profileRevenue } from '../lib/profileCompleteness';
 import {
   formatWhole,
   formFromStatement,
+  hasOperatingRow,
   reviewUpdates,
   statementTitle,
   warningText,
@@ -37,9 +38,11 @@ export function StatementReview({ mode = 'review', statement, documentCompany, w
   const [errors, setErrors] = useState<ReviewErrors>({});
   const read = formFromStatement(statement);
   const editing = mode === 'edit';
+  const operating = hasOperatingRow(statement, profile);
 
   const fields: { key: ReviewField; label: string; now: number | null | undefined; unit: string }[] = [
     { key: 'revenue', label: 'Nettó árbevétel (Ft)', now: profileRevenue(profile), unit: ' Ft' },
+    ...(operating ? [{ key: 'operating' as const, label: 'Üzemi eredmény (Ft)', now: profile.operating_result, unit: ' Ft' }] : []),
     { key: 'ebitda', label: 'EBITDA (Ft)', now: profile.ebitda, unit: ' Ft' },
     { key: 'equity', label: 'Saját tőke (Ft)', now: profile.equity, unit: ' Ft' },
     { key: 'employees', label: 'Létszám (fő)', now: profile.employee_count, unit: ' fő' },
@@ -47,7 +50,7 @@ export function StatementReview({ mode = 'review', statement, documentCompany, w
   ];
 
   const save = () => {
-    const result = reviewUpdates(form, statement, new Date(), { clearEmpty: editing });
+    const result = reviewUpdates(form, statement, new Date(), { clearEmpty: editing, operating });
     if ('errors' in result) {
       setErrors(result.errors);
       return;

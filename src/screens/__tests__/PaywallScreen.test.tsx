@@ -494,8 +494,8 @@ describe('PaywallScreen, the 14-day trial', () => {
   const pkgM = { identifier: 'm', packageType: 'MONTHLY', product: { identifier: 'm', title: 'm', priceString: '3 990 Ft', subscriptionPeriod: 'P1M', introPrice: { priceString: '2 990 Ft', cycles: 3, periodNumberOfUnits: 1, periodUnit: 'MONTH' }, discounts: [] } };
   const base = { packages: [pkgM], purchasePackage: jest.fn(), restorePurchases: jest.fn(), isLoading: false, isPro: false };
   const trial = (over: any = {}) => ({ active: false, endsAt: null, available: false, introOfferEligible: true, ...over });
-  const render = async (billing: any) => {
-    (useNavigation as jest.Mock).mockReturnValue({ goBack: jest.fn(), navigate: jest.fn() });
+  const render = async (billing: any, navigation: object = { goBack: jest.fn(), navigate: jest.fn() }) => {
+    (useNavigation as jest.Mock).mockReturnValue(navigation);
     (useBilling as jest.Mock).mockReturnValue(billing);
     let c!: renderer.ReactTestRenderer;
     await act(async () => {
@@ -540,12 +540,47 @@ describe('PaywallScreen, the 14-day trial', () => {
     expect(JSON.stringify(c.toJSON())).toContain('Ezen a fiókon a próbát már igénybe vetted.');
   });
 
+  // Round 12-10 (A2): after the start the only button on the screen was "Bezárás".
+  const startFrom = async (params: object | undefined) => {
+    const navigation = { goBack: jest.fn(), popTo: jest.fn() };
+    (useRoute as jest.Mock).mockReturnValue({ params });
+    const startTrial = jest.fn(async () => {
+      (useBilling as jest.Mock).mockReturnValue({ ...base, isPro: true, subscribed: false, trial: trial({ active: true, endsAt: new Date(2026, 11, 24, 12) }), startTrial });
+      return 'started' as const;
+    });
+    const c = await render({ ...base, trial: trial({ available: true }), startTrial }, navigation);
+    const press = (id: string) => c.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+    expect(press('paywall-trial-next')).toBeUndefined();
+    await act(async () => { await press('paywall-trial-start').props.onPress(); });
+    return { c, navigation, next: press('paywall-trial-next') };
+  };
+  afterEach(() => { (useRoute as jest.Mock).mockReturnValue({ params: undefined }); });
+
+  it('started from a grant: the way on is that grant\'s action plan, made on opening', async () => {
+    const { c, navigation, next } = await startFrom({ source: 'grant_detail', matchId: 'm-1', deadline: '2026-12-30T00:00:00.000Z' });
+    expect(JSON.stringify(c.toJSON())).toContain('Elindult a 14 napos próba.');
+    expect(JSON.stringify(c.toJSON())).toContain('Elkészítem az akciótervet');
+    await act(async () => { next.props.onPress(); });
+    expect(navigation.popTo).toHaveBeenCalledWith('ActionPlan', { matchId: 'm-1', deadline: '2026-12-30T00:00:00.000Z', create: true });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+  });
+
+  it('started from elsewhere (Settings): back to where the user was, no plan is promised', async () => {
+    const { c, navigation, next } = await startFrom({ source: 'settings' });
+    expect(JSON.stringify(c.toJSON())).not.toContain('Elkészítem az akciótervet');
+    await act(async () => { next.props.onPress(); });
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    expect(navigation.popTo).not.toHaveBeenCalled();
+  });
+
   it('a running trial (Pro, not a subscriber): the end date on top and the packages to subscribe, not the manage view', async () => {
     const c = await render({ ...base, isPro: true, subscribed: false, trial: trial({ active: true, endsAt: new Date(2026, 11, 17, 12) }), startTrial: jest.fn() });
     expect(has(c, 'paywall-active-pro')).toBe(false);
     expect(has(c, 'paywall-trial-running')).toBe(true);
     const text = JSON.stringify(c.toJSON());
     expect(text).toContain('Próba: 2026. 12. 17. 12:00-ig. ');
+    // opened later, not right after the start: nothing to go on to
+    expect(has(c, 'paywall-trial-next')).toBe(false);
     expect(text).toContain('Előfizetés indítása');
     expect(has(c, 'paywall-trial-offer')).toBe(false);
   });

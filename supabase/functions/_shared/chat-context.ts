@@ -18,6 +18,7 @@
 // Plain TypeScript, no Deno API.
 
 import { type CompanyFields, companyRevenue, knownFigure } from './company-context.ts';
+import { CHAT_ANSWER_RULE } from './eligibility-answer.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 
 /** The search's threshold, unchanged: 0.45 would have dropped 0 of 40 measured hits (see above). */
@@ -37,6 +38,9 @@ export interface ChatGrant {
   amount_min?: number | null;
   amount_max?: number | null;
   deadline?: string | null;
+  /** Set by withGrantWindow (grant-windows.ts): the call cannot be submitted before this. */
+  opens_at?: string | null;
+  source_url?: string | null;
   eligibility_criteria?: string | null;
   description?: string | null;
   source_closed_at?: string | null;
@@ -51,11 +55,13 @@ export interface RagChunk {
 
 /** The discussed grant for the prompt, with the deadline and amount as the app shows them. */
 export function chatGrantContext(g: ChatGrant): string {
+  const opens = formatDeadlineHu(g.opens_at ?? null);
   return [
     `Pályázat címe: ${g.title || 'Nincs megadva'}`,
     `Kiíró/Szolgáltató: ${g.provider || 'Nincs megadva'}`,
     `Típus: ${g.grant_type || 'Nincs megadva'}`,
     `Támogatás: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'a kiírás nem ad meg összeget'}`,
+    ...(opens ? [`Benyújtás kezdete: ${opens} (előtte nem adható be)`] : []),
     `Beadási határidő: ${formatDeadlineHu(g.deadline) ?? 'a kiírás nem ad meg határidőt'}`,
     `Elfogadhatósági feltételek: ${g.eligibility_criteria || 'Nincs megadva'}`,
     `Leírás: ${g.description || 'Nincs megadva'}`,
@@ -103,8 +109,10 @@ export function buildRagContext(opts: {
     text = 'RELEVÁNS, MÉG NYITOTT PÁLYÁZATOK RÉSZLETEI A TUDÁSBÁZISBÓL:\n' + similar.map((h) => {
       const g = grants.get(h.grant_id)!;
       const title = g.title || h.grant_title || 'Pályázat';
+      const opens = formatDeadlineHu(g.opens_at ?? null);
       const deadline = formatDeadlineHu(g.deadline);
-      return `- Pályázat címe: ${title}${deadline ? ` (beadási határidő: ${deadline})` : ''}\n  Tartalom: ${h.content}`;
+      const dates = [opens && `a benyújtás kezdete: ${opens}`, deadline && `beadási határidő: ${deadline}`].filter(Boolean).join(', ');
+      return `- Pályázat címe: ${title}${dates ? ` (${dates})` : ''}\n  Tartalom: ${h.content}`;
     }).join('\n');
     for (const h of similar) {
       const title = grants.get(h.grant_id)!.title || h.grant_title;
@@ -119,18 +127,19 @@ export const TEGEZES_RULE =
   '- Tegezd a felhasználót, ahogy az alkalmazás is teszi (te, neked, tudsz, add meg). Magázó alakot (Ön, Önnek, tudná, adja meg, kérem) ne használj.';
 
 /**
- * The rule on asking back for company data. The profile stores the revenue and the headcount; the company form
- * and the region it has no column for, so those stay askable. What the profile gives is named as known.
+ * The rule on asking back for company data. The company form and the region are known once the
+ * company answered the eligibility questions (legal_form, project_county). What the profile gives is named as known.
  */
 export function profileAskRule(profile: CompanyFields | null): string {
   const revenue = companyRevenue(profile) !== null;
   const headcount = knownFigure(profile?.employee_count) !== null;
-  const missing = ['cégforma'];
+  const missing = profile?.legal_form ? [] : ['cégforma'];
   if (!revenue) missing.push('éves árbevétel');
   if (!headcount) missing.push('aktuális foglalkoztatotti létszám');
-  missing.push('székhely/telephely régió');
+  if (!profile?.project_county) missing.push('székhely/telephely régió');
   const given = [headcount && 'a foglalkoztatotti létszám', revenue && 'az éves árbevétel'].filter(Boolean);
-  const list = `${missing.slice(0, -1).join(', ')} és ${missing[missing.length - 1]}`;
+  if (missing.length === 0) return '- A cégadatokat, amelyek lent szerepelnek, ne kérdezd meg újra, hanem használd őket.';
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} és ${missing[missing.length - 1]}`;
   let rule = `- Ha a felhasználó cégéről még nem áll rendelkezésre elegendő információ a pontos pályázati szűréshez, kérdezz vissza a hiányzó kulcsfontosságú részletekre: ${list}.`;
   if (given.length > 0) {
     // One given field takes the singular ("ezt ... használd"), two the plural ("ezeket ... használd őket").
@@ -148,6 +157,8 @@ export function buildChatSystemPrompt(ctx: {
   grant: string;
   rag: string;
   tasks: string;
+  /** answerPrompt() of the discussed grant. */
+  eligibility?: string;
   profile?: CompanyFields | null;
 }): string {
   return `Te egy Professzionális Pályázati és Digitalizációs Szakértő Copilot vagy, a P-Search AI asszisztense.
@@ -159,11 +170,13 @@ SZABÁLYOK A PÁLYÁZATOKKAL KAPCSOLATBAN:
 - Soha ne találj ki nem létező pályázatokat! A válaszaidat alapozd a lenti hiteles forrásokra vagy az aktuálisan tárgyalt pályázat adataira.
 - Ha van aktuálisan tárgyalt pályázat, a kérdésekre CSAK annak adataiból és kiírás-részleteiből válaszolj. Ha a felhasználó más pályázatot keres, mondd meg, hogy azt a főoldali kereséssel találja meg.
 - A határidőt és az összeget pontosan úgy add meg, ahogy a lenti adatokban áll; ne számold át és ne kerekítsd.
+${CHAT_ANSWER_RULE}
 ${profileAskRule(ctx.profile ?? null)}
 - Képes vagy a beszélgetés alapján frissíteni a cég adatait vagy lezárni a teendőket az adatbázisban.
 
 ${ctx.company ? `Aktuális ügyfél (cég) adatai:\n${ctx.company}\n` : ''}
 ${ctx.grant ? `Aktuálisan tárgyalt pályázat adatai:\n${ctx.grant}\n` : ''}
+${ctx.eligibility ? `${ctx.eligibility}\n` : ''}
 ${ctx.rag ? `Tudásbázisból származó adatok:\n${ctx.rag}\n` : ''}
 ${ctx.tasks ? `Aktuális teendők listája az adatbázisban:\n${ctx.tasks}\n` : ''}
 
