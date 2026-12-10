@@ -1,3 +1,5 @@
+import type { CompanySize, LegalForm } from '../lib/eligibility';
+
 export interface BusinessProfile {
   id: string;
   user_id: string;
@@ -7,6 +9,14 @@ export interface BusinessProfile {
   employee_count: number | null;
   yearly_revenue: number | null;
   goals: string | null;
+  // Quick check (C3), see EligibilityProfile; absent until the migration ran, null = not given.
+  avg_headcount?: number | null;
+  closed_years?: number | null;
+  closed_years_on?: string | null;
+  project_county?: string | null;
+  company_size?: CompanySize | null;
+  legal_form?: LegalForm | null;
+  operating_result?: number | null;
   created_at: string;
   updated_at: string;
 }

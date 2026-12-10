@@ -1,7 +1,10 @@
 // Submission windows of a call (round 12-10, C1). GINOP Plusz 2.1.3 said "145 nap" while its open window closes on
 // 2027-02-02 and the next one opens on 04-02; the JTF KKV loan opens on 2027-02-01 and looked open. The windows come
 // from public.grant_windows, a small table kept by hand from the calls' text; a call without one keeps its deadline.
+import { callCodeOf } from './eligibility';
 import { supabase } from './supabase';
+
+export { callCodeOf };
 
 export interface GrantWindow {
   call_code: string;
@@ -33,17 +36,6 @@ interface GrantLike {
   source_url?: string | null;
   deadline: string | null;
   deadline_changed_at?: string | null;
-}
-
-/** The call code in a palyazat.gov.hu link ("…redirect?program=…&op=…&code=DIMOP_PLUSZ-1.2.3%2FA-24"), or null. */
-export function callCodeOf(sourceUrl: string | null | undefined): string | null {
-  const raw = sourceUrl?.match(/^https:\/\/www\.palyazat\.gov\.hu\/palyazatok\/redirect\?(?:.*&)?code=([^&#]+)/)?.[1];
-  if (!raw) return null;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
-  }
 }
 
 const time = (iso: string) => new Date(iso).getTime();
