@@ -7,7 +7,7 @@ import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { useCallTexts } from '../lib/callTexts';
-import { grantEligibility } from '../lib/matchExclusion';
+import { conditionsUnread, grantEligibility } from '../lib/matchExclusion';
 import { reasonWithSource } from '../lib/matchExclusionReason';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
@@ -93,6 +93,9 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const excluded = eligibility ? eligibility.verdict === 'excluded' : wasExcluded;
   const unscored = excluded || wasExcluded;
   const showCheck = !!eligibility && !expired;
+  // Round 12-10 (Marveen 11533): a call we have not read says so in the check's place. Not where the last search did
+  // check it and stored the reason, nor on a closed grant.
+  const showUnread = !!profile && conditionsUnread(grant, calls) && !expired && !wasExcluded;
   // The panel says the reason itself; without it (an expired grant, rules that did not load) it stands alone.
   const reason = eligibility ? reasonWithSource(eligibility) : match.match_reasoning;
   const unscoredText = !excluded ? AWAITS_SCORE : showCheck ? null : reason;
@@ -213,6 +216,29 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             onOpenSource={openSource}
             headingLevel={embedded ? 3 : 2}
           />
+        ) : null}
+        {showUnread ? (
+          <View style={styles.panel} testID="grant-detail-unread">
+            <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Gyors ellenőrzés</Text>
+            <Text variant="bodyLarge" style={styles.body}>
+              Ennél a kiírásnál a feltételeket még nem ellenőriztük. A beadás előtt nézd meg a hivatalos kiírást.
+            </Text>
+            {sourceUrl ? (
+              <Button
+                mode="text"
+                compact
+                icon="open-in-new"
+                onPress={() => openSource(sourceUrl)}
+                contentStyle={styles.target44}
+                style={styles.unreadSource}
+                textColor={tokens.accentInk}
+                accessibilityLabel="Hivatalos kiírás megnyitása a böngészőben"
+                testID="grant-detail-unread-source"
+              >
+                Hivatalos kiírás
+              </Button>
+            ) : null}
+          </View>
         ) : null}
 
         {/* [G2]: the feedback answer under the reasoning, where the user has just read why it was recommended. Quiet
@@ -430,6 +456,11 @@ const styles = StyleSheet.create({
   // UX round 2026-12-03 (Lumen #5): every button on the view a 44 px tall target (Paper's default is 40).
   target44: {
     minHeight: 44,
+  },
+  unreadSource: {
+    alignSelf: 'flex-start',
+    marginLeft: -8,
+    marginTop: 4,
   },
   backButton: {
     width: 44,
