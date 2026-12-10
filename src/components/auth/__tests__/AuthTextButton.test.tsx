@@ -52,4 +52,14 @@ describe('AuthTextButton', () => {
     expect(off.button.props.disabled).toBe(true);
     expect(off.button.props['aria-disabled']).toBe(true);
   });
+
+  // Ellenőr 10695 (C5, C8): holes the whole suite let through.
+  it('disabled: the label turns the disabled colour, and native gets the disabled state too', () => {
+    const off = mount({ disabled: true });
+    const colour = (StyleSheet.flatten(off.label.props.style) as { color: string }).color;
+    expect(colour).toBe(appTheme.colors.onSurfaceDisabled);
+    expect(colour).not.toBe(appTheme.colors.primary);
+    expect(off.button.props.accessibilityState).toEqual({ disabled: true });
+    expect(mount().button.props.accessibilityState).toEqual({ disabled: false });
+  });
 });

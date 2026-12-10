@@ -35,6 +35,16 @@ describe('TaskItem: one step on the "Út a beadásig" line (B) Idővonal, PR 4)'
     expect(onHelp).toHaveBeenCalled();
   });
 
+  // Ellenőr 10717 (E8, the #338 B9): the node is the step's only touch target in todo/done.
+  it('the node is a touch target of at least 44 x 44 px in every state', () => {
+    for (const state of ['todo', 'current', 'done'] as const) {
+      const { byId } = renderStep(state);
+      const box = StyleSheet.flatten(byId('task-node-t1').props.style) as { width?: number; height?: number };
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   it('without a match there is no "Segítség" (the Copilot needs a grant)', () => {
     const { byId } = renderStep('current');
     expect(byId('task-help-t1')).toBeUndefined();
