@@ -12,6 +12,7 @@ import * as Sentry from '@sentry/react-native';
 import { supabase } from './src/lib/supabase';
 import { SENTRY_DSN } from './src/config/env';
 import { logger } from './src/utils/logger';
+import { rememberSignedIn } from './src/lib/signedInBefore';
 
 import { AuthScreen } from './src/screens/AuthScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -84,6 +85,8 @@ export default function App() {
 
     supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
+      // Every way in passes here (the form, the confirmation link, a kept session), so the mark is set in one place.
+      if (session) void rememberSignedIn();
     });
   }, []);
 
@@ -93,7 +96,7 @@ export default function App() {
         <PaperProvider theme={theme}>
         <EmailConfirmationGate>
         <NavigationContainer ref={navigationRef} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
-          <WebFrame wide={routeName === 'Home'}>
+          <WebFrame wide={routeName === 'Home'} full={!session?.user}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             {session && session.user ? (
               <>
@@ -108,7 +111,8 @@ export default function App() {
                 <Stack.Screen name="FollowedGrants" component={FollowedTab} options={{ title: SCREEN_TITLES.FollowedGrants }} />
               </>
             ) : (
-              <Stack.Screen name="Auth" component={AuthScreen} options={{ title: SCREEN_TITLES.Auth }} />
+              // Its own layout: the night-blue panel runs up behind the status bar, so the screen takes the inset itself.
+              <Stack.Screen name="Auth" component={AuthScreen} options={{ title: SCREEN_TITLES.Auth }} layout={({ children }) => children} />
             )}
           </Stack.Navigator>
           </WebFrame>

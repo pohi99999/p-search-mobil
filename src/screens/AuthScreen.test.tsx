@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import {
-  AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors,
+  AUTH_FREE_LINE, AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors,
   isEmailNotConfirmed, isRateLimited, UNCONFIRMED_TITLE, RESEND_BUTTON, RESEND_TOO_MANY, RESEND_FAILED, resendSentMessage,
 } from './AuthScreen';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
@@ -10,7 +10,11 @@ import { Alert, Linking, Platform, TextInput as RNTextInput } from 'react-native
 import { contrastRatio, textColor } from '../test-utils/contrast';
 import { Button, HelperText, TextInput } from 'react-native-paper';
 import { tokens } from '../config/tokens';
+import { FREE_DAILY_SEARCHES } from '../lib/planLimits';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
+import { AuthModeTabs } from '../components/auth/AuthModeTabs';
+import { SIGNED_IN_BEFORE_KEY } from '../lib/signedInBefore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -23,7 +27,25 @@ jest.mock('../lib/supabase', () => ({
   },
 }));
 
+// The real hook needs the app's provider; the insets here are zero, the hero's own test measures them.
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
 jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+// A successful call marks the device; without this the mark of one test would open the next one's other tab.
+beforeEach(() => AsyncStorage.clear());
+
+/** Opens one of the two tabs, as the user does. */
+function openTab(component, mode: 'signup' | 'signin') {
+  act(() => { component.root.findByType(AuthModeTabs).props.onChange(mode); });
+}
+/** The screen on its sign-in tab (it opens on sign-up). */
+function renderSignIn() {
+  let component;
+  act(() => { component = renderer.create(<AuthScreen />); });
+  openTab(component, 'signin');
+  return component;
+}
 
 /** The text of a field's error line, or null when it is not shown. */
 function fieldError(component, testID: string): string | null {
@@ -37,18 +59,12 @@ describe('AuthScreen', () => {
   });
 
   it('renders correctly', () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
     expect(component.toJSON()).toBeTruthy();
   });
 
   it('prevents sign in with invalid email', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -71,10 +87,7 @@ describe('AuthScreen', () => {
   });
 
   it('prevents sign in with short password', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -101,10 +114,7 @@ describe('AuthScreen', () => {
   // `this` of each call).
   describe('the focus goes to the first wrong field', () => {
     const mountForFocus = () => {
-      let component: any;
-      act(() => {
-        component = renderer.create(<AuthScreen />);
-      });
+      const component = renderSignIn();
       const [email, password] = component.root.findAllByType(RNTextInput).map((n: any) => n.instance);
       const focused = (): string[] => (email.focus as jest.Mock).mock.contexts.map((ctx: unknown) => (ctx === email ? 'email' : ctx === password ? 'password' : 'other'));
       const press = async (label: string) => {
@@ -166,10 +176,7 @@ describe('AuthScreen', () => {
     };
 
     it('both fields empty: each says what is missing, no dialog, no request', async () => {
-      let component;
-      act(() => {
-        component = renderer.create(<AuthScreen />);
-      });
+      const component = renderSignIn();
       await press(component, 'Bejelentkezés');
       expect(fieldError(component, 'auth-email-error')).toBe(FIELD_ERRORS.emailMissing);
       expect(fieldError(component, 'auth-password-error')).toBe(FIELD_ERRORS.passwordMissing);
@@ -178,17 +185,14 @@ describe('AuthScreen', () => {
     });
 
     it('sign-up checks the same, and the error names the field for assistive technology', async () => {
-      let component;
-      act(() => {
-        component = renderer.create(<AuthScreen />);
-      });
-      await press(component, 'Nincs még fiókod? Regisztrálj!');
+      const component = renderSignIn();
+      openTab(component, 'signup');
       const inputs = component.root.findAllByType(TextInput);
       act(() => {
         inputs[0].props.onChangeText('rossz-cim');
         inputs[1].props.onChangeText('rov');
       });
-      await press(component, 'Regisztráció');
+      await press(component, 'Regisztrálok ingyen');
       expect(supabase.auth.signUp).not.toHaveBeenCalled();
       expect(Alert.alert).not.toHaveBeenCalled();
       expect(fieldError(component, 'auth-email-error')).toBe(FIELD_ERRORS.emailInvalid);
@@ -201,10 +205,7 @@ describe('AuthScreen', () => {
     });
 
     it('typing in a field clears its own error only', async () => {
-      let component;
-      act(() => {
-        component = renderer.create(<AuthScreen />);
-      });
+      const component = renderSignIn();
       await press(component, 'Bejelentkezés');
       act(() => {
         component.root.findAllByType(TextInput)[0].props.onChangeText('a');
@@ -214,12 +215,9 @@ describe('AuthScreen', () => {
     });
 
     it('switching between sign-in and sign-up clears the errors', async () => {
-      let component;
-      act(() => {
-        component = renderer.create(<AuthScreen />);
-      });
+      const component = renderSignIn();
       await press(component, 'Bejelentkezés');
-      await press(component, 'Nincs még fiókod? Regisztrálj!');
+      openTab(component, 'signup');
       expect(fieldError(component, 'auth-email-error')).toBeNull();
       expect(fieldError(component, 'auth-password-error')).toBeNull();
     });
@@ -233,10 +231,7 @@ describe('AuthScreen', () => {
   });
 
   it('handles signUp error correctly', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -251,13 +246,9 @@ describe('AuthScreen', () => {
       error: mockError,
     });
 
-    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    openTab(component, 'signup');
 
-    await act(async () => {
-      switchBtn.props.onPress();
-    });
-
-    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztráció');
+    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztrálok ingyen');
 
     await act(async () => {
       await actionBtn.props.onPress();
@@ -268,10 +259,7 @@ describe('AuthScreen', () => {
   });
 
   it('handles successful signUp with null session (email confirmation required)', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -284,13 +272,9 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    openTab(component, 'signup');
 
-    await act(async () => {
-      switchBtn.props.onPress();
-    });
-
-    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztráció');
+    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztrálok ingyen');
 
     await act(async () => {
       await actionBtn.props.onPress();
@@ -301,10 +285,7 @@ describe('AuthScreen', () => {
   });
 
   it('tells an already registered e-mail to sign in instead of waiting for a mail', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -318,11 +299,8 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
-    await act(async () => {
-      switchBtn.props.onPress();
-    });
-    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztráció');
+    openTab(component, 'signup');
+    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztrálok ingyen');
     await act(async () => {
       await actionBtn.props.onPress();
     });
@@ -340,10 +318,7 @@ describe('AuthScreen', () => {
   });
 
   it('keeps the confirm-your-mail message for a genuinely new e-mail', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -357,11 +332,8 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
-    await act(async () => {
-      switchBtn.props.onPress();
-    });
-    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztráció');
+    openTab(component, 'signup');
+    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztrálok ingyen');
     await act(async () => {
       await actionBtn.props.onPress();
     });
@@ -371,10 +343,7 @@ describe('AuthScreen', () => {
   });
 
   it('forgot password: needs a valid e-mail, then asks Supabase with the reset-page redirect', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
     const forgot = () => component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Elfelejtett jelszó?');
     expect(forgot()).toBeDefined();
 
@@ -395,10 +364,7 @@ describe('AuthScreen', () => {
   });
 
   it('forgot password: a rate-limit error gets its own message', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
     const textInputs = component.root.findAllByType(TextInput);
     act(() => { textInputs[0].props.onChangeText('user@example.com'); });
     (supabase.auth.resetPasswordForEmail as jest.Mock).mockResolvedValueOnce({ data: null, error: { message: 'email rate limit exceeded' } });
@@ -409,24 +375,22 @@ describe('AuthScreen', () => {
 
   // Ellenőr 10695 (C11, C12, C13): holes the whole suite let through.
   describe('the two text links (Ellenőr 10695)', () => {
-    const links = (c) => c.root.findAllByType(AuthTextButton).map((b) => b.props.children);
     const forgotOf = (c) => c.root.findAllByType(AuthTextButton).find((b) => b.props.children === 'Elfelejtett jelszó?');
 
-    it('the mode switch says the other mode, and back (C11)', async () => {
-      let c;
-      act(() => { c = renderer.create(<AuthScreen />); });
-      expect(links(c)).toContain('Nincs még fiókod? Regisztrálj!');
-      const sw = () => c.root.findAllByType(AuthTextButton).find((b) => b.props.testID === 'auth-mode-switch');
-      await act(async () => { sw().props.onPress(); });
-      expect(sw().props.children).toBe('Már van fiókod? Lépj be!');
-      expect(links(c)).not.toContain('Nincs még fiókod? Regisztrálj!');
-      await act(async () => { sw().props.onPress(); });
-      expect(sw().props.children).toBe('Nincs még fiókod? Regisztrálj!');
+    it('the tabs switch to the other mode and back, and say which one is open (C11)', () => {
+      const c: any = renderSignIn();
+      const tab = (mode: string) => c.root.findAll((n: any) => n.props.testID === `auth-tab-${mode}` && typeof n.props.onPress === 'function')[0];
+      const open = () => ['signup', 'signin'].filter((m) => tab(m).props['aria-selected'] === true && tab(m).props.accessibilityState.selected === true);
+      const submit = () => c.root.findAllByType(Button).find((b: any) => b.props.testID === 'auth-submit').props.children;
+      expect([open(), submit()]).toEqual([['signin'], 'Bejelentkezés']);
+      act(() => { tab('signup').props.onPress(); });
+      expect([open(), submit()]).toEqual([['signup'], 'Regisztrálok ingyen']);
+      act(() => { tab('signin').props.onPress(); });
+      expect([open(), submit()]).toEqual([['signin'], 'Bejelentkezés']);
     });
 
     it('"Elfelejtett jelszó?" is named for assistive technology (C13) and disabled while its request runs (C12)', async () => {
-      let c;
-      act(() => { c = renderer.create(<AuthScreen />); });
+      const c: any = renderSignIn();
       expect(forgotOf(c).props.accessibilityLabel).toBe('Elfelejtett jelszó, visszaállító levél kérése');
       expect(forgotOf(c).props.disabled).toBe(false);
       act(() => { c.root.findAllByType(TextInput)[0].props.onChangeText('user@example.com'); });
@@ -442,20 +406,13 @@ describe('AuthScreen', () => {
   });
 
   it('forgot password button is hidden in sign-up mode', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
-    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
-    await act(async () => { switchBtn.props.onPress(); });
+    const component = renderSignIn();
+    openTab(component, 'signup');
     expect(component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Elfelejtett jelszó?')).toBeUndefined();
   });
 
   it('handles successful signUp with session', async () => {
-    let component;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
+    const component = renderSignIn();
 
     const textInputs = component.root.findAllByType(TextInput);
     act(() => {
@@ -468,13 +425,9 @@ describe('AuthScreen', () => {
       error: null,
     });
 
-    const switchBtn = component.root.findAllByType(AuthTextButton).find(b => b.props.children === 'Nincs még fiókod? Regisztrálj!');
+    openTab(component, 'signup');
 
-    await act(async () => {
-      switchBtn.props.onPress();
-    });
-
-    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztráció');
+    const actionBtn = component.root.findAllByType(Button).find(b => b.props.children === 'Regisztrálok ingyen');
 
     await act(async () => {
       await actionBtn.props.onPress();
@@ -486,68 +439,13 @@ describe('AuthScreen', () => {
     expect(Alert.alert).not.toHaveBeenCalledWith('Sikeres regisztráció!', expect.anything());
   });
 
-  // vc23 (Lumen L8): the sign-in screen says what the app does before it asks for the e-mail.
-  it('shows the three promise lines above the form, in both modes', async () => {
-    const { AUTH_PROMISE_LINES } = require('./AuthScreen');
-    let component: any;
-    act(() => {
-      component = renderer.create(<AuthScreen />);
-    });
-    const text = () => JSON.stringify(component.toJSON());
-    expect(AUTH_PROMISE_LINES).toHaveLength(3);
-    for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.title);
-    for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
-    expect(text().indexOf(AUTH_PROMISE_LINES[0].title)).toBeLessThan(text().indexOf('ceged@pelda.hu'));
-    const switchBtn = component.root.findAllByType(AuthTextButton).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
-    await act(async () => { switchBtn.props.onPress(); });
-    for (const line of AUTH_PROMISE_LINES) expect(text()).toContain(line.text);
-  });
-
-  // Ellenőr #273 (K1): the lines may only promise what the app does now, so the exact words are pinned here. A changed
-  // promise has to change this test too, on purpose (the app does not submit anything, it has no deadline reminder).
-  // UX round 2026-12-03 (Marveen 10147, Stratéga v3): new copy, changed here on purpose.
-  it('the promise lines are exactly these, and the text and icons are readable', () => {
-    const { authPromiseLines, AUTH_TAGLINE, WEEKLY_EMAIL_LIVE, WEEKLY_EMAIL_SENTENCE } = require('./AuthScreen');
-    const { contrastRatio, textColor } = require('../test-utils/contrast');
-    const lines = (p: string, w = false) => authPromiseLines(p, w).map((l: { title: string; text: string }) => `${l.title} ${l.text}`);
-    expect(lines('android')).toEqual([
-      'Percek alatt indulsz. Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
-      // Marveen 10249: no number and no notification promise (the code marks days < 14 with a colour, it sends nothing)
-      'Mindig nálad. A követett pályázataid határidejét egy helyen látod, és kiemeljük a hamarosan lejárókat.',
-      'Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
-    ]);
-    // the web has no store packages: Pro is named as the mobile app's
-    expect(lines('web')[2]).toBe('Pro, ha komolyra fordul. Akcióterv és dokumentumvázlat a beadáshoz, 14 napig ingyen, kártya nélkül.');
-    // the weekly e-mail sentence only once #302 is live
-    expect(WEEKLY_EMAIL_LIVE).toBe(false);
-    expect(lines('android').join(' ')).not.toMatch(/hetente e-mailben/i);
-    expect(WEEKLY_EMAIL_SENTENCE).toBe('Hetente e-mailben szólunk az új találatokról.');
-    expect(lines('android', true)[1]).toBe('Mindig nálad. Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és hetente e-mailben szólunk az új találatokról.');
-    expect(AUTH_TAGLINE).toBe('Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.');
-    const joined = [AUTH_TAGLINE, ...lines('android'), ...lines('web')].join(' ');
-    expect(joined).not.toMatch(/beadjuk|helyetted|emlékeztet|garant|azonnal|push|értesítünk|minden pályázat|jogosult/i);
-    let component: any;
-    act(() => { component = renderer.create(<AuthScreen />); });
-    const promise = component.root.findAll((n: any) => n.props.testID === 'auth-promise')[0];
-    const texts = promise.findAll((n: any) => typeof n.props.children === 'string' && n.props.style && n.props.children.length > 20);
-    expect(texts.length).toBeGreaterThanOrEqual(3);
-    for (const t of texts) expect(contrastRatio(textColor(t.props.style), tokens.surface)).toBeGreaterThanOrEqual(4.5);
-    const icons = promise.findAll((n: any) => n.props.name && n.props.color);
-    expect(icons.length).toBeGreaterThanOrEqual(3);
-    for (const i of icons) expect(contrastRatio(i.props.color, tokens.surface)).toBeGreaterThanOrEqual(3);
-  });
-
   // Round 3 (Lumen P1, 2026-11-03): mobile field types, a visible password rule, and the legal links at sign-up.
   describe('round 3 sign-up pack', () => {
     const render = () => {
-      let c: any;
-      act(() => { c = renderer.create(<AuthScreen />); });
+      const c: any = renderSignIn();
       return c;
     };
-    const toSignUp = (c: any) => {
-      const sw = c.root.findAllByType(AuthTextButton).find((b: any) => b.props.children === 'Nincs még fiókod? Regisztrálj!');
-      act(() => { sw.props.onPress(); });
-    };
+    const toSignUp = (c: any) => openTab(c, 'signup');
 
     it('the e-mail field asks for the e-mail keyboard and autofill', () => {
       const c = render();
@@ -597,25 +495,12 @@ describe('AuthScreen', () => {
   // Review 2026-11-03, web: the decorative field icons were tab stops; the reset confirmation was an invisible Alert.
   describe('review 2026-11-03', () => {
     const render = () => {
-      let c: any;
-      act(() => { c = renderer.create(<AuthScreen />); });
+      const c: any = renderSignIn();
       return c;
     };
     // The host element Paper's TouchableRipple renders for a TextInput.Icon (the one with role "button").
     const pressable = (c: any, testID: string) =>
       c.root.findAll((n: any) => typeof n.type === 'string' && n.props.testID === testID && n.props.accessibilityRole === 'button')[0];
-
-    it.each(['auth-email-icon', 'auth-password-icon'])('the decorative %s is no tab stop and hidden from assistive technology', (id) => {
-      const icon = pressable(render(), id);
-      expect(icon).toBeDefined();
-      expect(icon.props).toMatchObject({
-        focusable: false,
-        tabIndex: -1,
-        accessible: false,
-        importantForAccessibility: 'no-hide-descendants',
-        'aria-hidden': true,
-      });
-    });
 
     it('the eye button stays a focusable, named button', () => {
       const eye = pressable(render(), 'auth-password-toggle');
@@ -701,8 +586,7 @@ describe('AuthScreen', () => {
 
     it('says the real reason under the sign-in button, with the resend button; no "wrong password" dialog', async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
-      let component: any;
-      act(() => { component = renderer.create(<AuthScreen />); });
+      const component: any = renderSignIn();
       await signIn(component);
       expect(Alert.alert).not.toHaveBeenCalled();
       expect(textOf(component.root.findByProps({ testID: 'auth-unconfirmed-text' }))).toContain(UNCONFIRMED_TITLE);
@@ -711,8 +595,7 @@ describe('AuthScreen', () => {
 
     it('a wrong password still says "Érvénytelen e-mail cím vagy jelszó", and no resend button', async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'invalid_credentials', message: 'Invalid login credentials' } });
-      let component: any;
-      act(() => { component = renderer.create(<AuthScreen />); });
+      const component: any = renderSignIn();
       await signIn(component);
       expect(Alert.alert).toHaveBeenCalledWith('Hiba bejelentkezéskor', 'Érvénytelen e-mail cím vagy jelszó.');
       expect(shown(component, 'auth-unconfirmed')).toBe(false);
@@ -722,8 +605,7 @@ describe('AuthScreen', () => {
     it('the button sends the sign-up confirmation again to the typed address and says so', async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
       (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: null });
-      let component: any;
-      act(() => { component = renderer.create(<AuthScreen />); });
+      const component: any = renderSignIn();
       await signIn(component, 'uj@example.org');
       await act(async () => { await resendButton(component).props.onPress(); });
       expect(supabase.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'uj@example.org' });
@@ -732,8 +614,7 @@ describe('AuthScreen', () => {
 
     it('a rate limit and any other failure have their own message', async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
-      let component: any;
-      act(() => { component = renderer.create(<AuthScreen />); });
+      const component: any = renderSignIn();
       await signIn(component);
       (supabase.auth.resend as jest.Mock).mockResolvedValue({ error: { message: 'For security purposes, you can only request this after 52 seconds. rate limit' } });
       await act(async () => { await resendButton(component).props.onPress(); });
@@ -749,8 +630,7 @@ describe('AuthScreen', () => {
 
     it('typing another address or switching to sign-up hides the note (it was about the previous address)', async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } });
-      let component: any;
-      act(() => { component = renderer.create(<AuthScreen />); });
+      const component: any = renderSignIn();
       await signIn(component);
       expect(shown(component, 'auth-unconfirmed')).toBe(true);
       act(() => { component.root.findAllByType(TextInput)[0].props.onChangeText('masik@example.org'); });
@@ -758,8 +638,10 @@ describe('AuthScreen', () => {
 
       await signIn(component);
       expect(shown(component, 'auth-unconfirmed')).toBe(true);
-      const toggle = component.root.findAllByType(AuthTextButton).find((b: any) => typeof b.props.children === 'string' && /regisztr/i.test(b.props.children));
-      act(() => { toggle.props.onPress(); });
+      openTab(component, 'signup');
+      expect(shown(component, 'auth-unconfirmed')).toBe(false);
+      // gone for good, not only hidden with its tab
+      openTab(component, 'signin');
       expect(shown(component, 'auth-unconfirmed')).toBe(false);
     });
 
@@ -774,18 +656,16 @@ describe('AuthScreen', () => {
 
 // UX round 2026-12-03 (Lumen #1): the sample and the free line before the e-mail field, the trust footer after the card.
 describe('AuthScreen, UX round 2026-12-03', () => {
-  it('order: title, intro, e-mail field, footer; in sign-in and in sign-up', () => {
-    let c!: renderer.ReactTestRenderer;
-    act(() => { c = renderer.create(<AuthScreen />); });
+  it('order: hero, e-mail field, footer; in sign-in and in sign-up', () => {
+    const c: any = renderSignIn();
     const order = () => {
       const ids = c.root.findAll((n) => typeof n.type === 'string' && typeof n.props.testID === 'string').map((n) => n.props.testID);
-      return ['auth-intro', 'auth-email', 'auth-trust-footer'].map((id) => ids.indexOf(id));
+      return ['auth-hero', 'auth-email', 'auth-trust-footer'].map((id) => ids.indexOf(id));
     };
     const o = order();
     expect(o.every((i) => i >= 0)).toBe(true);
     expect([...o].sort((a, b) => a - b)).toEqual(o);
-    const toSignUp = c.root.findAllByType(AuthTextButton).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
-    act(() => toSignUp.props.onPress());
+    openTab(c, 'signup');
     const o2 = order();
     expect(o2.every((i) => i >= 0)).toBe(true);
     expect([...o2].sort((a, b) => a - b)).toEqual(o2);
@@ -796,8 +676,7 @@ describe('AuthScreen, UX round 2026-12-03', () => {
 describe('AuthScreen, 44 px targets', () => {
   const { StyleSheet } = require('react-native');
   it('the password toggle is 44 x 44, with its name and testID unchanged', () => {
-    let c!: renderer.ReactTestRenderer;
-    act(() => { c = renderer.create(<AuthScreen />); });
+    const c: any = renderSignIn();
     const tog = c.root.findAll((n) => n.props.testID === 'auth-password-toggle' && n.props.accessibilityLabel)[0];
     expect(tog.props.accessibilityLabel).toBe('Jelszó megjelenítése');
     const st = StyleSheet.flatten(tog.props.style);
@@ -806,10 +685,8 @@ describe('AuthScreen, 44 px targets', () => {
   });
 
   it('the consent links stay inside the sentence, on a 24 px line', () => {
-    let c!: renderer.ReactTestRenderer;
-    act(() => { c = renderer.create(<AuthScreen />); });
-    const toSignUp = c.root.findAllByType(AuthTextButton).find((b) => b.props.children === 'Nincs még fiókod? Regisztrálj!')!;
-    act(() => toSignUp.props.onPress());
+    const c: any = renderSignIn();
+    openTab(c, 'signup');
     const consent = c.root.findAll((n) => n.props.testID === 'auth-consent' && n.props.style)[0];
     expect(StyleSheet.flatten(consent.props.style).lineHeight).toBeGreaterThanOrEqual(24);
     const inside = consent.findAll((n) => n.props.testID === 'auth-terms-link' || n.props.testID === 'auth-privacy-link');
@@ -817,26 +694,102 @@ describe('AuthScreen, 44 px targets', () => {
   });
 });
 
-// Marveen 10699 (12-05): at 360x780 the sign-in button ended at 792 px, 12 px under the first screen (measured, live
-// too). 26 px came out of the gaps above it (button at 766 px, measured in the browser). A layout cannot be measured
-// here, so this keeps the vertical spacing above the button from growing back: before it was 106 px, now 80.
-describe('AuthScreen, the sign-in button in the first screen', () => {
-  const { StyleSheet } = require('react-native');
-  it('the vertical spacing above the button stays within 80 px; the side paddings are unchanged (no new wraps)', () => {
-    let c!: renderer.ReactTestRenderer;
-    act(() => { c = renderer.create(<AuthScreen />); });
-    const flat = (testID: string, prop = 'style') => StyleSheet.flatten(c.root.findAll((n) => n.props.testID === testID && n.props[prop] !== undefined)[0].props[prop]);
-    const scroll = flat('auth-scroll', 'contentContainerStyle');
-    const surface = StyleSheet.flatten(c.root.findAll((n) => typeof n.type === 'string' && n.findAll((x) => x.props.testID === 'auth-header').length > 0 && StyleSheet.flatten(n.props.style)?.maxWidth === 440)[0].props.style);
-    const header = flat('auth-header');
-    const promise = flat('auth-promise');
-    const form = flat('auth-form');
-    const button = StyleSheet.flatten(c.root.findAllByType(Button).find((b: any) => b.props.children === 'Bejelentkezés')!.props.style);
-    const top = (s: any) => s.paddingTop ?? s.paddingVertical ?? s.padding ?? 0;
-    // two gaps in the form above the button: e-mail -> password -> button
-    const above = top(scroll) + top(surface) + header.marginBottom + promise.marginBottom + 2 * form.gap + (button.marginTop ?? 0);
-    expect(above).toBeLessThanOrEqual(80);
-    expect(scroll.paddingHorizontal ?? scroll.padding).toBe(20);
-    expect(surface.padding).toBe(20);
+// Round 12-10 (Péter 20774 via Marveen 11448): the new sign-in screen.
+describe('AuthScreen, round 12-10', () => {
+  const os = Platform.OS;
+  const realWindow = (global as any).window;
+  beforeEach(() => jest.clearAllMocks());
+  afterEach(() => {
+    (Platform as { OS: string }).OS = os;
+    (global as any).window = realWindow;
+    jest.restoreAllMocks();
+  });
+  const create = () => { let c: any; act(() => { c = renderer.create(<AuthScreen />); }); return c; };
+  const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  const submit = (c: any) => c.root.findAllByType(Button).find((b: any) => b.props.testID === 'auth-submit');
+  const fill = (c: any) => act(() => {
+    c.root.findAllByType(TextInput)[0].props.onChangeText('uj@example.org');
+    c.root.findAllByType(TextInput)[1].props.onChangeText('jelszo1234');
+  });
+  const all = (c: any) => JSON.stringify(c.toJSON());
+  const size = (width: number, height = 800) =>
+    jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width, height, scale: 1, fontScale: 1 });
+
+  it('a new device opens on sign-up: the free button, the free line and the consent', async () => {
+    const c = create();
+    await settle();
+    expect(submit(c).props.children).toBe('Regisztrálok ingyen');
+    expect(AUTH_FREE_LINE).toBe(`Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`);
+    expect(all(c)).toContain(AUTH_FREE_LINE);
+    expect(c.root.findAllByProps({ testID: 'auth-consent' }).length).toBeGreaterThan(0);
+    // the free line is about a new account, not about signing in
+    openTab(c, 'signin');
+    expect(all(c)).not.toContain(AUTH_FREE_LINE);
+  });
+
+  it('a device that was signed in before opens on sign-in', async () => {
+    await AsyncStorage.setItem(SIGNED_IN_BEFORE_KEY, '1');
+    const c = create();
+    await settle();
+    expect(submit(c).props.children).toBe('Bejelentkezés');
+  });
+
+  it('the tab the user picked wins over a mark that is read later', async () => {
+    await AsyncStorage.setItem(SIGNED_IN_BEFORE_KEY, '1');
+    const c = create();
+    openTab(c, 'signup');
+    await settle();
+    expect(submit(c).props.children).toBe('Regisztrálok ingyen');
+  });
+
+  it('web: the first render already has the right tab (no jump), and a refused storage means sign-up', () => {
+    (Platform as { OS: string }).OS = 'web';
+    (global as any).window = { ...realWindow, localStorage: { getItem: (k: string) => (k === SIGNED_IN_BEFORE_KEY ? '1' : null) } };
+    expect(submit(create()).props.children).toBe('Bejelentkezés');
+    (global as any).window = { ...realWindow, localStorage: { getItem: () => { throw new Error('denied'); } } };
+    expect(submit(create()).props.children).toBe('Regisztrálok ingyen');
+  });
+
+  it('a sign-up that waits for its confirmation mail marks the device, with nothing personal in the mark', async () => {
+    (supabase.auth.signUp as jest.Mock).mockResolvedValueOnce({ data: { session: null, user: { id: 'u2', identities: [{ id: 'i1' }] } }, error: null });
+    const c = create();
+    fill(c);
+    await act(async () => { await submit(c).props.onPress(); });
+    expect((AsyncStorage.setItem as jest.Mock).mock.calls).toEqual([[SIGNED_IN_BEFORE_KEY, '1']]);
+  });
+
+  it('a refused sign-up or sign-in leaves no mark', async () => {
+    (supabase.auth.signUp as jest.Mock).mockResolvedValueOnce({ data: { session: null }, error: new Error('x') });
+    (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValueOnce({ error: { code: 'invalid_credentials', message: 'x' } });
+    const c = create();
+    fill(c);
+    await act(async () => { await submit(c).props.onPress(); });
+    openTab(c, 'signin');
+    await act(async () => { await submit(c).props.onPress(); });
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledTimes(1);
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('the typed address and password survive a change of tab', () => {
+    const c = create();
+    fill(c);
+    openTab(c, 'signin');
+    expect(c.root.findAllByType(TextInput).map((n: any) => n.props.value)).toEqual(['uj@example.org', 'jelszo1234']);
+  });
+
+  // The trial without a card is the web's; the phone app sells through the store and must not say it.
+  it('the 14-day line stands in the wide web layout only, never in the phone app however wide the screen is', () => {
+    const hasPro = (platform: string, width: number) => {
+      (Platform as { OS: string }).OS = platform;
+      size(width);
+      const c = create();
+      const text = all(c);
+      act(() => c.unmount());
+      return [/14\s*napig/.test(text), /kártya nélkül/.test(text), (text.match(/"auth-sample-card"/g) ?? []).length];
+    };
+    expect(hasPro('web', 1280)).toEqual([true, true, 3]);
+    expect(hasPro('web', 1023)).toEqual([false, false, 1]);
+    expect(hasPro('android', 1280)).toEqual([false, false, 1]);
+    expect(hasPro('android', 360)).toEqual([false, false, 1]);
   });
 });
