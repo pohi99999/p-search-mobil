@@ -4,7 +4,8 @@ import { Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { grantKindLabel } from '../lib/grantKind';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
-import { formatDeadline, type DeadlineInfo } from '../lib/deadline';
+import type { DeadlineInfo } from '../lib/deadline';
+import { grantDeadline } from '../lib/grantSchedule';
 import { shortAmount } from '../lib/timeline';
 import { GrantKindBadge } from './GrantKindBadge';
 import { scorePillColors } from './MatchPills';
@@ -37,6 +38,8 @@ interface MatchCardProps {
 /** The day box's look by how close the deadline is: under 14 days warm red, within 30 saffron, else quiet. */
 export function dayBoxColors(info: DeadlineInfo, stale = false): { bg: string; fg: string } {
   if (info.tone === 'expired') return { bg: tokens.badSoft, fg: tokens.bad };
+  // Not open yet: there is nothing to hurry for, whatever its closing day is.
+  if (info.opens) return { bg: stale ? tokens.surface : tokens.surface2, fg: tokens.ink };
   if (info.tone === 'soon') return { bg: tokens.warnSoft, fg: tokens.warn };
   if (info.daysLeft !== undefined && info.daysLeft <= 30) return { bg: tokens.accentSoft, fg: tokens.accent };
   return { bg: stale ? tokens.surface : tokens.surface2, fg: tokens.ink };
@@ -45,6 +48,7 @@ export function dayBoxColors(info: DeadlineInfo, stale = false): { bg: string; f
 /** What the day box says, big and small, and how it is read out. */
 export function dayBoxText(info: DeadlineInfo): { big: string; small: string; spoken: string } {
   if (info.tone === 'expired') return { big: 'Lejárt', small: info.date ?? '', spoken: info.label };
+  if (info.opens) return { big: info.opens.short, small: 'nyílik', spoken: `Nyílik: ${info.opens.date}, beadási határidő: ${info.date ?? 'nincs megadva'}` };
   if (info.daysLeft === undefined) return { big: 'nincs', small: 'határidő', spoken: 'Nincs megadott határidő' };
   if (info.daysLeft === 0) return { big: 'ma', small: 'jár le', spoken: `Ma jár le, ${info.date}` };
   return { big: String(info.daysLeft), small: 'nap', spoken: `Még ${info.daysLeft} nap a beadásig, ${info.date}` };
@@ -60,7 +64,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
   const title = item.grants?.title || 'Ismeretlen pályázat';
   // Card 2428c38f: a match the latest scan did not re-score says so; its old score is not drawn as a bar.
   const stale = item.status === STALE_MATCH_STATUS;
-  const deadline = formatDeadline(item.grants?.deadline);
+  const deadline = grantDeadline(item.grants);
   const day = dayBoxText(deadline);
   const dayColors = dayBoxColors(deadline, stale);
   const amount = shortAmount(item.grants?.amount_min, item.grants?.amount_max);

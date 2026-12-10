@@ -62,8 +62,9 @@ export const DELETE_CONFIRM_WORD = 'TÖRLÉS';
 
 /**
  * P-Search kör 12-03 (Marveen 10136): deleting the account does NOT cancel a Google Play subscription, Play keeps
- * charging. A user with Pro is told so in the delete card, with a way to Play's own subscription page. The product
- * id is the one in Play (measured 2026-12-03 through the Play API: psearch_pro_monthly).
+ * charging. A user with a purchase is told so in the delete card, with a way to Play's own subscription page. The
+ * product id is the one in Play (measured 2026-12-03 through the Play API: psearch_pro_monthly).
+ * Round 12-10 (A1): a user on the 14-day trial has no purchase and gave no card, so they are not told this.
  */
 export const PLAY_SUBSCRIPTIONS_URL =
   'https://play.google.com/store/account/subscriptions?sku=psearch_pro_monthly&package=com.pohankaestarsa.psearch';
@@ -455,7 +456,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             subtitleNumberOfLines={3}
           />
           <Card.Content>
-            {billing.isPro && (
+            {billing.purchaseOnRecord && (
               <View style={styles.proWarning} testID="delete-account-pro-warning">
                 <Text variant="bodyMedium" role="alert" style={styles.proWarningText}>
                   {DELETE_PRO_WARNING}

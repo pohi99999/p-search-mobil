@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Icon, IconButton, Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
@@ -7,7 +7,7 @@ import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
-import { formatDeadline } from '../lib/deadline';
+import { grantDeadline, reopensLine } from '../lib/grantSchedule';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { FollowButton } from '../components/FollowButton';
@@ -35,6 +35,18 @@ export function isOpenableUrl(url: string | null | undefined): url is string {
   return !!url && /^https?:\/\//i.test(url.trim());
 }
 
+/** Round 12-10 (A2, Marveen 11277): the free trial is said on the button itself, not first on the next screen. */
+export const TRY_PRO_LABEL = 'Kipróbálom 14 napig ingyen';
+export const GO_PRO_LABEL = 'Pro-ra váltok';
+
+/** The line under the offer: what the main button leads to. The web sells nothing, so it names no price there. */
+export function offerNoteText(trialAvailable: boolean, platform: string = Platform.OS): string {
+  if (trialAvailable) return 'Kártya nélkül. A 14 nap végén magától az ingyenes csomag marad, nem kell lemondanod.';
+  return platform === 'web'
+    ? 'Előfizetni a mobilappban tudsz. Ugyanezzel a fiókkal a Pro a weben is bekapcsol.'
+    : 'Az árat és a feltételeket a következő képernyőn látod.';
+}
+
 export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps) {
   return <GrantDetailView match={route.params.match} rank={route.params.rank} navigation={navigation} />;
 }
@@ -55,13 +67,15 @@ export interface GrantDetailViewProps {
 export function GrantDetailView({ match, rank, navigation, embedded = false, trackOpen = true }: GrantDetailViewProps) {
   const insets = useSafeAreaInsets();
   const grant = match.grants;
-  const { isPro } = useBilling();
+  const { isPro, trial } = useBilling();
+  // False for a user who already had the trial: no free offer for them.
+  const trialAvailable = trial?.available === true;
   const { profile } = useProfile();
   // Only a Pro user gets the plan button, so only then is it worth asking whether a plan exists.
   const { plans } = useActionPlan(isPro ? profile?.id : undefined);
   const hasPlan = plans.some((p) => p.match_id === match.id);
 
-  const deadline = formatDeadline(grant?.deadline);
+  const deadline = grantDeadline(grant);
   const expired = deadline.tone === 'expired';
   const amount = formatGrantAmount(grant?.amount_min, grant?.amount_max);
   const stale = match.status === STALE_MATCH_STATUS;
@@ -94,16 +108,17 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
       ? {
           label: hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése',
           testID: 'grant-detail-plan',
-          onPress: () => navigation.navigate('ActionPlan', { matchId: match.id, deadline: grant?.deadline ?? null }),
+          onPress: () => navigation.navigate('ActionPlan', { matchId: match.id, deadline: grant?.deadline ?? null, create: !hasPlan }),
         }
       : {
-          label: 'Pro-ra váltok',
+          label: trialAvailable ? TRY_PRO_LABEL : GO_PRO_LABEL,
           testID: 'grant-detail-upgrade',
           onPress: () =>
             navigation.navigate('Paywall', {
               source: 'grant_detail',
               grantTitle: grant?.title ?? undefined,
               deadline: grant?.deadline ?? null,
+              matchId: match.id,
             }),
         };
   const openCopilot = () => navigation.navigate('CopilotChat', { matchId: match.id });
@@ -134,6 +149,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           grantType={grant?.grant_type}
           provider={grant?.provider}
           deadline={deadline}
+          reopens={reopensLine(grant)}
           amount={amount}
           score={match.match_score}
           stale={stale}
@@ -201,7 +217,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>
             <OfferLine icon="file-document-edit-outline">Dokumentum-vázlat a cégprofilod alapján, PDF-ben</OfferLine>
             <Text variant="bodySmall" style={styles.offerNote}>
-              Az árat és a feltételeket a következő képernyőn látod.
+              {offerNoteText(trialAvailable)}
             </Text>
           </View>
         )}

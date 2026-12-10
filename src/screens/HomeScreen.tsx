@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
-import { Text, Button } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import { BRAND_BLUE } from '../config/brand';
 
 import { AdBanner } from '../components/AdBanner';
-import { TesterProgress } from '../components/TesterProgress';
-import { HomeListHeader } from '../components/HomeListHeader';
 import { SearchAnnouncer } from '../components/SearchSummary';
 import { AppearIn, APPEAR_MAX_STEPS } from '../components/AppearIn';
 import { showTesterProgress } from '../config/env';
@@ -17,14 +15,19 @@ import { HomeLoadError } from '../components/HomeLoadError';
 import { missingProfileFields } from '../lib/profileCompleteness';
 import { MatchCard } from '../components/MatchCard';
 import { splitFreshAndStale } from '../lib/matchStatus';
+import { useHiddenMatches } from '../hooks/useHiddenMatches';
+import { HiddenMatchRow } from '../components/home/HiddenMatchRow';
+import { CollapsedSection } from '../components/home/CollapsedSection';
 import { HomeTopBar } from '../components/home/HomeTopBar';
 import { HomeStatusLine } from '../components/home/HomeStatusLine';
-import { MatchSummaryHero } from '../components/home/MatchSummaryHero';
+import { SearchFunnel } from '../components/home/SearchFunnel';
 import { nearestDeadlineDays } from '../lib/homeSummary';
+import { searchFunnel } from '../lib/searchFunnel';
 import { groupHeaderFor } from '../lib/timeline';
 import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import { useHomeStatus } from '../hooks/useHomeStatus';
+import { useTesterDays } from '../hooks/useTesterDays';
 import { isNewMatch } from '../lib/seenMatches';
 import { MatchListControls } from '../components/home/MatchListControls';
 import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/matchSort';
@@ -38,6 +41,8 @@ import { TrialCountdownCard } from '../components/TrialCountdownCard';
 
 /** Card 4762e3d7: the collapsed section of the matches an earlier search found. */
 export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
+/** Round 12-10: the collapsed section of the matches marked "Nem releváns". */
+export const hiddenSectionLabel = (n: number) => `Elrejtettek (${n})`;
 
 export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp }) {
   const billing = useBilling();
@@ -60,14 +65,21 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const mode = useLayoutMode();
   const compact = mode === 'compact';
 
-  // vc23 (Lumen L3): a finished search scrolls the list to the top, where its summary line is.
+  // vc23 (Lumen L3): a finished search scrolls the list to the top, where its numbers are; a starting one too (A4).
   const listRef = useRef<FlatList<MatchWithGrant>>(null);
   useEffect(() => {
     if (lastSearch) listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, [lastSearch]);
+  useEffect(() => {
+    if (searching) listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [searching]);
 
   // Card 4762e3d7: collapsed by default; open when there is nothing fresh, so the list is never just a header.
   const [staleOpen, setStaleOpen] = useState<boolean | null>(null);
+
+  // Round 12-10 (Péter): a match marked "Nem releváns" is not on the list, and no number counts it.
+  const { listed, visible, hidden, isHidden } = useHiddenMatches(matches);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
 
   // UX round 2026-12-03 (Lumen #3): the order and the kind filter of the fresh matches, on the device.
   // "B) Idővonal" (Péter 20098): the deadline order is the timeline, so it is the default now.
@@ -83,12 +95,13 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // Round 11-21 (#2, #4): the matches since the previous visit, and how fresh the grant list is. The freshness is read
   // again whenever the match list changes (a reload or a finished search).
   const { previousVisit, freshness } = useHomeStatus(profile?.user_id, matches);
+  const testerDays = useTesterDays(showTesterProgress());
 
-  // Card [D]: which empty state; a search running wins over the other two.
+  // Card [D]: which empty state; while a search runs the funnel stands in its place (A4).
   // UX round 2026-12-03 (Lumen #5): a search that just finished counts too. The profile's last_scan_at (hasSearched) can
   // come later than the search's own result; the screen reader heard "Lefuttattuk a keresést" while the card said
   // "Még nem kerestünk a cégednek" (measured in the mock mode).
-  const emptyKind: HomeEmptyStateKind = searching ? 'searching' : hasSearched || Boolean(lastSearch) ? 'none' : 'never';
+  const emptyKind: HomeEmptyStateKind = hasSearched || Boolean(lastSearch) ? 'none' : 'never';
   // A failed reload keeps a list already on the screen. With nothing to show, the failure is named, and the search
   // button goes: it would start an AI search, or send a user whose profile was not read to the Onboarding.
   const failedKind = matches.length === 0 ? loadError : null;
@@ -98,7 +111,9 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // branch for a moment, and a region re-created with its text already in it is not announced (measured on web).
   const announcer = <SearchAnnouncer result={lastSearch} />;
 
-  if (loading) {
+  // The reload at the end of a search keeps the screen: the funnel goes from "running" to the numbers without the
+  // full-screen spinner between them.
+  if (loading && !searching) {
     return (
       <>
         {announcer}
@@ -110,12 +125,16 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     );
   }
 
-  const renderCard = (item: MatchWithGrant, index: number, onTimeline = false) => (
+  const openMatch = (item: MatchWithGrant, rank: number) =>
+    split ? setPicked({ id: item.id, rank }) : navigation.navigate('GrantDetail', { match: item, rank });
+  const renderCard = (item: MatchWithGrant, index: number, onTimeline = false) => isHidden(item) ? (
+    <HiddenMatchRow item={item} rank={index + 1} onPress={() => openMatch(item, index + 1)} where="inPlace" style={onTimeline ? styles.timelineCard : undefined} />
+  ) : (
     <MatchCard
       item={item}
       rank={index + 1}
       isNew={isNewMatch(item, previousVisit)}
-      onPress={() => (split ? setPicked({ id: item.id, rank: index + 1 }) : navigation.navigate('GrantDetail', { match: item, rank: index + 1 }))}
+      onPress={() => openMatch(item, index + 1)}
       selected={split && item.id === shownItem?.id}
       style={onTimeline ? styles.timelineCard : undefined}
     />
@@ -128,7 +147,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     const group = groupHeaderFor(item, index > 0 ? fresh[index - 1] : undefined);
     return (
       <>
-        {group ? <TimelineGroupHeader group={group} /> : null}
+        {group ? <TimelineGroupHeader group={group} first={index === 0} /> : null}
         <View style={styles.timelineItem}>{renderCard(item, index, true)}</View>
       </>
     );
@@ -139,17 +158,20 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
-  const { fresh: freshAll, stale } = splitFreshAndStale(matches);
+  // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `freshAll` and `freshShown`.
+  const { fresh: freshAll } = splitFreshAndStale(visible);
+  const { fresh: freshListed, stale } = splitFreshAndStale(listed);
   const kinds = kindOptions(freshAll);
   // A filter for a kind no longer on the list (after a new search) is dropped, so the list is never empty by a filter.
   const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
-  const fresh = sortMatches(filterByKind(freshAll, activeKind), sort);
+  const fresh = sortMatches(filterByKind(freshListed, activeKind), sort);
+  const freshShown = filterByKind(freshAll, activeKind);
   const staleExpanded = staleOpen ?? fresh.length === 0;
   // Feature 6: list and details side by side from 1024 px (web). Until a card is picked the first one shows; a pick
   // that left the list (a new search, a filter) falls back to the first one too.
   const split = mode === 'wide' && !failedKind && matches.length > 0;
-  const pickedItem = picked ? [...fresh, ...stale].find((m) => m.id === picked.id) : undefined;
-  const shownItem = pickedItem ?? fresh[0] ?? stale[0];
+  const pickedItem = picked ? [...fresh, ...stale, ...hidden].find((m) => m.id === picked.id) : undefined;
+  const shownItem = pickedItem ?? [...fresh, ...stale].find((m) => !isHidden(m));
   const detailPane = split && shownItem ? (
     <View style={styles.detailPane} testID="home-detail-pane">
       <GrantDetailView
@@ -162,26 +184,33 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       />
     </View>
   ) : null;
-  // Péter's test 2026-11-07: pinned above the list, the card took the phone's height from the matches. It scrolls away now.
-  const testerProgress = showTesterProgress() ? <TesterProgress /> : null;
-  const newCount = matches.filter((m) => isNewMatch(m, previousVisit)).length;
+  const newCount = visible.filter((m) => isNewMatch(m, previousVisit)).length;
   // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
   // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
   const countdown = trialCountdown(billing.trial, billing.subscribed);
   const countdownCard = countdown && (countdown.state === 'ended' || countdown.soon) ? countdown : null;
-  // vc23: one header component (Lumen L3 + Kenshin #2/#4): tester card, the last search's summary, the status lines.
+  const statusLine = (
+    <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
+  );
+  // Round 12-10 (A4): the running search, its result and the later visits are one funnel; the status line is under it.
+  const funnel = searchFunnel({
+    searching: Boolean(searching),
+    openCount: freshness?.openCount ?? null,
+    // With every match rejected, "egyik sem illik" would be the user's own doing, not the search's result.
+    lastSearch: visible.length === 0 && matches.length > 0 ? null : (lastSearch ?? null),
+    matchCount: freshAll.length,
+    nearestDays: nearestDeadlineDays(freshAll),
+  });
   const listHeader = (
-    <HomeListHeader showTester={showTesterProgress()} lastSearch={lastSearch}>
+    <View testID="home-list-header">
       {countdownCard ? (
         <TrialCountdownCard countdown={countdownCard} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
       ) : null}
-      <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} />
-      {freshAll.length > 0 ? (
-        <MatchSummaryHero openCount={freshness?.openCount ?? null} matchCount={freshAll.length} nearestDays={nearestDeadlineDays(freshAll)} />
-      ) : null}
+      {funnel ? <SearchFunnel funnel={funnel} /> : null}
+      {statusLine}
       {freshAll.length > 0 ? (
         <MatchListControls
-          shown={fresh.length}
+          shown={freshShown.length}
           total={freshAll.length}
           sort={sort}
           onSort={setSort}
@@ -190,28 +219,27 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           onKind={setKind}
         />
       ) : null}
-    </HomeListHeader>
-  );
-  const staleSection = stale.length === 0 ? null : (
-    <View style={styles.staleSection} testID="home-stale-section">
-      <Button
-        mode="text"
-        icon={staleExpanded ? 'chevron-up' : 'chevron-down'}
-        contentStyle={styles.staleToggleContent}
-        style={styles.staleToggle}
-        onPress={() => setStaleOpen(!staleExpanded)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: staleExpanded }}
-        accessibilityLabel={`${staleSectionLabel(stale.length)}, ${staleExpanded ? 'összecsukás' : 'kibontás'}`}
-        testID="home-stale-toggle"
-      >
-        {staleSectionLabel(stale.length)}
-      </Button>
-      {staleExpanded &&
-        stale.map((item, i) => (
-          <React.Fragment key={item.id}>{renderCard(item, fresh.length + i)}</React.Fragment>
-        ))}
     </View>
+  );
+  const allHidden = hidden.length > 0 && listed.length === 0 && !searching;
+  const footer = stale.length + hidden.length === 0 ? null : (
+    <>
+      {stale.length === 0 ? null : (
+        <CollapsedSection label={staleSectionLabel(stale.length)} expanded={staleExpanded} onToggle={() => setStaleOpen(!staleExpanded)} testID="home-stale">
+          {stale.map((item, i) => (
+            <React.Fragment key={item.id}>{renderCard(item, fresh.length + i)}</React.Fragment>
+          ))}
+        </CollapsedSection>
+      )}
+      {hidden.length === 0 ? null : (
+        <CollapsedSection label={hiddenSectionLabel(hidden.length)} expanded={hiddenOpen} onToggle={() => setHiddenOpen(!hiddenOpen)} testID="home-hidden">
+          {hidden.map((item, i) => {
+            const rank = fresh.length + stale.length + i + 1;
+            return <HiddenMatchRow key={item.id} item={item} rank={rank} onPress={() => openMatch(item, rank)} where="section" />;
+          })}
+        </CollapsedSection>
+      )}
+    </>
   );
 
   return (
@@ -237,14 +265,16 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       
       {failedKind ? (
         <>
-          {testerProgress}
+          {statusLine}
           <View style={styles.emptyContainer}>
             <HomeLoadError kind={failedKind} onRetry={() => void retryLoad()} />
           </View>
         </>
+      ) : matches.length === 0 && searching ? (
+        listHeader
       ) : matches.length === 0 ? (
         <>
-          {testerProgress}
+          {statusLine}
           <View style={styles.emptyContainer}>
             <HomeEmptyState
               kind={emptyKind}
@@ -264,9 +294,14 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           renderItem={renderItem}
           ref={listRef}
           ListHeaderComponent={listHeader}
-          ListFooterComponent={staleSection}
+          ListEmptyComponent={allHidden ? (
+            <View style={styles.allHidden}>
+              <HomeEmptyState kind="hidden" onSearch={handleNewSearch} onEditProfile={() => navigation.navigate('Onboarding', { edit: true })} lastSearch={lastSearch} />
+            </View>
+          ) : null}
+          ListFooterComponent={footer}
           contentContainerStyle={styles.listContent}
-          refreshing={loading}
+          refreshing={loading && !searching}
           onRefresh={fetchData}
         />
         {detailPane}
@@ -322,15 +357,16 @@ const styles = StyleSheet.create({
   // "B) Idővonal": the top bar on the page colour, the labelled actions under it on a wide screen.
   header: {
     paddingHorizontal: 16,
-    paddingTop: 12,
+    // 4, not 12: ScreenFrame keeps the bar below the phone's status bar, and the first card needs the height.
+    paddingTop: 4,
     paddingBottom: 4,
     backgroundColor: tokens.bg,
   },
   listContent: {
     paddingBottom: 24,
   },
-  staleSection: {
-    marginTop: 8,
+  allHidden: {
+    padding: 16,
   },
   // The timeline's line left of the cards (TIMELINE_LINE_X), the card 14 px right of it.
   timelineItem: {
@@ -340,13 +376,5 @@ const styles = StyleSheet.create({
   },
   timelineCard: {
     marginLeft: 14,
-  },
-  staleToggle: {
-    marginHorizontal: 8,
-  },
-  staleToggleContent: {
-    // the chevron after the label, the whole row a 48 dp touch target
-    flexDirection: 'row-reverse',
-    minHeight: 48,
   },
 });

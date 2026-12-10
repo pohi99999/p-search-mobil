@@ -1,3 +1,5 @@
+import type { CompanySize, LegalForm } from '../lib/eligibility';
+
 export interface BusinessProfile {
   id: string;
   user_id: string;
@@ -5,8 +7,23 @@ export interface BusinessProfile {
   tax_number: string | null;
   industry_code: string | null;
   employee_count: number | null;
+  /** The company's one revenue in forints: typed by the user, or confirmed from an uploaded statement. */
   yearly_revenue: number | null;
+  /** Revenue an upload wrote before the review step existed (build 26 and older); emptied when a review is saved. */
+  net_revenue?: number | null;
+  ebitda?: number | null;
+  equity?: number | null;
+  /** The last read statement; its year and type are compared with the next one. */
+  raw_ocr_json?: { document_year?: number | null; document_type?: string } | null;
   goals: string | null;
+  // Quick check (C3), see EligibilityProfile; absent until the migration ran, null = not given.
+  avg_headcount?: number | null;
+  closed_years?: number | null;
+  closed_years_on?: string | null;
+  project_county?: string | null;
+  company_size?: CompanySize | null;
+  legal_form?: LegalForm | null;
+  operating_result?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -25,6 +42,14 @@ export interface Grant {
   created_at: string;
   // Card [H2]: when the loader found the call no longer Aktív at the source; null = open there.
   source_closed_at?: string | null;
+  /** The deadline before its last change at the source, and when the daily load saw it; null = no change seen. */
+  previous_deadline?: string | null;
+  deadline_changed_at?: string | null;
+  // Not columns: put on by withWindows (lib/grantSchedule) where a grant is loaded.
+  // The day it opens, while it cannot be submitted yet; the day it opens again; its deadline is a window's closing.
+  opens_at?: string | null;
+  reopens_at?: string | null;
+  by_window?: boolean;
 }
 
 export interface GrantMatch {
@@ -37,6 +62,8 @@ export interface GrantMatch {
   created_at: string;
   // [G]: the user's "Hasznos / Nem releváns" answer (set_match_feedback).
   feedback?: 'useful' | 'not_relevant' | null;
+  /** Not a column: why the company surely cannot apply, set on loading (matchExclusion.ts). */
+  exclusion_reason?: string | null;
 }
 
 export interface UserProfile {
@@ -69,6 +96,8 @@ export interface ActionTask {
   description: string | null;
   status: ActionTaskStatus;
   order_index: number;
+  /** "YYYY-MM-DD" from the step's "Határidő:" line (round 12-09); absent before the migration, null when none. */
+  due_date?: string | null;
   created_at: string;
   updated_at: string;
 }

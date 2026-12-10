@@ -14,9 +14,10 @@ export const GROUP_DOT: Record<TimelineGroup, string> = {
 };
 
 /** "B) Idővonal": a group's title on the timeline ("SÜRGŐS · 30 NAPON BELÜL"); a heading, so a screen reader can jump. */
-export function TimelineGroupHeader({ group }: { group: TimelineGroup }) {
+/** `first`: right under the list's controls, it needs no gap to a group before it. */
+export function TimelineGroupHeader({ group, first = false }: { group: TimelineGroup; first?: boolean }) {
   return (
-    <View style={styles.row} testID={`timeline-group-${group}`}>
+    <View style={[styles.row, first && styles.firstRow]} testID={`timeline-group-${group}`}>
       <View style={[styles.dot, { backgroundColor: GROUP_DOT[group] }]} />
       <Text role="heading" aria-level={2} accessibilityRole="header" variant="labelLarge" style={styles.label}>
         {TIMELINE_LABELS[group].toUpperCase()}
@@ -30,6 +31,7 @@ export const TIMELINE_LINE_X = 25;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: TIMELINE_LINE_X - 5, paddingRight: 16, marginTop: 18, marginBottom: 6, minHeight: 28 },
+  firstRow: { marginTop: 4 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   label: { flex: 1, color: tokens.ink2, letterSpacing: 1 },
 });

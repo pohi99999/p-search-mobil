@@ -1,9 +1,8 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Button, IconButton, Text } from 'react-native-paper';
-import { scoreBand, setMatchFeedback, type MatchFeedback as Value } from '../services/events';
-import { logger } from '../utils/logger';
-import { getMatchFeedback, setStoredMatchFeedback, subscribeMatchFeedback } from '../lib/matchFeedbackStore';
+import type { MatchFeedback as Value } from '../services/events';
+import { useMatchFeedback } from '../hooks/useMatchFeedback';
 import { tokens } from '../config/tokens';
 
 // Card [G2]: the "Hasznos / Nem releváns" answer on a match, for the relevance metric of the closed test (Irisz M3-M5).
@@ -26,30 +25,9 @@ interface Props {
 }
 
 export function MatchFeedback({ matchId, grantId, score, rank, initial = null, style, quiet = false }: Props) {
-  // The answer given in this session wins over the one loaded with the list, so the card and the detail view agree.
-  const stored = useSyncExternalStore(subscribeMatchFeedback, () => getMatchFeedback(matchId));
-  const value: Value | null = stored !== undefined ? stored : initial;
-  const setValue = (v: Value | null) => setStoredMatchFeedback(matchId, v);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const choose = async (next: Value) => {
-    if (saving) return;
-    const target = value === next ? null : next;
-    const before = value;
-    setValue(target);
-    setSaving(true);
-    setFailed(false);
-    try {
-      await setMatchFeedback({ match_id: matchId, grant_id: grantId, rank, score_band: scoreBand(score) }, target);
-    } catch (e) {
-      logger.warn('match feedback not saved:', e);
-      setValue(before);
-      setFailed(true);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { value, saving, failed, answer } = useMatchFeedback({ matchId, grantId, score, rank, initial });
+  // Pressing the chosen answer again clears it.
+  const choose = (next: Value) => answer(value === next ? null : next);
 
   const error = failed ? (
     <Text variant="bodySmall" style={styles.error} testID={`feedback-error-${matchId}`}>

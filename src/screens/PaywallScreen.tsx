@@ -118,6 +118,17 @@ export const PaywallScreen = () => {
     }
   };
 
+  // Round 12-10 (A2): from a grant straight to its action plan, which is made on opening; popTo, so "Vissza" from the
+  // plan leads to the grant (or the plan screen already open is used), not back to this offer. From anywhere else
+  // (Settings, the follow limit) back to where the user was.
+  const matchId = route.params?.matchId;
+  const afterTrialStart = matchId
+    ? {
+        label: 'Elkészítem az akciótervet',
+        onPress: () => navigation.popTo('ActionPlan', { matchId, deadline: route.params?.deadline ?? null, create: true }),
+      }
+    : { label: 'Rendben, folytatom', onPress: () => navigation.goBack() };
+
   // A purchase made on this screen gets the success screen; an existing Pro subscriber gets the manage view. A user
   // on the running trial (not a subscriber) stays on the offer, with the trial's end on top, so they can subscribe.
   if (isPro && !trialRunning) {
@@ -177,7 +188,7 @@ export const PaywallScreen = () => {
         {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, the store price in the first row, then the
             packages; the approved feature descriptions follow under them. */}
         {trialRunning ? (
-          <PaywallTrialRunning endsAt={trial.endsAt} justStarted={trialJustStarted} />
+          <PaywallTrialRunning endsAt={trial.endsAt} justStarted={trialJustStarted} next={trialJustStarted ? afterTrialStart : undefined} />
         ) : trial.available ? (
           <PaywallTrialOffer onStart={handleStartTrial} busy={trialBusy} result={trialResult} />
         ) : trialResult ? (

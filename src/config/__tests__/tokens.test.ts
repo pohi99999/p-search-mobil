@@ -33,7 +33,7 @@ const ratio = (a: RGBA, b: RGBA) => {
 
 const ROLES: (keyof ColorTokens)[] = [
   'bg', 'surface', 'surface2', 'line', 'lineStrong', 'ink', 'ink2', 'ink3', 'heading', 'accent', 'onAccent',
-  'accentInk', 'accentSoft', 'good', 'goodSoft', 'warn', 'warnSoft', 'bad', 'badSoft', 'pro', 'fill', 'onFill', 'hero', 'onHero',
+  'accentInk', 'accentSoft', 'good', 'goodSoft', 'warn', 'warnSoft', 'bad', 'badSoft', 'pro', 'fill', 'onFill', 'hero', 'heroShape', 'onHero',
   'onHero2',
 ];
 
@@ -59,9 +59,13 @@ describe('colour tokens', () => {
       for (const [s, bg] of Object.entries(surfaces)) check(`${role} on ${s}`, parse(t[role]), bg);
     check('onAccent on accent', parse(t.onAccent), parse(t.accent));
     check('onFill on fill', parse(t.onFill), parse(t.fill));
-    check('onHero on hero', parse(t.onHero), parse(t.hero));
-    check('onHero2 on hero', parse(t.onHero2), parse(t.hero));
+    for (const ground of ['hero', 'heroShape'] as const) {
+      check(`onHero on ${ground}`, parse(t.onHero), parse(t[ground]));
+      check(`onHero2 on ${ground}`, parse(t.onHero2), parse(t[ground]));
+    }
     if (name !== 'current') check('accent (the numbers) on hero', parse(t.accent), parse(t.hero));
+    // The funnel's numbers are 38 px, large text: 3:1.
+    if (name !== 'current') expect(ratio(parse(t.accent), parse(t.heroShape))).toBeGreaterThanOrEqual(3);
     for (const [fg, soft] of [['good', 'goodSoft'], ['warn', 'warnSoft'], ['bad', 'badSoft'], ['accentInk', 'accentSoft']] as const)
       check(`${fg} on ${soft}`, parse(t[fg]), over(t[soft], t.surface));
     for (const role of ['good', 'warn', 'bad'] as const) check(`${role} on surface`, parse(t[role]), surfaces.surface);

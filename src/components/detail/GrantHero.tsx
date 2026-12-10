@@ -14,6 +14,8 @@ interface GrantHeroProps {
   grantType?: string | null;
   provider?: string | null;
   deadline: DeadlineInfo;
+  /** "Újra nyílik: 2027. 04. 02.": the call has a later submission window too. */
+  reopens?: string | null;
   /** The exact amount ("5 000 000 Ft - 25 000 000 Ft"), or null when the listing does not say it clearly. */
   amount: string | null;
   score: number;
@@ -37,7 +39,7 @@ export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyért
  * onHero2 and accent at least 4.5:1 on it). The row wraps, so a large font stacks it instead of pushing it off screen
  * (the old deadline label ran 12 px out at 360 px ×1.3).
  */
-export function GrantHero({ title, grantType, provider, deadline, amount, score, stale, titleLevel = 2 }: GrantHeroProps) {
+export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, titleLevel = 2 }: GrantHeroProps) {
   const days = heroDays(deadline);
   const expired = deadline.tone === 'expired';
   const staleLine = `Korábbi keresés találata (egyezés akkor: ${score}%)`;
@@ -57,7 +59,7 @@ export function GrantHero({ title, grantType, provider, deadline, amount, score,
         <View style={styles.days} testID="grant-hero-days">
           {days ? (
             <>
-              <Text style={[expired ? styles.bigWord : styles.bigNumber, expired && styles.bigExpired]} testID="grant-hero-days-big">
+              <Text style={[expired || deadline.opens ? styles.bigWord : styles.bigNumber, expired && styles.bigExpired]} testID="grant-hero-days-big">
                 {days.big}
               </Text>
               <Text variant="bodyMedium" style={styles.small}>
@@ -73,7 +75,12 @@ export function GrantHero({ title, grantType, provider, deadline, amount, score,
         <View style={styles.facts}>
           {deadline.date && !expired ? (
             <Text variant="bodyLarge" style={styles.fact} testID="grant-hero-date">
-              {deadline.date}
+              {deadline.opens ? `Beadási határidő: ${deadline.date}` : deadline.date}
+            </Text>
+          ) : null}
+          {reopens && !expired ? (
+            <Text variant="bodyMedium" style={styles.missing} testID="grant-hero-reopens">
+              {reopens}
             </Text>
           ) : null}
           <Text variant={amount ? 'bodyLarge' : 'bodyMedium'} style={amount ? styles.fact : styles.missing} testID="grant-hero-amount">
@@ -148,6 +155,7 @@ const styles = StyleSheet.create({
     fontWeight: 'normal',
     fontSize: 32,
     lineHeight: 40,
+    color: tokens.accent,
   },
   bigExpired: {
     color: tokens.onHero,

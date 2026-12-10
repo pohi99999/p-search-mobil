@@ -25,8 +25,9 @@ jest.mock('expo-application', () => ({ nativeApplicationVersion: '1.0.0', native
 jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn() } }));
 
 let mockIsPro = false;
+let mockPurchase = false;
 jest.mock('../../context/BillingContext', () => ({
-  useBilling: () => ({ isPro: mockIsPro, packages: [], isLoading: false, purchasePackage: jest.fn(), restorePurchases: jest.fn() }),
+  useBilling: () => ({ isPro: mockIsPro, purchaseOnRecord: mockPurchase, packages: [], isLoading: false, purchasePackage: jest.fn(), restorePurchases: jest.fn() }),
 }));
 
 const mockCalls: string[] = [];
@@ -69,6 +70,7 @@ describe('account deletion: a running Play subscription, and the local chat hist
     jest.clearAllMocks();
     mockCalls.length = 0;
     mockIsPro = false;
+    mockPurchase = false;
     (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
     (supabase.auth.signOut as jest.Mock).mockImplementation(() => { mockCalls.push('signOut'); return Promise.resolve({ error: null }); });
     (supabase.from as jest.Mock).mockReturnValue({
@@ -79,8 +81,9 @@ describe('account deletion: a running Play subscription, and the local chat hist
     });
   });
 
-  it('Pro: the delete card says the account deletion does not cancel the Play subscription, before the delete button', async () => {
+  it('a purchase: the delete card says the account deletion does not cancel the Play subscription, before the delete button', async () => {
     mockIsPro = true;
+    mockPurchase = true;
     const c = await render();
     expect(has(c, 'delete-account-pro-warning')).toBe(true);
     expect(JSON.stringify(c.toJSON())).toContain(DELETE_PRO_WARNING);
@@ -91,11 +94,22 @@ describe('account deletion: a running Play subscription, and the local chat hist
 
   it('the button opens Play\'s subscription page for this app and product', async () => {
     mockIsPro = true;
+    mockPurchase = true;
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     const c = await render();
     await act(async () => { byLabel(c, MANAGE_SUBSCRIPTION_LABEL)!.props.onPress(); });
     expect(open).toHaveBeenCalledWith(PLAY_SUBSCRIPTIONS_URL);
     expect(PLAY_SUBSCRIPTIONS_URL).toBe('https://play.google.com/store/account/subscriptions?sku=psearch_pro_monthly&package=com.pohankaestarsa.psearch');
+  });
+
+  // Round 12-10, A1: the trial is Pro without a purchase; the card told a user who never gave a card that Play keeps
+  // charging it.
+  it('a running trial (Pro without a purchase): no warning, no subscription button', async () => {
+    mockIsPro = true;
+    const c = await render();
+    expect(has(c, 'delete-account-card')).toBe(true);
+    expect(has(c, 'delete-account-pro-warning')).toBe(false);
+    expect(byLabel(c, MANAGE_SUBSCRIPTION_LABEL)).toBeUndefined();
   });
 
   it('free account: no warning, no subscription button', async () => {

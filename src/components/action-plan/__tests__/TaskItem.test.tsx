@@ -6,6 +6,7 @@ import type { ActionTask } from '../../../types/database';
 import type { StepState } from '../../../lib/planSteps';
 import { tokens } from '../../../config/tokens';
 import { contrastRatio } from '../../../test-utils/contrast';
+import { DEADLINE_PILL_BG, deadlineStyles } from '../../MatchPills';
 
 // Card a96dd8e2 #11: the titles may be long; since PR #205 the descriptions are the step's real sub-points.
 const TASK = { id: 't1', plan_id: 'p1', title: 'Részletes Pályázati Felhívás Elemzése és jogosultsági ellenőrzés', description: 'Haladéktalanul tanulmányozza át a hivatalos felhívást.', status: 'todo', order_index: 1 } as unknown as ActionTask;
@@ -106,5 +107,57 @@ describe('TaskItem: one step on the "Út a beadásig" line (B) Idővonal, PR 4)'
     expect(contrastRatio(tokens.onAccent, tokens.accent)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.accentInk, tokens.surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.ink2, tokens.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Round 12-09 (3): the step's due date under its title, in the grant card's deadline colours.
+describe('TaskItem: the due date', () => {
+  beforeAll(() => { jest.useFakeTimers({ now: new Date(2026, 11, 5, 12, 0) }); });
+  afterAll(() => { jest.useRealTimers(); });
+
+  const pill = (state: StepState, task: ActionTask) => {
+    const { root, hostText } = renderStep(state, task);
+    const box = hostText('task-due-t1');
+    if (!box) return null;
+    const text = hostText('task-due-text-t1');
+    const icon = root.root.findAll((n) => typeof n.props.source === 'string' && n.props.source.startsWith('calendar-'))[0];
+    return {
+      bg: StyleSheet.flatten(box.props.style).backgroundColor,
+      color: StyleSheet.flatten(text.props.style).color,
+      label: text.props.children,
+      icon: icon.props.source,
+    };
+  };
+  const on = (due_date: string | null, over: Partial<ActionTask> = {}) => ({ ...TASK, due_date, ...over }) as ActionTask;
+  const colorOf = (tone: 'expired' | 'soon' | 'normal') => StyleSheet.flatten(deadlineStyles[tone]).color;
+
+  it('there is no pill without a due date, in any state', () => {
+    for (const state of ['todo', 'current', 'done'] as const) {
+      expect(pill(state, TASK)).toBeNull();
+      expect(pill(state, on(null))).toBeNull();
+    }
+  });
+
+  it('a close date is amber with the days left, on the current step and on one ahead', () => {
+    for (const state of ['todo', 'current'] as const) {
+      expect(pill(state, on('2026-12-10'))).toEqual({
+        bg: DEADLINE_PILL_BG.soon, color: colorOf('soon'), icon: 'calendar-clock', label: 'Határidő: 2026. 12. 10. (még 5 nap)',
+      });
+    }
+  });
+
+  it('a passed date is red with a crossed calendar; on a done step it is the date only, neutral', () => {
+    expect(pill('current', on('2026-11-30'))).toEqual({
+      bg: DEADLINE_PILL_BG.expired, color: colorOf('expired'), icon: 'calendar-remove', label: 'Lejárt: 2026. 11. 30.',
+    });
+    expect(pill('done', on('2026-11-30', { status: 'done' }))).toEqual({
+      bg: DEADLINE_PILL_BG.normal, color: colorOf('normal'), icon: 'calendar-clock', label: 'Határidő: 2026. 11. 30.',
+    });
+  });
+
+  it('every tone is readable on its own background', () => {
+    for (const tone of ['expired', 'soon', 'normal'] as const) {
+      expect(contrastRatio(String(colorOf(tone)), DEADLINE_PILL_BG[tone])).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

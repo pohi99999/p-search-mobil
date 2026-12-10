@@ -166,3 +166,23 @@ Deno.test('classifyFailure maps the statuses and the credit message', () => {
   assertEquals(classifyFailure(400, 'Your credit balance is too low to access the Anthropic API.'), 'claude_credit');
   assertEquals(classifyFailure(400, 'temperature: unsupported'), 'claude_error');
 });
+
+Deno.test('a Claude error that quotes the sent file is logged without it', async () => {
+  const file = btoa('%PDF-1.7 ' + 'titkos adat '.repeat(20));
+  const lines: string[] = [];
+  const original = console.error;
+  console.error = (...a: unknown[]) => { lines.push(a.join(' ')); };
+  try {
+    const answer = await extractJson('p', { mimeType: 'application/pdf', base64: file }, () => Promise.resolve('{}'), 100, {
+      env: (n) => (n === 'ANTHROPIC_API_KEY' ? 'k' : undefined),
+      fetch: () => Promise.resolve(new Response(`{"message":"Invalid base64 data: ${file}"}`, { status: 400 })),
+      sleep: () => Promise.resolve(),
+      log: (l) => lines.push(l),
+    });
+    assertEquals(answer, '{}');
+  } finally {
+    console.error = original;
+  }
+  assertMatch(lines.join('\n'), /hiba \(400\): \{"message":"Invalid base64 data/);
+  assert(!lines.join('\n').includes(file.slice(0, 40)), lines.join('\n'));
+});

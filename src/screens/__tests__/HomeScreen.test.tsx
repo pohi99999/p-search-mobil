@@ -108,9 +108,9 @@ jest.mock('../../hooks/useHomeData');
 jest.mock('../../components/AdBanner', () => ({
   AdBanner: 'AdBanner',
 }));
-jest.mock('../../components/TesterProgress', () => ({
-  TesterProgress: 'TesterProgress',
-}));
+// The tester days have their own tests (useTesterDays.test).
+let mockTesterDays: number | null = null;
+jest.mock('../../hooks/useTesterDays', () => ({ useTesterDays: jest.fn(() => mockTesterDays) }));
 jest.mock('react-native-google-mobile-ads', () => ({
   BannerAd: 'BannerAd',
   BannerAdSize: { BANNER: 'BANNER' },
@@ -133,7 +133,7 @@ jest.mock('../GrantDetailScreen', () => ({
 // what Home hands them.
 jest.mock('../../components/home/HomeTopBar', () => ({ HomeTopBar: 'HomeTopBar' }));
 jest.mock('../../components/home/HomeStatusLine', () => ({ HomeStatusLine: 'HomeStatusLine' }));
-jest.mock('../../components/home/MatchSummaryHero', () => ({ MatchSummaryHero: 'MatchSummaryHero' }));
+jest.mock('../../components/home/SearchFunnel', () => ({ SearchFunnel: 'SearchFunnel' }));
 // Round 11-21 (#2, #4): set per test; by default a first visit and no freshness line.
 const mockHomeStatus: { previousVisit: string | null | undefined; freshness: unknown } = { previousVisit: null, freshness: null };
 jest.mock('../../hooks/useHomeStatus', () => ({
@@ -171,11 +171,16 @@ describe('HomeScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    mockTesterDays = null;
   });
 
   afterEach(() => {
     jest.useRealTimers();
   });
+
+  const homeBase = {
+    loading: false, profile: { company_name: 'Test' }, isPro: false, fetchData: jest.fn(), signOut: jest.fn(), handleNewSearch: jest.fn(),
+  };
 
   const renderScreen = () => {
     let root: any;
@@ -272,12 +277,10 @@ describe('HomeScreen', () => {
     });
   });
 
-  // Card [D]: the empty home picks one of three states from the hook's searching / hasSearched.
+  // Card [D]: the empty home picks one of two states; while a search runs the funnel is there instead (A4).
   it.each([
-    [{ searching: true, hasSearched: false }, 'searching'],
     [{ searching: false, hasSearched: false }, 'never'],
     [{ searching: false, hasSearched: true }, 'none'],
-    [{ searching: true, hasSearched: true }, 'searching'],
   ])('empty state for %j is %s', (flags, kind) => {
     const handleNewSearch = jest.fn();
     (useHomeData as jest.Mock).mockReturnValue({
@@ -417,46 +420,54 @@ describe('HomeScreen', () => {
     expect(root.root.findByType('HomeTopBar').props.onSearch).toEqual(expect.any(Function));
   });
 
-  // Péter's test 2026-11-07: pinned above the list, the tester card took the phone's height from the matches.
-  it('the tester card scrolls with the list', () => {
-    (useHomeData as jest.Mock).mockReturnValue({
-      loading: false,
-      profile: { company_name: 'Test' },
-      matches: [{ id: '1', grants: {} }],
-      isPro: false,
-      fetchData: jest.fn(),
-      signOut: jest.fn(),
-      handleNewSearch: jest.fn(),
-    });
+  // Round 12-10 (A4): everything above the cards scrolls with the list (Péter's test 2026-11-07), the funnel first.
+  it('the list header is the funnel, then the status line with the tester days', () => {
+    mockTesterDays = 3;
+    (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', grants: {} }] });
     const root = renderScreen();
-    const list = root.root.findByType('FlatList');
-    // vc23: the header is HomeListHeader: the tester card first, then the search summary, then the status line
-    // ("B) Idővonal": HomeStatusLine, which took over Kenshin's round 11-21 #2/#4 lines) as its child.
-    const { HomeListHeader } = require('../../components/HomeListHeader');
-    expect(list.props.ListHeaderComponent.type).toBe(HomeListHeader);
-    expect(list.props.ListHeaderComponent.props.showTester).toBe(true);
-    // filter(Boolean): the trial countdown's slot is null without a trial (feature 1, 12-05).
-    const headerChildren = ([].concat(list.props.ListHeaderComponent.props.children) as any[]).filter(Boolean);
-    expect(headerChildren[0]?.type).toBe('HomeStatusLine');
-    expect(root.root.findAll((n) => n.type === 'TesterProgress' && n.parent?.type !== 'FlatList')).toHaveLength(0);
+    const parts = [].concat(root.root.findByType('FlatList').props.ListHeaderComponent.props.children).filter(Boolean) as any[];
+    expect(parts.slice(0, 2).map((p) => p.type)).toEqual(['SearchFunnel', 'HomeStatusLine']);
+    expect(parts[1].props.testerDays).toBe(3);
+    expect(root.root.findAll((n: any) => n.type === 'HomeStatusLine')).toHaveLength(0);
   });
 
-  // vc23 (Lumen L3): the finished search's counts go to the list header, not to a modal.
-  it('the list header gets the last search result', () => {
-    const lastSearch = { matchesFound: 6, candidatesConsidered: 60 };
-    (useHomeData as jest.Mock).mockReturnValue({
-      loading: false,
-      profile: { company_name: 'Test' },
-      matches: [{ id: '1', grants: {} }],
-      isPro: false,
-      lastSearch,
-      fetchData: jest.fn(),
-      signOut: jest.fn(),
-      handleNewSearch: jest.fn(),
-    });
+  it('the funnel gets the search, the open count and the list: searching, done, later, nothing', () => {
+    mockHomeStatus.freshness = { updatedAt: '2026-12-10T09:00:00Z', openCount: 63 };
+    const funnelOf = (over: object) => {
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', status: 'new', grants: {} }], ...over });
+      const header = renderScreen().root.findByType('FlatList').props.ListHeaderComponent;
+      const f = findEls(header, (e) => e.type === 'SearchFunnel')[0]?.props.funnel;
+      return f && [f.state, ...f.steps.map((s: any) => s.value)];
+    };
+    expect(funnelOf({ searching: true })).toEqual(['searching', 63, 'running', 'unknown']);
+    expect(funnelOf({ lastSearch: { matchesFound: 1, candidatesConsidered: 12 } })).toEqual(['done', 63, 12, 1]);
+    expect(funnelOf({})).toEqual(['later', 63, 1]);
+    // only stale matches: no number of its own until a search ran; then the answer is there (Ellenőr #268)
+    const stale = [{ id: 's', status: 'stale', grants: {} }];
+    expect(funnelOf({ matches: stale })).toBeUndefined();
+    expect(funnelOf({ matches: stale, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })).toEqual(['done', 63, 12, 0]);
+    mockHomeStatus.freshness = null;
+  });
+
+  it('a search on an empty home shows the funnel, not a card and not a list', () => {
+    (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [], searching: true });
     const root = renderScreen();
-    const list = root.root.findByType('FlatList');
-    expect(list.props.ListHeaderComponent.props.lastSearch).toEqual(lastSearch);
+    expect(root.root.findByType('SearchFunnel').props.funnel.state).toBe('searching');
+    expect(root.root.findAllByType('HomeEmptyState')).toHaveLength(0);
+    expect(root.root.findAllByType('FlatList')).toHaveLength(0);
+    expect(root.root.findAllByType('HomeStatusLine')).toHaveLength(1);
+  });
+
+  // The reload at the end of a search put the full-screen spinner between the running funnel and its numbers.
+  it('the reload at the end of a search keeps the screen; a load without a search shows the spinner', () => {
+    (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', grants: {} }], searching: true, loading: true });
+    let root = renderScreen();
+    expect(root.root.findAllByType('ActivityIndicator')).toHaveLength(0);
+    expect(root.root.findByType('FlatList').props.refreshing).toBe(false);
+    (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', grants: {} }], searching: false, loading: true });
+    root = renderScreen();
+    expect(root.root.findAllByType('ActivityIndicator')).toHaveLength(1);
+    expect(root.root.findAllByType('FlatList')).toHaveLength(0);
   });
 
   // Ellenőr #268 (K3): exactly the first seven cards come in with the entrance; the eighth is plain.
@@ -528,6 +539,11 @@ describe('HomeScreen', () => {
     (useHomeData as jest.Mock).mockReturnValue({ ...base, lastSearch: { matchesFound: 2, candidatesConsidered: 30 } });
     act(() => { root.update(tree()); });
     expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+    // Round 12-10 (A4): a starting search scrolls there too, where the running funnel is.
+    scrollToOffset.mockClear();
+    (useHomeData as jest.Mock).mockReturnValue({ ...base, lastSearch: null, searching: true });
+    act(() => { root.update(tree()); });
+    expect(scrollToOffset).toHaveBeenCalledTimes(1);
   });
 
   it('calls handleNewSearch from the top bar', () => {
@@ -714,13 +730,13 @@ describe('HomeScreen', () => {
       expect(root.root.findAll((n: any) => n.type === 'Text' && n.props.role === 'heading')).toHaveLength(0);
     });
 
-    // H10: the tester card stays in the error state too.
-    it.each(['profile', 'matches'] as const)('%s error: the tester card is still shown once', (loadError) => {
-      delete process.env.EXPO_PUBLIC_SHOW_TESTER_PROGRESS;
+    // H10: the tester days stay in the error state too.
+    it.each(['profile', 'matches'] as const)('%s error: the status line with the tester days is still shown once', (loadError) => {
+      mockTesterDays = 2;
       (useHomeData as jest.Mock).mockReturnValue({ ...base, loading: false, loadError, profile: loadError === 'profile' ? null : { company_name: 'T' }, matches: [] });
       let root: any;
       act(() => { root = renderer.create(<HomeScreen navigation={{ navigate: jest.fn(), replace: jest.fn() } as any} />); });
-      expect(root.root.findAllByType('TesterProgress')).toHaveLength(1);
+      expect(root.root.findAllByType('HomeStatusLine').map((n: any) => n.props.testerDays)).toEqual([2]);
     });
 
     // J3: the "Korábbi találatok" toggle kept out of the round search button's column. "B) Idővonal": that button is
@@ -746,13 +762,13 @@ describe('HomeScreen', () => {
     });
 
     it.each([
-      [undefined, 1],
-      ['true', 1],
-      ['', 1],
-      ['FALSE', 1],
-      ['0', 1],
-      ['false', 0],
-    ])('EXPO_PUBLIC_SHOW_TESTER_PROGRESS=%p shows the card %i time(s)', (value, count) => {
+      [undefined, true],
+      ['true', true],
+      ['', true],
+      ['FALSE', true],
+      ['0', true],
+      ['false', false],
+    ])('EXPO_PUBLIC_SHOW_TESTER_PROGRESS=%p counts the tester days: %s', (value, on) => {
       if (value === undefined) delete process.env.EXPO_PUBLIC_SHOW_TESTER_PROGRESS;
       else process.env.EXPO_PUBLIC_SHOW_TESTER_PROGRESS = value;
       (useHomeData as jest.Mock).mockReturnValue({
@@ -764,8 +780,8 @@ describe('HomeScreen', () => {
         signOut: jest.fn(),
         handleNewSearch: jest.fn(),
       });
-      const root = renderScreen();
-      expect(root.root.findAllByType('TesterProgress')).toHaveLength(count);
+      renderScreen();
+      expect(require('../../hooks/useTesterDays').useTesterDays).toHaveBeenLastCalledWith(on);
     });
   });
 });
@@ -919,9 +935,11 @@ describe('UX round 2026-12-03', () => {
     act(() => controls(root).props.onKind('grant'));
     expect(ids(root)).toEqual(['a', 'c']);
     expect(controls(root).props.shown).toBe(2);
-    // Ellenőr 10677 (M19): the hero counts every fresh match, not the filtered list (3, not 2).
-    const hero = findEls(root.root.findByType('FlatList').props.ListHeaderComponent, (e) => typeof e.props.matchCount === 'number');
-    expect(hero.map((e: any) => e.props.matchCount)).toEqual([3]);
+    // Ellenőr 10677 (M19): the funnel counts every fresh match, not the filtered list (3, not 2).
+    const funnels = findEls(root.root.findByType('FlatList').props.ListHeaderComponent, (e) => e.type === 'SearchFunnel');
+    expect(funnels.map((e: any) => e.props.funnel.steps.find((s: any) => s.key === 'fits').value)).toEqual([3]);
+    // ... and names the nearest deadline of them all (the loan's, 5 days), not of the filtered grants (20).
+    expect(funnels[0].props.funnel.note).toBe('Legközelebbi határidő: 5 nap');
   });
 
   // "B) Idővonal": a group header where a group starts (5 and 20 days urgent, 40 days "1-3 hónap"), only on the timeline.
