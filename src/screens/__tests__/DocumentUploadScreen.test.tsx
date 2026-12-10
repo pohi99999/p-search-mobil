@@ -527,6 +527,18 @@ describe('DocumentUploadScreen', () => {
       expect(text()).not.toContain('Tovább a kereséshez');
     });
 
+    it('the operating result is among the figures only when the profile holds one, and it can be removed', async () => {
+      const without = await open({ ...profile, operating_result: null });
+      expect(without.text()).not.toContain('Üzemi eredmény');
+      const { component, text } = await open({ ...profile, operating_result: -70000 });
+      expect(text()).toContain('Üzemi eredmény');
+      expect(text()).toContain(`${(-70000).toLocaleString('hu-HU')} Ft`);
+      await tap(component, 'edit-figures');
+      await type(component, 'operating', '');
+      await tap(component, 'statement-save');
+      expect(update.mock.calls[0][0]).toHaveProperty('operating_result', null);
+    });
+
     it('a profile without figures gets only the upload', async () => {
       const { text } = await open({ ...profile, yearly_revenue: null });
       expect(text()).not.toContain('Amit a cégedről tudunk');

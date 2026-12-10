@@ -84,6 +84,12 @@ describe('the operating result', () => {
     expect(save('sok', { operating: true })).toHaveProperty('operating');
   });
 
+  it('alone it is something to save, but only when it is on the form', () => {
+    const alone = { revenue: '', ebitda: '', equity: '', employees: '', year: '', operating: '5' };
+    expect(reviewUpdates(alone, read, NOW, { operating: true })).toHaveProperty('updates.operating_result', 5);
+    expect(reviewUpdates(alone, read, NOW)).toHaveProperty('errors.form');
+  });
+
   it('the profile\'s own value is edited, not the last document\'s', () => {
     expect(statementFromProfile({ ...PROFILE, raw_ocr_json: read, operating_result: 7 } as BusinessProfile).operating_result).toBe(7);
     expect(statementFromProfile({ ...PROFILE, raw_ocr_json: read } as BusinessProfile).operating_result).toBeNull();
