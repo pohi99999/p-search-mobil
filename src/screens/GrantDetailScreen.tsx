@@ -7,8 +7,8 @@ import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { useCallTexts } from '../lib/callTexts';
-import { callTextSource } from '../lib/eligibilityData';
 import { grantEligibility } from '../lib/matchExclusion';
+import { reasonWithSource } from '../lib/matchExclusionReason';
 import { formatGrantAmount } from '../lib/grantAmount';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { grantDeadline, reopensLine } from '../lib/grantSchedule';
@@ -94,7 +94,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const unscored = excluded || wasExcluded;
   const showCheck = !!eligibility && !expired;
   // The panel says the reason itself; without it (an expired grant, rules that did not load) it stands alone.
-  const reason = eligibility ? `${eligibility.text}. ${callTextSource(eligibility.call)}.` : match.match_reasoning;
+  const reason = eligibility ? reasonWithSource(eligibility) : match.match_reasoning;
   const unscoredText = !excluded ? AWAITS_SCORE : showCheck ? null : reason;
   const rawUrl = grant?.source_url;
   const sourceUrl = isOpenableUrl(rawUrl) ? rawUrl.trim() : null;
