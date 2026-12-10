@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { companyMatch, normaliseStatement, readNumber, statementWarnings, unitFactor } from "./statement.ts";
+import { companyMatch, COMPUTED_EBITDA_NOTE, normaliseStatement, readNumber, statementWarnings, unitFactor } from "./statement.ts";
 import { decodeBytes, pdfPageCount, sniffMime } from "./file-check.ts";
 
 const NOW = new Date("2026-12-10T14:00:00Z");
@@ -28,6 +28,24 @@ Deno.test("EBITDA: the printed one wins, else result + depreciation whatever its
   assertEquals(ebitda({ operating_result: -500, depreciation: 100 }), -400000);
   assertEquals(ebitda({ operating_result: 500 }), null);
   assertEquals(ebitda({ depreciation: 100 }), null);
+});
+
+Deno.test("a computed EBITDA says so, and the model's 'there is no EBITDA' does not stand next to it", () => {
+  const read = (o: Record<string, unknown>) => normaliseStatement({ unit: "ezer Ft", ...o }, NOW);
+  const parts = { operating_result: 500, depreciation: 100 };
+  const a = read({ ...parts, notes: "A 2025. évi beszámoló tárgyévi oszlopából. Az EBITDA nem szerepel a dokumentumon. A létszám a kiegészítő mellékletből." });
+  assertEquals([a.ebitda, a.ebitda_computed], [600000, true]);
+  assertEquals(a.notes, `A 2025. évi beszámoló tárgyévi oszlopából. A létszám a kiegészítő mellékletből. ${COMPUTED_EBITDA_NOTE}`);
+  assertEquals(read({ ...parts, notes: "Az adatok a mérlegből vannak, az ebitda hiányzik." }).notes, COMPUTED_EBITDA_NOTE);
+  assertEquals(read({ ...parts, notes: null }).notes, COMPUTED_EBITDA_NOTE);
+  assertEquals(read({ ...parts, notes: "A 2025. évi EBITDA nincs feltüntetve. A mérlegből." }).notes, `A mérlegből. ${COMPUTED_EBITDA_NOTE}`);
+  assertEquals(read({ ...parts, notes: "x".repeat(900) }).notes?.endsWith(COMPUTED_EBITDA_NOTE), true);
+  // Printed, or not there at all: the model's note is left as it is, and nothing claims a calculation.
+  const b = read({ ...parts, ebitda: 900, notes: "Az EBITDA a 3. oldalon áll." });
+  assertEquals([b.ebitda, b.ebitda_computed, b.notes], [900000, false, "Az EBITDA a 3. oldalon áll."]);
+  const c = read({ operating_result: 500, notes: "Az EBITDA nem szerepel." });
+  assertEquals([c.ebitda, c.ebitda_computed, c.notes], [null, false, "Az EBITDA nem szerepel."]);
+  assertEquals(read({ notes: "  " }).notes, null);
 });
 
 Deno.test("a zero is a figure, an impossible year or headcount is not", () => {
