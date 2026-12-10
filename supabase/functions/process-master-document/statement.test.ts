@@ -1,0 +1,88 @@
+import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { companyMatch, normaliseStatement, readNumber, statementWarnings, unitFactor } from "./statement.ts";
+import { decodeBytes, pdfPageCount, sniffMime } from "./file-check.ts";
+
+const NOW = new Date("2026-12-10T14:00:00Z");
+
+Deno.test("readNumber: the ways a Hungarian statement and a model write a number", () => {
+  const cases: [unknown, number | null][] = [
+    [45000000, 45000000], ["45 000 000", 45000000], ["45 000 000 Ft", 45000000], ["45.000.000", 45000000],
+    ["1.234", 1234], ["4,5", 4.5], ["4.5", 4.5], ["1.234,5", 1234.5], ["(1 200)", -1200], ["-300", -300], ["−300", -300], ["12 fő", 12],
+    ["", null], ["n/a", null], ["12-15", null], ["1.23.456", null], [null, null], [true, null], [NaN, null], [Infinity, null], [{}, null],
+  ];
+  for (const [input, expected] of cases) assertEquals(readNumber(input), expected, JSON.stringify(input));
+});
+
+Deno.test("unitFactor: forints, thousands, millions; anything else counts as forints but is not known", () => {
+  for (const u of ["ezer Ft", "EZER", "E Ft", "eFt", "E Ft-ban", "ezer forint", "THUF", "ezer HUF"]) assertEquals(unitFactor(u), { factor: 1000, known: true }, u);
+  for (const u of ["millió Ft", "M Ft", "millió"]) assertEquals(unitFactor(u), { factor: 1000000, known: true }, u);
+  for (const u of ["Ft", "HUF", "forint", "Ft-ban"]) assertEquals(unitFactor(u), { factor: 1, known: true }, u);
+  for (const u of [null, "", "EUR", "ezer EUR", 1000]) assertEquals(unitFactor(u), { factor: 1, known: false }, String(u));
+});
+
+Deno.test("EBITDA: the printed one wins, else result + depreciation whatever its sign, else nothing", () => {
+  const ebitda = (o: Record<string, unknown>) => normaliseStatement({ unit: "ezer Ft", ...o }, NOW).ebitda;
+  assertEquals(ebitda({ ebitda: 900, operating_result: 1, depreciation: 1 }), 900000);
+  assertEquals(ebitda({ operating_result: 500, depreciation: 100 }), 600000);
+  assertEquals(ebitda({ operating_result: 500, depreciation: -100 }), 600000);
+  assertEquals(ebitda({ operating_result: -500, depreciation: 100 }), -400000);
+  assertEquals(ebitda({ operating_result: 500 }), null);
+  assertEquals(ebitda({ depreciation: 100 }), null);
+});
+
+Deno.test("a zero is a figure, an impossible year or headcount is not", () => {
+  const s = normaliseStatement({ unit: "Ft", net_revenue: 0, employee_count: 0, document_year: 2025 }, NOW);
+  assertEquals([s.net_revenue, s.employee_count, s.document_year], [0, 0, 2025]);
+  for (const y of [25, 1989, 2028, 2025.5, "tavaly"]) assertEquals(normaliseStatement({ document_year: y }, NOW).document_year, null, String(y));
+  assertEquals(normaliseStatement({ document_year: "2027" }, NOW).document_year, 2027);
+  assertEquals(normaliseStatement({ employee_count: -2 }, NOW).employee_count, null);
+});
+
+Deno.test("companyMatch: the tax number decides, then the name without its legal form; nothing to compare is not a mismatch", () => {
+  const own = { company_name: "Árvíztűrő és Társa Kft.", tax_number: "12345678-2-42" };
+  assertEquals(companyMatch({ company_name: "Egészen Más Bt.", tax_number: "12345678-6920-113-01" }, own), "match");
+  assertEquals(companyMatch({ company_name: "Árvíztűrő és Társa Kft.", tax_number: "87654321-2-42" }, own), "mismatch");
+  assertEquals(companyMatch({ company_name: "ÁRVÍZTŰRŐ ÉS TÁRSA Korlátolt Felelősségű Társaság" }, own), "match");
+  assertEquals(companyMatch({ company_name: "Árvíztűrő és Társa Könyvelő Iroda Kft." }, { company_name: own.company_name }), "match");
+  assertEquals(companyMatch({ company_name: "Smart Kft." }, { company_name: "Art Kft." }), "mismatch");
+  assertEquals(companyMatch({ company_name: "Másik Bt." }, own), "mismatch");
+  assertEquals(companyMatch({}, own), "unknown");
+  assertEquals(companyMatch({ company_name: "Kft." }, own), "unknown");
+  assertEquals(companyMatch({ company_name: "Másik Bt." }, { company_name: "" }), "unknown");
+});
+
+Deno.test("magnitude: about a thousand times off the user's own figure, either way", () => {
+  const warn = (net: number, unit: string, yearly: number | null) =>
+    statementWarnings(normaliseStatement({ unit, net_revenue: net }, NOW), "match", { yearly_revenue: yearly }).includes("magnitude");
+  assertEquals(warn(7341, "Ft", 7000000), true);
+  assertEquals(warn(7341000, "ezer Ft", 7000000), true);
+  assertEquals(warn(7341, "ezer Ft", 7000000), false);
+  assertEquals(warn(70000, "ezer Ft", 7000000), false); // ten times grown is possible
+  assertEquals(warn(7341, "Ft", null), false);
+  assertEquals(warn(0, "Ft", 7000000), false);
+});
+
+Deno.test("a ledger is named only against an annual report of the same or a later year", () => {
+  const w = (type: string, year: number | null, saved: Record<string, unknown> | null) =>
+    statementWarnings(normaliseStatement({ document_type: type, document_year: year, unit: "Ft" }, NOW), "match", { saved });
+  const report = { document_year: 2024, document_type: "balance_sheet" };
+  assertEquals(w("general_ledger", 2024, report), ["ledger_over_statement"]);
+  assertEquals(w("general_ledger", null, report), ["ledger_over_statement"]);
+  assertEquals(w("general_ledger", 2025, report), []);
+  assertEquals(w("annual_report", 2024, report), []);
+  assertEquals(w("general_ledger", 2024, { document_year: 2024, document_type: "general_ledger" }), []);
+  assertEquals(w("general_ledger", 2023, report), ["older_year", "ledger_over_statement"]);
+});
+
+Deno.test("sniffMime and the page count read the file itself", () => {
+  assertEquals(sniffMime("junk\n%PDF-1.4"), "application/pdf");
+  assertEquals(sniffMime("\xff\xd8\xff\xe0JFIF"), "image/jpeg");
+  assertEquals(sniffMime("\x89PNG\r\n\x1a\n"), "image/png");
+  assertEquals(sniffMime("RIFF\x10\x00\x00\x00WEBPVP8 "), "image/webp");
+  assertEquals(sniffMime("RIFF\x10\x00\x00\x00WAVE"), null);
+  assertEquals(sniffMime("x".repeat(2000) + "%PDF-1.4"), null);
+  assertEquals(sniffMime(""), null);
+  assertEquals(pdfPageCount("<</Type /Pages /Count 12>> <</Type /Pages /Count 130 >>"), 130);
+  assertEquals(pdfPageCount("%PDF-1.7 (compressed)"), null);
+  assertEquals(decodeBytes("***"), null);
+});
