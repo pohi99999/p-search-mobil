@@ -127,8 +127,9 @@ export const CLAIM_REMINDER =
   'Az előző változatod azt állította, hogy a cég jogosult, megfelel egy feltételnek, vagy hogy egy feltétel nincs a kiírásban. Ilyet ne írj, és a jogosultsági ellenőrzés eredményének ne mondj ellent.';
 
 const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*)$/;
-/** A sentence that leans on the one before it. */
-const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
+/** A sentence that leans on the one before it: "Ezt nem ellenőriztük.", but not "Ezt a nyilatkozatot ..." or "Ezt még nézd meg". */
+const LEANS =
+  /^["„(*_]*(?:(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek|erről|erre)(?!\p{L})|(?:ezt|ezeket|ezek)(?!\p{L}|\s+(?:az?|még)(?!\p{L})))/iu;
 const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
 const MIN_LEFT = 60;
 

@@ -66,6 +66,33 @@ Deno.test("the model's own copy of the result goes, ours stands", () => {
   assertEquals(chatReply('Kizáró ok: éves árbevétel', ASK, EXCLUDED, []), lead);
 });
 
+// The live answer of 2026-12-10: the result in front, then the same once more in the model's order of words.
+Deno.test("the model's near copy of the result goes too", () => {
+  const { clear, excluded, unknown, unread } = ALL;
+  const day = answerLead(clear).match(/\d{4}\. \d{2}\. \d{2}/)![0];
+  assertEquals(chatReply(`Az ellenőrzés a felhívás ${day}-i szövege alapján ezekben a feltételekben nem talált kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`);
+  assertEquals(chatReply(`Ezekben a feltételekben nem találtunk kizáró okot. A felhívás szövege alapján nem találtunk kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`, 'twice');
+  assertEquals(chatReply(`Az ellenőrzött feltételekben továbbra sem találtunk kizáró okot. ${REST}`, ASK, clear, [turn(answerLead(clear))]), `${shortLead(clear)}\n\n${REST}`);
+  for (const [a, t] of [
+    [clear, 'Nem találtunk kizáró okot, de a digitális felmérést ki kell töltened a beadás előtt.'],
+    [clear, 'Nem ellenőriztük a korábbi támogatásaidat.'],
+    [excluded, 'A kizáró ok megszűnik, ha a következő beszámolódban nagyobb lesz a bevétel.'],
+    [excluded, 'A kizáró ok az árbevétel, amelynek 99 000 000 Ft a küszöbe.'],
+    [excluded, 'Az éves árbevétel a felhívás szövegében is benne van.'],
+    [excluded, 'Éves árbevétel!'],
+    [unknown, 'Az hiányzik még, hogy a beszámolódat feltöltsd a profilodba.'],
+    [unread, 'A kizáró okok listája a felhívás 4. fejezetében van.'],
+  ] as const) assertEquals(chatReply(`${t} ${REST}`, ASK, a, []), `${answerLead(a)}\n\n${t} ${REST}`, 'says more than ours');
+});
+
+Deno.test('a table goes out as a list, with or without a result in front', () => {
+  const table = 'Így áll:\n\n| Önerő | Mérték |\n|---|---|\n| Legalább | 30% |\n\nEnnyi.';
+  const list = 'Így áll:\n\n- **Legalább:** 30%\n\nEnnyi.';
+  assertEquals(chatReply(table, 'Mikor zárul?', null, []), list);
+  assertEquals(chatReply(table, 'Mikor zárul?', ALL.clear, []), list);
+  assertEquals(chatReply(table, ASK, ALL.clear, []), `${answerLead(ALL.clear)}\n\n${list}`);
+});
+
 Deno.test('a claim goes out of the answer; when too little is left, our whole text is the answer', () => {
   assertEquals(chatReply(`A létszámod megfelelő. ${REST}`, 'Mikor zárul?', EXCLUDED, []), `${answerLead(EXCLUDED)}\n\n${REST}`);
   assertEquals(chatReply(`Részt vehetsz benne. ${REST}`, 'Mikor zárul?', EXCLUDED, []), `${answerLead(EXCLUDED)}\n\n${REST}`, 'a claim alone brings the lead');

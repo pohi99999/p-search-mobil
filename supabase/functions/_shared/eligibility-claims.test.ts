@@ -119,6 +119,19 @@ Deno.test('the claiming sentences go, the rest stays as it was', () => {
   assertEquals(withoutClaims(`${keep} ${also}\n\n| Feltétel | Állapot |\n|---|---|\n| Létszám | ✅ |`, EXCLUDED).text, `${keep} ${also}`);
 });
 
+// Live, 2026-12-10: "- Ezt nem ellenőriztük." stood alone after its first sentence was taken out.
+Deno.test('what is left of a point does not stand there without its subject', () => {
+  const keep = 'A beadási határidő 2027. 05. 03., és a támogatás aránya legfeljebb 70%.';
+  const a = CLEAR;
+  for (const t of ['Ezt nem ellenőriztük.', 'Erről a felhívás 4. pontja ír.', 'Ezeket nem néztük meg.']) {
+    assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, keep, t);
+    assertEquals(withoutClaims(`${keep}\n- A korábbi támogatás kizár. ${t}`, a).text, `${keep}\n- A korábbi támogatás kizár. ${t}`, 'its subject is there');
+  }
+  for (const t of ['Ezt a nyilatkozatot is csatold.', 'Ezt még nézd meg: a telephely bejegyzése.', 'Ezt az oldalt mentsd el.']) {
+    assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, `${keep}\n- ${t}`, t);
+  }
+});
+
 Deno.test('a short rest, or one smaller than what was taken out, cannot stand alone', () => {
   for (const t of ['Megfelelsz.', 'Szia! Jó hírem van! Megfelelsz.', `A létszámod megfelelő, mert ${'a cégnél elég ember dolgozik, '.repeat(5)}és ennyi. A beadási határidő 2027. 05. 03., az arány legfeljebb 70%, és a felhívás tölthető.`]) {
     assertEquals(withoutClaims(t, EXCLUDED).usable, false, t);
