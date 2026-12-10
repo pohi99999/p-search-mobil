@@ -11,7 +11,7 @@ type World = {
   cap?: { allowed: boolean } | null;
   capError?: boolean;
   geminiKey?: string | null;
-  run?: () => Promise<{ candidates: number; scored: number; inserted: number; skippedLowScore: number }>;
+  run?: () => Promise<{ candidates: number; scored: number; inserted: number; skippedLowScore: number; excluded: number }>;
   schedule?: { search_frequency?: string | null; subscription_tier?: string | null; next_scan_at?: string | null } | null;
   scheduleError?: boolean;
 };
@@ -52,7 +52,7 @@ function setup(w: World) {
     // deno-lint-ignore no-explicit-any
     createClient: ((_u: string, key: string) => (key === "service" ? adminClient : userClient)) as any,
     env: (n) => env[n],
-    runMatching: () => { calls.runs++; return (w.run ?? (() => Promise.resolve({ candidates: 12, scored: 12, inserted: 3, skippedLowScore: 9 })))(); },
+    runMatching: () => { calls.runs++; return (w.run ?? (() => Promise.resolve({ candidates: 12, scored: 12, inserted: 3, skippedLowScore: 9, excluded: 2 })))(); },
     refund: () => { calls.refunds++; return Promise.resolve(4); },
   };
   return { deps, calls };
@@ -115,7 +115,7 @@ Deno.test("success: 200 with the counts, last_scan_at stamped on the caller's ow
   const { deps, calls } = setup(ok);
   const res = await handler(req({ business_profile_id: "bp-1" }), deps);
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { success: true, matches_found: 3, candidates_considered: 12 });
+  assertEquals(await res.json(), { success: true, matches_found: 3, candidates_considered: 12, excluded: 2 });
   assertEquals(calls.stamps.length, 1);
   assertEquals(calls.stamps[0].id, "u-1");
   assertEquals(Object.keys(calls.stamps[0].patch), ["last_scan_at"]);

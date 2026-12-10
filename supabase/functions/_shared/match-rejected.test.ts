@@ -48,7 +48,7 @@ Deno.test("only this company's own 'not_relevant' answers count", async () => {
 Deno.test("a rejected grant gives its place to the next one, a semantic hit too", async () => {
   const pick = async (rejected?: Set<string>) =>
     // deno-lint-ignore no-explicit-any
-    (await collectCandidateGrants(fakeSupabase({ grants }, { chunks: ["g3", "g7"] }) as any, "profil", "key", () => Promise.resolve([0.1]), rejected)).map((g) => g.id);
+    (await collectCandidateGrants(fakeSupabase({ grants }, { chunks: ["g3", "g7"] }) as any, "profil", "key", () => Promise.resolve([0.1]), rejected)).candidates.map((g) => g.id);
   assertEquals(await pick(), ["g3", "g7", "g0", "g1", "g2", "g4", "g5", "g6", "g8", "g9", "g10", "g11"]);
   assertEquals(await pick(new Set(["g0", "g3"])), ["g7", "g1", "g2", "g4", "g5", "g6", "g8", "g9", "g10", "g11", "g12", "g13"]);
 });
@@ -65,7 +65,7 @@ Deno.test("the whole search uses the answers: with every open grant rejected not
   };
   const all = ["g0", "g1"].map((grant_id) => ({ business_id: "b1", grant_id, feedback: "not_relevant" }));
   const none = await run(all);
-  assertEquals(none, { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0 });
+  assertEquals(none, { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 0 });
   // One answer taken back, or the answers unreadable: the scoring is reached (and refused by the fake model).
   assertEquals(await run([all[0]]), null);
   assertEquals(await run(all, true), null);
