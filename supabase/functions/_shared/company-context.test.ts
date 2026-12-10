@@ -1,5 +1,6 @@
 import { assertEquals, assert } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { companyContext, grantContext, NO_MISSING_DATA_RULE, mentionsMissingData, planGrantSection, PLAN_TIMING_RULE } from "./company-context.ts";
+import { companyContext, companyRevenue, grantContext, knownFigure, NO_MISSING_DATA_RULE, mentionsMissingData, planGrantSection, PLAN_TIMING_RULE } from "./company-context.ts";
+import { type BusinessProfileRow, buildProfileText } from "./matching.ts";
 
 // Common test 2026-10-07 (card 431a496e): Péter's profile had only the company name, and the PDF said
 // "Mivel a cég TEÁOR kódja nincs megadva, feltételezzük..." because the prompt itself carried
@@ -69,4 +70,31 @@ Deno.test("planGrantSection: the action plan gets the grant lines and the deadli
   assert(s.includes(PLAN_TIMING_RULE), s);
   assert(/határidőhöz időzítsd/.test(PLAN_TIMING_RULE) && /Más dátumot/.test(PLAN_TIMING_RULE));
   assert(!mentionsMissingData(s), s);
+});
+
+// Round 12-10, B2: a revenue read from a statement never reached the plan or the PDF, the search got two different
+// ones, and a company without employees was treated as one that had not answered.
+Deno.test("one revenue: the profile's own, the one read from a statement only when that is empty", () => {
+  assertEquals(companyRevenue({ yearly_revenue: 7000000, net_revenue: 9000000 }), 7000000);
+  assertEquals(companyRevenue({ yearly_revenue: null, net_revenue: 9000000 }), 9000000);
+  assertEquals(companyRevenue({ yearly_revenue: 0, net_revenue: 9000000 }), 0);
+  assertEquals(companyRevenue({ yearly_revenue: null }), null);
+  assertEquals(companyRevenue(null), null);
+  assert(companyContext({ ...EMPTY, net_revenue: 9000000 }).includes("Éves árbevétel: 9 000 000 Ft"));
+});
+
+Deno.test("zero is a value, null and a nonsense number are not", () => {
+  assertEquals([0, 5, "12", null, undefined, "", -3, "abc"].map(knownFigure), [0, 5, 12, null, null, null, null, null]);
+  const ctx = companyContext({ ...EMPTY, employee_count: 0, yearly_revenue: 0 });
+  assert(ctx.includes("Alkalmazottak száma: 0 fő"), ctx);
+  assert(ctx.includes("Éves árbevétel: 0 Ft"), ctx);
+});
+
+Deno.test("the search prompt names one revenue, the same as the plan", () => {
+  const row = { id: "b", ...FULL, yearly_revenue: 7000000, net_revenue: 9000000, ebitda: null, equity: null } as BusinessProfileRow;
+  const plain = (t: string) => t.replace(/\u00a0/g, " ");
+  const text = plain(buildProfileText(row));
+  assertEquals(text.split("\n").filter((l) => /rbevétel/.test(l)), ["Éves árbevétel: 7 000 000 Ft"]);
+  assert(plain(buildProfileText({ ...row, yearly_revenue: null })).includes("Éves árbevétel: 9 000 000 Ft"));
+  assert(buildProfileText({ ...row, employee_count: 0 }).includes("Alkalmazottak száma: 0"));
 });

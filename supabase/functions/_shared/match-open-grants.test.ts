@@ -49,7 +49,7 @@ Deno.test("expired grants are left out, the semantic hits too; no deadline and t
   ];
   const sb = fakeSupabase(grants, ["expired", "open"]);
   // deno-lint-ignore no-explicit-any
-  const out = await collectCandidateGrants(sb as any, "profil", "key", () => Promise.resolve([0.1]));
+  const { candidates: out } = await collectCandidateGrants(sb as any, "profil", "key", () => Promise.resolve([0.1]));
   const ids = out.map((g) => g.id);
   assertEquals(ids.includes("expired"), false);
   assertEquals(ids.slice(0, 1), ["open"]); // the semantic hit comes first
@@ -63,7 +63,7 @@ Deno.test("an older semantic hit is kept even with more than 60 newer open grant
   const old: Grant = { id: "old-but-relevant", deadline: "2999-01-01T00:00:00+00:00", created_at: "2025-01-01" };
   const sb = fakeSupabase([old, ...newer], ["old-but-relevant"]);
   // deno-lint-ignore no-explicit-any
-  const out = await collectCandidateGrants(sb as any, "profil", "key", () => Promise.resolve([0.1]));
+  const { candidates: out } = await collectCandidateGrants(sb as any, "profil", "key", () => Promise.resolve([0.1]));
   assertEquals(out[0].id, "old-but-relevant");
 });
 
@@ -74,7 +74,7 @@ Deno.test("a call closed at the source is never a candidate, not even as a seman
   ];
   const sb = fakeSupabase(grants, ["closed-at-source", "open"]);
   // deno-lint-ignore no-explicit-any
-  const out = await collectCandidateGrants(sb as any, "profil", "key", () => Promise.resolve([0.1]));
+  const { candidates: out } = await collectCandidateGrants(sb as any, "profil", "key", () => Promise.resolve([0.1]));
   assertEquals(out.map((g) => g.id), ["open"]);
   assertEquals(sb.seen.filter((x) => x === "is source_closed_at").length, 2);
 });

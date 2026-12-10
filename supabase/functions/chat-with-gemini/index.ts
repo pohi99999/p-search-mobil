@@ -14,6 +14,9 @@ import { refundDailyChat } from '../_shared/daily-search-refund.ts';
 import { openGrantCutoffIso } from '../_shared/matching.ts';
 import { companyContext as buildCompanyContext, type CompanyFields } from '../_shared/company-context.ts';
 import { chatProfileDecision, chatProfileId } from '../_shared/chat-profile.ts';
+import { answerPrompt, chatAnswerText, CLAIM_REMINDER, claimsEligibility, type GrantAnswer, grantAnswer, loadCallTexts } from '../_shared/eligibility-answer.ts';
+import type { EligibilityProfile } from '../_shared/eligibility.ts';
+import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 import { matchOwnership } from '../_shared/match-ownership.ts';
 import { generateEmbedding } from '../_shared/gemini.ts';
 import {
@@ -34,6 +37,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS, PUT, DELETE',
 };
+
+/** What the caller gets when the run fails, whatever the cause. */
+export const CHAT_FAILED_TEXT = 'A chat most nem tudott válaszolni. Próbáld újra egy kicsit később.';
 
 // The handler takes its Supabase clients and env as deps, so the ownership checks are tested without a network
 // (the pattern of match-grants, vies-check, delete-account).
@@ -217,6 +223,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     // 2. Pályázat adatainak lekérdezése (ha van ID)
     let grantContext = '';
     let discussedGrant: ChatGrant | null = null;
+    let eligibility: GrantAnswer | null = null;
     if (match_id) {
       console.log(`Pályázati egyezés lekérdezése az adatbázisból: ${match_id}...`);
       const { data: match, error: matchDbError } = await supabaseClient
@@ -230,7 +237,9 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       }
 
       if (match?.grants) {
-        discussedGrant = match.grants as ChatGrant;
+        const [windows, calls] = await Promise.all([loadGrantWindows(supabaseClient), loadCallTexts(supabaseClient)]);
+        discussedGrant = withGrantWindow(match.grants as ChatGrant, windows);
+        eligibility = grantAnswer(discussedGrant, calls, companyProfile as EligibilityProfile | null);
         grantContext = chatGrantContext(discussedGrant);
         console.log('Pályázat kontextus sikeresen felépítve.');
       }
@@ -313,7 +322,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
         }
       } catch (embedErr: any) {
         console.error('Hiba az embedding generálása során:', embedErr);
-        debugInfo.embed_error = embedErr.message || String(embedErr);
+        debugInfo.embed_error = 'failed';
       }
     }
 
@@ -347,14 +356,14 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
         );
         if (rpcError) {
           console.error('Hiba a match_grant_chunks RPC futtatásakor:', rpcError);
-          debugInfo.rpc_error = rpcError.message || JSON.stringify(rpcError);
+          debugInfo.rpc_error = 'failed';
         } else {
           hits = (matchedChunks ?? []) as RagChunk[];
           debugInfo.matched_chunks_count = hits.length;
         }
       } catch (rpcErr: any) {
         console.error('Hiba történt a vektoros adatbázis-lekérdezés során:', rpcErr);
-        debugInfo.rpc_exception = rpcErr.message || String(rpcErr);
+        debugInfo.rpc_exception = 'failed';
       }
     }
 
@@ -364,10 +373,11 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     if (hitIds.length > 0) {
       const { data: grantsList, error: grantsError } = await supabaseClient
         .from('grants')
-        .select('id, title, deadline, source_closed_at')
+        .select('id, title, deadline, source_closed_at, source_url')
         .in('id', hitIds);
       if (grantsError) console.error('Hiba a pályázatok lekérdezésekor:', grantsError);
-      for (const g of grantsList ?? []) grantsById.set(g.id, g as ChatGrant);
+      const windows = grantsList ? await loadGrantWindows(supabaseClient) : [];
+      for (const g of grantsList ?? []) grantsById.set(g.id, withGrantWindow(g as ChatGrant, windows));
     }
 
     const rag = buildRagContext({
@@ -388,6 +398,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       grant: grantContext,
       rag: ragContext,
       tasks: tasksContext,
+      eligibility: eligibility ? answerPrompt(eligibility) : '',
       profile: companyProfile,
     });
 
@@ -411,9 +422,9 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
     console.log('Gemini SDK model és config beállítása és hívás indítása...');
     // 8. Gemini API hívása a hivatalos GoogleGenerativeAI SDK-val
-    const model = genAI.getGenerativeModel({
+    const geminiModel = (systemInstruction: string) => genAI.getGenerativeModel({
       model: 'gemini-2.5-flash',
-      systemInstruction: systemPrompt,
+      systemInstruction,
       generationConfig: {
         temperature: 0.2,
         maxOutputTokens: 1000,
@@ -426,13 +437,19 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       role: c.role === 'user' ? 'user' as const : 'assistant' as const,
       text: c.parts.map((p) => p.text).join(''),
     }));
-    const replyJSONText = (await chatJson(systemPrompt, claudeTurns, async () => {
-      const result = await model.generateContent({
+    const ask = (system: string) => chatJson(system, claudeTurns, async () => {
+      const result = await geminiModel(system).generateContent({
         contents: geminiContents,
       });
       return result.response.text();
-    }, 1000)) || '{}';
+    }, 1000);
+    let replyJSONText = (await ask(systemPrompt)) || '{}';
     aiAnswered = true;
+    // The whole answer is looked at, so it works on one that is not JSON too. One more try; a failed one keeps the first.
+    if (claimsEligibility(replyJSONText)) {
+      console.warn('A válasz jogosultságot állított, újrakérdezés emlékeztetővel.');
+      replyJSONText = (await ask(`${systemPrompt}\n\n${CLAIM_REMINDER}`).catch(() => '')) || replyJSONText;
+    }
     console.log('Modell-hívás sikeresen lefutott.');
     console.log('Gemini nyers JSON válasz:', describeJsonText(replyJSONText));
 
@@ -511,6 +528,11 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       reply = replyJSONText;
     }
 
+    if (claimsEligibility(reply)) {
+      console.warn('A válasz másodszor is jogosultságot állított, a kiértékelő szövege megy ki.');
+      reply = chatAnswerText(eligibility);
+    }
+
     console.log('Kérés kiszolgálása sikeres. Küldött válasz:', describeText(reply));
     return new Response(
       JSON.stringify({
@@ -532,7 +554,8 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     }
     return new Response(
       JSON.stringify({
-        error: err.message || 'Ismeretlen hiba történt a szerveren.',
+        // Never err.message: a provider's error quotes our request, a database's the value it refused. It is in the log.
+        error: CHAT_FAILED_TEXT,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

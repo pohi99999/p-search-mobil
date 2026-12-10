@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { handleWeeklyDigest, type OutgoingEmail } from '../_shared/weekly-digest-handler.ts';
 import type { DigestGrant, DigestMatch } from '../_shared/digest.ts';
+import { type GrantWindow, loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 
 /**
  * The weekly e-mail digest (P-Search round 6, item A). Called by pg_cron on Monday 05:00 and 06:00 UTC (migration
@@ -13,7 +14,7 @@ import type { DigestGrant, DigestMatch } from '../_shared/digest.ts';
  * Deploy with verify_jwt = false (no user JWT in a cron call; the scheduler secret is checked inside).
  */
 
-const GRANT_COLUMNS = 'id, title, provider, grant_type, amount_min, amount_max, deadline, source_closed_at';
+const GRANT_COLUMNS = 'id, title, provider, grant_type, amount_min, amount_max, deadline, source_closed_at, source_url';
 const MAX_RECIPIENTS_PER_RUN = 500;
 
 serve((req) => {
@@ -21,6 +22,9 @@ serve((req) => {
   const admin = createClient(env('SUPABASE_URL') ?? '', env('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // Read once per run, at the first recipient.
+  let windows: Promise<GrantWindow[]> | null = null;
+  const onWindow = async (g: DigestGrant): Promise<DigestGrant> => withGrantWindow(g, await (windows ??= loadGrantWindows(admin)));
 
   return handleWeeklyDigest(req, {
     env,
@@ -51,10 +55,10 @@ serve((req) => {
     getMatches: async (businessIds) => {
       const { data, error } = await admin
         .from('grant_matches')
-        .select(`id, match_score, status, created_at, grants(${GRANT_COLUMNS})`)
+        .select(`id, match_score, status, created_at, feedback, grants(${GRANT_COLUMNS})`)
         .in('business_id', businessIds);
       if (error) throw new Error(error.message);
-      return (data ?? []) as unknown as DigestMatch[];
+      return await Promise.all(((data ?? []) as unknown as DigestMatch[]).map(async (m) => ({ ...m, grants: m.grants && await onWindow(m.grants) })));
     },
     getFollowed: async (userId) => {
       const { data, error } = await admin.from('followed_grants').select(`grants(${GRANT_COLUMNS})`).eq('user_id', userId);
@@ -63,7 +67,7 @@ serve((req) => {
         console.warn(`digest followed_grants unreadable: ${error.message}`);
         return [];
       }
-      return ((data ?? []) as unknown as { grants: DigestGrant | null }[]).map((r) => r.grants).filter((g): g is DigestGrant => !!g);
+      return await Promise.all(((data ?? []) as unknown as { grants: DigestGrant | null }[]).map((r) => r.grants).filter((g): g is DigestGrant => !!g).map(onWindow));
     },
     send: async (email: OutgoingEmail) => {
       const res = await fetch('https://api.resend.com/emails', {

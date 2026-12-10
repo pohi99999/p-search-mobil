@@ -125,13 +125,21 @@ export interface DigestGrant {
   amount_max?: number | null;
   deadline?: string | null;
   source_closed_at?: string | null;
+  source_url?: string | null;
+  /** Set by withGrantWindow (grant-windows.ts): the call cannot be submitted before this. */
+  opens_at?: string | null;
 }
+
+/** The day the user has to know about: the opening while the call cannot be submitted yet, else the deadline. */
+export const nextDate = (g: DigestGrant): string | null => g.opens_at ?? g.deadline ?? null;
 
 export interface DigestMatch {
   id: string;
   match_score: number;
   status: string;
   created_at: string;
+  /** The user's answer on the match; a 'not_relevant' one is not sent. */
+  feedback?: string | null;
   grants: DigestGrant | null;
 }
 
@@ -154,16 +162,16 @@ export function isOpenGrant(g: DigestGrant, now: Date): boolean {
   return !Number.isNaN(d) && d >= startOfLocalDay(now);
 }
 
-/** A match the app shows: not stale, at or above the threshold, a financial grant, still open. */
+/** A match the app shows: not rejected by the user, not stale, at or above the threshold, a financial grant, still open. */
 export function isVisibleMatch(m: DigestMatch, now: Date): boolean {
-  if (!m.grants || m.status === 'stale' || m.match_score < MIN_MATCH_SCORE) return false;
+  if (!m.grants || m.feedback === 'not_relevant' || m.status === 'stale' || m.match_score < MIN_MATCH_SCORE) return false;
   if (!candidateVerdict(m.grants).keep) return false;
   return isOpenGrant(m.grants, now);
 }
 
 /**
  * The digest's content: the matches that came since `since` (best first), and the open grants among the followed
- * ones and the visible matches whose deadline is within DIGEST_DEADLINE_DAYS (nearest first). Each part at most
+ * ones and the visible matches whose next date (nextDate) is within DIGEST_DEADLINE_DAYS (nearest first). Each part at most
  * DIGEST_MAX_ITEMS. Both empty = no e-mail this week (Marveen 9199).
  */
 export function selectDigestItems(input: { matches: DigestMatch[]; followed: DigestGrant[]; since: Date; now: Date }): DigestItems {
@@ -178,11 +186,12 @@ export function selectDigestItems(input: { matches: DigestMatch[]; followed: Dig
   const horizon = startOfLocalDay(now) + (DIGEST_DEADLINE_DAYS + 1) * 86400000;
   const byId = new Map<string, DigestGrant>();
   for (const g of [...followed, ...visible.map((m) => m.grants as DigestGrant)]) {
-    if (!g || byId.has(g.id) || !g.deadline || !isOpenGrant(g, now) || !candidateVerdict(g).keep) continue;
-    if (new Date(g.deadline).getTime() < horizon) byId.set(g.id, g);
+    const date = g && nextDate(g);
+    if (!date || byId.has(g.id) || !isOpenGrant(g, now) || !candidateVerdict(g).keep) continue;
+    if (new Date(date).getTime() < horizon) byId.set(g.id, g);
   }
   const deadlines = [...byId.values()]
-    .sort((a, b) => new Date(a.deadline as string).getTime() - new Date(b.deadline as string).getTime())
+    .sort((a, b) => new Date(nextDate(a) as string).getTime() - new Date(nextDate(b) as string).getTime())
     .slice(0, DIGEST_MAX_ITEMS);
 
   return { newMatches, deadlines };
@@ -218,13 +227,13 @@ function matchLine(m: DigestMatch): string {
   const parts = [`${g.title} (egyezés: ${m.match_score}%)`];
   const amount = formatAmountHu(g.amount_min ?? null, g.amount_max ?? null);
   if (amount) parts.push(`összeg: ${amount}`);
-  const deadline = formatDeadlineHu(g.deadline ?? null);
-  if (deadline) parts.push(`határidő: ${deadline}`);
+  const date = formatDeadlineHu(nextDate(g));
+  if (date) parts.push(`${g.opens_at ? 'benyújtás kezdete' : 'határidő'}: ${date}`);
   return parts.join(', ');
 }
 
 function deadlineLine(g: DigestGrant): string {
-  return `${g.title}: ${formatDeadlineHu(g.deadline ?? null) ?? ''}`.trim();
+  return `${g.title}: ${formatDeadlineHu(nextDate(g)) ?? ''}${g.opens_at ? ' (a benyújtás kezdete)' : ''}`.trim();
 }
 
 export function renderDigest(input: RenderInput): { subject: string; text: string; html: string } {

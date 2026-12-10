@@ -10,7 +10,10 @@ export interface CompanyFields {
   industry_code?: string | null;
   employee_count?: number | null;
   yearly_revenue?: number | null;
+  net_revenue?: number | null;
   goals?: string | null;
+  legal_form?: string | null;
+  project_county?: string | null;
 }
 
 export interface GrantFields {
@@ -18,6 +21,8 @@ export interface GrantFields {
   provider?: string | null;
   grant_type?: string | null;
   deadline?: string | null;
+  /** Set by withGrantWindow (grant-windows.ts): the call cannot be submitted before this. */
+  opens_at?: string | null;
   amount_min?: number | null;
   amount_max?: number | null;
   eligibility_criteria?: string | null;
@@ -31,12 +36,29 @@ export function groupThousands(n: number): string {
 
 const filled = (v: unknown): boolean => v !== null && v !== undefined && String(v).trim() !== "";
 
+/** A stored figure: 0 is a value (a company without employees, a first year without revenue), only null is missing. */
+export function knownFigure(v: unknown): number | null {
+  if (!filled(v)) return null;
+  const n = Number(v);
+  return n >= 0 ? n : null;
+}
+
+/**
+ * The company's ONE revenue, for the search, the plan, the PDF and the chat alike: what the user sees and edits in
+ * the profile. net_revenue (read from a statement by an app before build 27) only fills in when that is empty.
+ */
+export function companyRevenue(p: { yearly_revenue?: number | null; net_revenue?: number | null } | null | undefined): number | null {
+  return knownFigure(p?.yearly_revenue) ?? knownFigure(p?.net_revenue);
+}
+
 /** One "Label: value" line per FILLED field; an empty field leaves no line at all. */
 export function companyContext(p: CompanyFields): string {
   const lines: string[] = [`Cégnév: ${p.company_name?.trim() || "a cég"}`];
   if (filled(p.industry_code)) lines.push(`TEÁOR kód (iparág): ${String(p.industry_code).trim()}`);
-  if (filled(p.employee_count) && Number(p.employee_count) > 0) lines.push(`Alkalmazottak száma: ${p.employee_count} fő`);
-  if (filled(p.yearly_revenue) && Number(p.yearly_revenue) > 0) lines.push(`Éves árbevétel: ${groupThousands(Number(p.yearly_revenue))} Ft`);
+  const headcount = knownFigure(p.employee_count);
+  if (headcount !== null) lines.push(`Alkalmazottak száma: ${headcount} fő`);
+  const revenue = companyRevenue(p);
+  if (revenue !== null) lines.push(`Éves árbevétel: ${groupThousands(revenue)} Ft`);
   if (filled(p.goals)) lines.push(`Cég céljai: ${String(p.goals).trim()}`);
   return lines.join("\n");
 }
@@ -54,6 +76,8 @@ export function grantContext(g: GrantFields | null | undefined): string {
   const amount = formatAmountHu(g?.amount_min ?? null, g?.amount_max ?? null);
   if (amount) lines.push(`Támogatás összege: ${amount}`);
   const deadline = formatDeadlineHu(g?.deadline ?? null);
+  const opens = formatDeadlineHu(g?.opens_at ?? null);
+  if (opens) lines.push(`Benyújtás kezdete: ${opens} (előtte nem adható be)`);
   if (deadline) lines.push(`Beadási határidő: ${deadline}`);
   if (filled(g?.eligibility_criteria)) lines.push(`Kritériumok: ${String(g!.eligibility_criteria).trim()}`);
   if (filled(g?.description)) lines.push(`Pályázat leírása: ${String(g!.description).trim()}`);

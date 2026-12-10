@@ -31,3 +31,16 @@ export async function fetchGrantFreshness(now: Date = new Date()): Promise<Grant
     return null;
   }
 }
+
+/**
+ * When the list was last compared with the source successfully (public.grants_checked_at, round 12-10, C1), or null
+ * when unknown. Unlike `updatedAt` above it moves on a day without any change too: "adat frissítve".
+ */
+export async function fetchGrantsCheckedAt(): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('grants_checked_at');
+    return !error && typeof data === 'string' && !Number.isNaN(new Date(data).getTime()) ? data : null;
+  } catch {
+    return null;
+  }
+}
