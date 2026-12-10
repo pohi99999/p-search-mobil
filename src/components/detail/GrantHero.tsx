@@ -37,16 +37,25 @@ const TITLE_SIZE = 24;
 const TITLE_INSET = 2 * (16 + 18);
 
 /**
+ * How many letters of the title surely fit one line. A letter of the title's font is 0.52 of its size wide on average,
+ * and 0.62 in the widest of the calls' long words ("dokumentumból", 474 measured, 12-10). The widest counts: a word
+ * hyphenated early is better than one cut without a hyphen.
+ */
+export function lettersPerLine(width: number, fontScale: number): number {
+  return Math.floor((width - TITLE_INSET) / (0.63 * TITLE_SIZE * fontScale));
+}
+
+/**
  * Does the title have a word too wide for its line ("versenyképességének" on a 320 px screen with large text)? Such a
- * word was cut anywhere; then, and only then, the title is hyphenated. A letter of the title's font is 0.50-0.55 of
- * its size wide on average (measured on seven long words, 12-10).
+ * word was cut anywhere; then, and only then, the title is hyphenated.
  */
 export function needsHyphens(title: string, width: number, fontScale: number): boolean {
   const longest = Math.max(...title.split(/[\s-]+/).map((w) => w.length));
-  return longest * 0.53 * TITLE_SIZE * fontScale > width - TITLE_INSET;
+  return longest > lettersPerLine(width, fontScale);
 }
-// The browser's own hyphenation; React Native's style types do not know it.
-const WEB_HYPHENS = { hyphens: 'auto' } as unknown as TextStyle;
+
+/** The browser's own hyphenation, only for the words that may not fit ("kiírás" stays whole); not in RN's style types. */
+const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars: `${letters + 1} 3 3` }) as unknown as TextStyle;
 
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
 
@@ -69,7 +78,7 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
       <Text
         role="heading"
         aria-level={titleLevel}
-        style={[styles.title, hyphens && Platform.OS === 'web' && WEB_HYPHENS]}
+        style={[styles.title, hyphens && Platform.OS === 'web' && webHyphens(lettersPerLine(width, fontScale))]}
         android_hyphenationFrequency={hyphens ? 'full' : 'none'}
         testID="grant-hero-title"
       >
