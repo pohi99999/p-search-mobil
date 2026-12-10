@@ -1,0 +1,81 @@
+import { callCodeOf, fetchGrantWindows, submissionState, type GrantWindow } from '../grantWindows';
+
+const mockSelect = jest.fn();
+jest.mock('../supabase', () => ({ supabase: { from: jest.fn(() => ({ select: (...a: unknown[]) => mockSelect(...a) })) } }));
+
+const link = (code: string) => `https://www.palyazat.gov.hu/palyazatok/redirect?program=Sz%C3%A9chenyi%20Terv%20Plusz&op=X&code=${encodeURIComponent(code)}`;
+const w = (call_code: string, label: string, opens_at: string | null, closes_at: string): GrantWindow => ({
+  call_code, label, opens_at, closes_at, amount_min: 30_000_000, amount_max: 100_000_000, checked_on: '2026-12-10',
+});
+const GINOP = 'GINOP_PLUSZ-2.1.3-24';
+const JTF = 'KEHOP_PLUSZ-5.1.0-26';
+const BAY = '2025-1.1.1-BAY_VOUCHER';
+const WINDOWS = [
+  w(GINOP, '5. szakasz', '2027-04-02T07:00:00Z', '2027-05-04T10:00:00Z'),
+  w(GINOP, '3. szakasz', '2025-09-09T07:00:00Z', '2025-09-23T10:00:00Z'),
+  w(GINOP, '4. szakasz', '2026-12-01T08:00:00Z', '2027-02-02T11:00:00Z'),
+  w(JTF, 'folyamatos', '2027-01-31T23:00:00Z', '2027-10-31T22:59:59Z'),
+  w(BAY, '2. értékelési határnap', null, '2027-03-11T15:00:00Z'),
+  w(BAY, '1. értékelési határnap', null, '2026-12-02T22:59:59Z'),
+];
+const NOW = new Date('2026-12-10T12:00:00Z');
+const grant = (code: string, over: object = {}) => ({ source_url: link(code), deadline: '2027-05-03T22:00:00Z', ...over });
+const at = (code: string, now: Date | string, over?: object) => {
+  const { state, opensAt, closesAt, nextOpensAt, window } = submissionState(grant(code, over), WINDOWS, new Date(now));
+  return { state, opensAt, closesAt, nextOpensAt, label: window?.label ?? null };
+};
+const ONE_DEADLINE = { state: 'open', opensAt: null, closesAt: '2027-05-03T22:00:00Z', nextOpensAt: null, label: null };
+
+describe('callCodeOf', () => {
+  it('reads the decoded code from the loader\'s links only', () => {
+    expect(callCodeOf(link('DIMOP_PLUSZ-1.2.3/A-24'))).toBe('DIMOP_PLUSZ-1.2.3/A-24');
+    expect(callCodeOf(link(BAY))).toBe(BAY);
+    for (const other of [null, undefined, '', 'https://kavosz.hu/hitel?code=GINOP_PLUSZ-2.1.3-24', 'https://www.palyazat.gov.hu/palyazatok/redirect?program=x', 'https://www.palyazat.gov.hu/palyazatok/redirect?code=%E0%A4%A']) {
+      expect(callCodeOf(other)).toBeNull();
+    }
+  });
+});
+
+describe('submissionState', () => {
+  it('the open window closes first, and the next one is named', () => {
+    expect(at(GINOP, NOW)).toEqual({ state: 'open', opensAt: null, closesAt: '2027-02-02T11:00:00Z', nextOpensAt: '2027-04-02T07:00:00Z', label: '4. szakasz' });
+  });
+
+  it('between two windows the call opens later; in the last one nothing comes after it', () => {
+    expect(at(GINOP, '2027-02-02T11:00:01Z')).toEqual({ state: 'opens_later', opensAt: '2027-04-02T07:00:00Z', closesAt: '2027-05-04T10:00:00Z', nextOpensAt: null, label: '5. szakasz' });
+    expect(at(GINOP, '2027-04-02T07:00:00Z')).toEqual({ state: 'open', opensAt: null, closesAt: '2027-05-04T10:00:00Z', nextOpensAt: null, label: '5. szakasz' });
+  });
+
+  it('a call before its first window opens later, and is open from that moment', () => {
+    expect(at(JTF, NOW).state).toBe('opens_later');
+    expect(at(JTF, NOW).opensAt).toBe('2027-01-31T23:00:00Z');
+    expect(at(JTF, '2027-01-31T23:00:00Z').state).toBe('open');
+  });
+
+  it('an unknown opening day counts as open, with the first closing still ahead', () => {
+    expect(at(BAY, NOW)).toEqual({ state: 'open', opensAt: null, closesAt: '2027-03-11T15:00:00Z', nextOpensAt: null, label: '2. értékelési határnap' });
+    expect(at(BAY, '2026-12-01T00:00:00Z').label).toBe('1. értékelési határnap');
+  });
+
+  it('the one deadline stays: no window, every window passed, or no code in the link', () => {
+    expect(at('GINOP_PLUSZ-9.9.9-24', NOW)).toEqual(ONE_DEADLINE);
+    expect(at(GINOP, '2027-05-04T10:00:01Z')).toEqual(ONE_DEADLINE);
+    expect(at(GINOP, NOW, { source_url: null })).toEqual(ONE_DEADLINE);
+  });
+
+  it('a deadline the source moved after the text was read puts the hand-kept windows aside', () => {
+    expect(at(GINOP, NOW, { deadline_changed_at: '2026-12-12T05:24:00Z' })).toEqual(ONE_DEADLINE);
+    expect(at(GINOP, NOW, { deadline_changed_at: '2026-12-09T05:24:00Z' }).label).toBe('4. szakasz');
+  });
+});
+
+describe('fetchGrantWindows', () => {
+  it('gives the rows, and none when the table is missing or the network is down', async () => {
+    mockSelect.mockResolvedValueOnce({ data: WINDOWS, error: null });
+    await expect(fetchGrantWindows()).resolves.toEqual(WINDOWS);
+    mockSelect.mockResolvedValueOnce({ data: null, error: { code: 'PGRST205' } });
+    await expect(fetchGrantWindows()).resolves.toEqual([]);
+    mockSelect.mockRejectedValueOnce(new Error('network'));
+    await expect(fetchGrantWindows()).resolves.toEqual([]);
+  });
+});

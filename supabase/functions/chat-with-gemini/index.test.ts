@@ -7,7 +7,7 @@ const CALLER = 'u-1';
 const OWN_PROFILE = 'bp-own';
 const OTHER_PROFILE = 'bp-other';
 
-type World = { matchBusinessId: string | null };
+type World = { matchBusinessId: string | null; search?: () => Promise<{ data: unknown; error: unknown }> };
 
 function setup(w: World) {
   const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[] };
@@ -28,7 +28,7 @@ function setup(w: World) {
     return [];
   };
   const serviceClient = {
-    rpc: (name: string) => { calls.rpc.push(name); return Promise.resolve({ data: [{ allowed: true }], error: null }); },
+    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); return Promise.resolve({ data: [{ allowed: true }], error: null }); },
     from: (table: string) => {
       let select = '';
       const f: Record<string, string> = {};
@@ -130,4 +130,23 @@ Deno.test('a failed knowledge search does not put the error text next to a good 
   const body = await res.json();
   assertEquals([body.reply, body.debug.embed_error], ['Szia!', 'failed']);
   assert(!JSON.stringify(body).includes('TITKOS'), JSON.stringify(body));
+});
+
+// Ellenőr 11364 (E16, E17): Postgres quotes the refused value too.
+Deno.test('a knowledge search that fails in the database, or throws, does not put its text next to a good reply', async () => {
+  const reply = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ reply: 'Szia!' }) }] }, finishReason: 'STOP' }] };
+  const cases: [string, NonNullable<World['search']>][] = [
+    ['rpc_error', () => Promise.resolve({ data: null, error: { code: '22P02', message: QUOTED } })],
+    ['rpc_exception', () => Promise.reject(new TypeError(QUOTED))],
+  ];
+  for (const [field, search] of cases) {
+    const { deps } = setup({ matchBusinessId: null, search });
+    const res = await withModel(
+      (url) => new Response(JSON.stringify(url.includes('embed') ? { embedding: { values: Array(768).fill(0.1) } } : reply), { headers: { 'Content-Type': 'application/json' } }),
+      () => handler(req({ message: 'Szia' }), withKey(deps)),
+    );
+    const body = await res.json();
+    assertEquals([res.status, body.reply, body.debug[field]], [200, 'Szia!', 'failed']);
+    assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
+  }
 });
