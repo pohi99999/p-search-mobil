@@ -18,6 +18,14 @@ type Linked = { source_url?: string | null };
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /**
+ * We have not read this call, so nothing is known about its conditions. False while no call could be read at all (no
+ * network, an older database): then we cannot tell, and say nothing.
+ */
+export function conditionsUnread(grant: Linked | null | undefined, calls: readonly CallText[]): boolean {
+  return calls.length > 0 && !!grant && !callTextOf(grant, calls);
+}
+
+/**
  * The matches with `exclusion_reason` set: the reason in words, or null. Worked out from the profile as it is now, so
  * filling in the profile moves a grant at once, without a new search, and a corrected value takes the mark off.
  */
@@ -26,9 +34,13 @@ export function withExclusions<T extends { grants?: Linked | null }>(
   calls: readonly CallText[],
   profile: BusinessProfile,
   now: Date = new Date(),
-): (T & { exclusion_reason: string | null })[] {
+): (T & { exclusion_reason: string | null; conditions_unread?: true })[] {
   const today = dayOf(now);
-  return rows.map((m) => ({ ...m, exclusion_reason: m.grants ? exclusionReason(m.grants, calls, profile, today) : null }));
+  return rows.map((m) => ({
+    ...m,
+    exclusion_reason: m.grants ? exclusionReason(m.grants, calls, profile, today) : null,
+    ...(conditionsUnread(m.grants, calls) ? { conditions_unread: true as const } : {}),
+  }));
 }
 
 /** The surely excluded ones behind the others; the order inside both groups stays. */
