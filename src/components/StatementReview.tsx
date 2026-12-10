@@ -89,6 +89,9 @@ export function StatementReview({ mode = 'review', statement, documentCompany, w
 
         {fields.map((f) => {
           const hint = editing ? '' : [
+            f.key === 'ebitda' && statement.ebitda_computed && form.ebitda === read.ebitda
+              ? 'Üzemi eredmény + értékcsökkenés, számolt érték.'
+              : '',
             f.key !== 'year' && read[f.key] === '' ? 'Ebben az iratban nem találtuk. Ha üresen hagyod, nem változik.' : '',
             typeof f.now === 'number' ? `Most a profilodban: ${formatWhole(f.now)}${f.unit}` : '',
           ].filter(Boolean).join(' ');

@@ -395,6 +395,29 @@ describe('DocumentUploadScreen', () => {
       expect(metasOutsideWhitelist()).toEqual([]);
     });
 
+    it('a computed EBITDA says what it was made of, until the user writes their own', async () => {
+      const COMPUTED = 'Üzemi eredmény + értékcsökkenés, számolt érték.';
+      const { component, text } = await upload({ answer: answer({ extracted_data: { ...extracted, ebitda_computed: true } }) });
+      expect(text()).toContain(COMPUTED);
+      await type(component, 'ebitda', '900 000');
+      expect(text()).not.toContain(COMPUTED);
+      const printed = await upload({ answer: answer({ extracted_data: { ...extracted, ebitda_computed: false } }) });
+      expect(printed.text()).not.toContain(COMPUTED);
+    });
+
+    it("a ledger after the annual report: the warning, and the report's own figure next to the new one", async () => {
+      (useProfile as jest.Mock).mockReturnValue({
+        profile: { ...profile, equity: 6100000, raw_ocr_json: { document_year: 2025, document_type: 'balance_sheet' } }, loading: false, setProfile,
+      });
+      const { component, text } = await upload({
+        answer: answer({ extracted_data: { ...extracted, equity: 5700000, document_type: 'general_ledger' }, warnings: ['ledger_over_statement'] }),
+      });
+      expect(text()).toContain('A beszámoló a pontosabb.');
+      expect(byId(component, 'statement-field-equity').props.value).toBe((5700000).toLocaleString('hu-HU'));
+      expect(text()).toContain(`Most a profilodban: ${(6100000).toLocaleString('hu-HU')} Ft`);
+      expect(update).not.toHaveBeenCalled();
+    });
+
     it('a wrong number stops the save and is named at its field', async () => {
       const { component, text } = await upload({ answer: answer() });
       await type(component, 'employees', '4,5');

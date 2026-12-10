@@ -24,6 +24,8 @@ export interface Statement {
   notes: string | null;
   document_type?: 'balance_sheet' | 'general_ledger' | 'income_statement' | 'other';
   unit_factor?: 1 | 1000 | 1000000;
+  /** The EBITDA is not printed: the function added the depreciation to the operating result. */
+  ebitda_computed?: boolean;
   employee_count_printed?: number | null;
 }
 
