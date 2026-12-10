@@ -254,7 +254,7 @@ describe('OnboardingScreen edit mode', () => {
 
   // vc23 (Lumen L8): the bar under the required note follows the form as the user types.
   // Ellenőr #273 (second round): the bar and this screen's Save must agree on every number. The Save strips spaces
-  // (handleSave) and runs validateProfileForm; the bar counts a number only where the Save keeps it, and not 0.
+  // (handleSave) and runs validateProfileForm; the bar counts a number only where the Save keeps it.
   it.each([
     ['employee_count', 'abc'], ['employee_count', '-5'], ['employee_count', '1,5'], ['employee_count', '1.5'],
     ['employee_count', '12'], ['employee_count', ' 12 '], ['employee_count', '0'],
@@ -267,7 +267,7 @@ describe('OnboardingScreen edit mode', () => {
     const errs = validateProfileForm('Példa Kft.', field === 'employee_count' ? stripped : '', field === 'yearly_revenue' ? stripped : '');
     const saveKeeps = !(field in errs);
     const counted = filledMatchFields({ [field]: value }) === 1;
-    expect(counted).toBe(saveKeeps && Number(stripped) > 0);
+    expect(counted).toBe(saveKeeps);
   });
 
   it('the profile bar counts the matching fields as they are filled', async () => {
@@ -527,10 +527,19 @@ describe('OnboardingScreen edit save path', () => {
     expect(c.update).toHaveBeenCalledTimes(1);
     expect(c.update.mock.calls[0][0]).toEqual({
       company_name: 'Javított Kft', tax_number: '12345678-2-41', industry_code: '6201',
-      employee_count: 12, yearly_revenue: 180000000, goals: 'gépbeszerzés',
+      employee_count: 12, yearly_revenue: 180000000, net_revenue: null, goals: 'gépbeszerzés',
     });
     expect(c.updateEq).toHaveBeenCalledWith('id', 'profile-1');
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  it('a revenue known only from a statement is in the form, and the Save moves it to the one revenue (round 12-10, B2)', async () => {
+    mockProfileContext.profile = null;
+    const c = fallbackClient({ data: { ...STORED, yearly_revenue: null, net_revenue: 9000000 }, error: null });
+    await act(async () => { component = renderer.create(<OnboardingScreen navigation={nav()} route={editRoute} />); });
+    expect(fieldValues(component.root)).toMatchObject({ 'Éves árbevétel (HUF)': '9000000' });
+    await act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
+    expect(c.update.mock.calls[0][0]).toMatchObject({ yearly_revenue: 9000000, net_revenue: null });
   });
 
   it('(b) the load fails: the error is on the form, the save is disabled, and a press writes nothing (0 update, 0 insert)', async () => {
