@@ -89,12 +89,13 @@ function editedStatement(p: BusinessProfile, year: number | null): Partial<State
 /**
  * The revenue of the last saved statement, when it is not the company's revenue: the user typed another one since, or
  * before. The card names the statement's year, so without this the typed figure would look like the statement's.
+ * The card says "we read", not "it contains": the user may have typed the other one because we misread it.
  */
-export function differingStatementRevenue(p: BusinessProfile): { value: number; where: string } | null {
+export function differingStatementRevenue(p: BusinessProfile): { value: number; from: string } | null {
   const last = p.raw_ocr_json as Partial<Statement> | null | undefined;
   const value = savedStatementRevenue(p);
   if (typeof value !== 'number' || value === profileRevenue(p)) return null;
-  return { value, where: last?.document_type === 'general_ledger' ? 'A főkönyvi kivonatban' : 'A beszámolóban' };
+  return { value, from: last?.document_type === 'general_ledger' ? 'A főkönyvi kivonatból' : 'A beszámolóból' };
 }
 
 /**

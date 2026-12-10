@@ -135,13 +135,13 @@ describe('texts', () => {
 describe('differingStatementRevenue', () => {
   const of = (o: object) => differingStatementRevenue({ company_name: 'X', yearly_revenue: 8000000, net_revenue: null, raw_ocr_json: null, ...o } as unknown as BusinessProfile);
   it.each([
-    ['read by the older app', { net_revenue: 7650000, raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, where: 'A beszámolóban' }],
-    ['typed into the company form after the save', { raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, where: 'A beszámolóban' }],
-    ['only the column', { net_revenue: 7650000 }, { value: 7650000, where: 'A beszámolóban' }],
-    ['a ledger', { raw_ocr_json: { net_revenue: 7650000, document_type: 'general_ledger' } }, { value: 7650000, where: 'A főkönyvi kivonatban' }],
-    ['an annual report, as the review saves it', { raw_ocr_json: { net_revenue: 7650000, document_type: 'balance_sheet' } }, { value: 7650000, where: 'A beszámolóban' }],
-    ['the column of an older save next to the statement: the statement speaks', { net_revenue: 6000000, raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, where: 'A beszámolóban' }],
-    ['zero in the statement', { raw_ocr_json: { net_revenue: 0 } }, { value: 0, where: 'A beszámolóban' }],
+    ['read by the older app', { net_revenue: 7650000, raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, from: 'A beszámolóból' }],
+    ['typed into the company form after the save', { raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, from: 'A beszámolóból' }],
+    ['only the column', { net_revenue: 7650000 }, { value: 7650000, from: 'A beszámolóból' }],
+    ['a ledger', { raw_ocr_json: { net_revenue: 7650000, document_type: 'general_ledger' } }, { value: 7650000, from: 'A főkönyvi kivonatból' }],
+    ['an annual report, as the review saves it', { raw_ocr_json: { net_revenue: 7650000, document_type: 'balance_sheet' } }, { value: 7650000, from: 'A beszámolóból' }],
+    ['the column of an older save next to the statement: the statement speaks', { net_revenue: 6000000, raw_ocr_json: { net_revenue: 7650000 } }, { value: 7650000, from: 'A beszámolóból' }],
+    ['zero in the statement', { raw_ocr_json: { net_revenue: 0 } }, { value: 0, from: 'A beszámolóból' }],
     ['the same', { net_revenue: 8000000, raw_ocr_json: { net_revenue: 8000000 } }, null],
     ['no own revenue: the statement one is shown anyway', { yearly_revenue: null, net_revenue: 7650000, raw_ocr_json: { net_revenue: 7650000 } }, null],
     ['no revenue in the statement', { raw_ocr_json: { net_revenue: null } }, null],

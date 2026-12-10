@@ -294,7 +294,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                   <ResultRow label="Nettó árbevétel" value={figure(known.net_revenue, 'Ft')} />
                   {other ? (
                     <View style={styles.otherRevenue} testID="statement-revenue-differs">
-                      <Text variant="bodySmall" style={styles.otherRevenueText}>{`${other.where} ${figure(other.value, 'Ft')} szerepel.`}</Text>
+                      <Text variant="bodySmall" style={styles.otherRevenueText}>{`${other.from} ${figure(other.value, 'Ft')}-ot olvastunk ki.`}</Text>
                       <Button
                         mode="text"
                         onPress={() => saveFigures({ yearly_revenue: other.value, net_revenue: null })}
