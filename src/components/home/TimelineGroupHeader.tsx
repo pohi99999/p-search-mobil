@@ -11,6 +11,7 @@ export const GROUP_DOT: Record<TimelineGroup, string> = {
   later: tokens.ink3,
   none: tokens.ink3,
   expired: tokens.bad,
+  excluded: tokens.ink3,
 };
 
 /** "B) Idővonal": a group's title on the timeline ("SÜRGŐS · 30 NAPON BELÜL"); a heading, so a screen reader can jump. */

@@ -14,6 +14,8 @@ export interface DeadlineInfo {
   date?: string;
   /** Calendar days left (0 = today), when the deadline has not passed. */
   daysLeft?: number;
+  // Set while the call cannot be submitted yet (grantSchedule.grantDeadline): "2027. 02. 01." and "febr. 1.".
+  opens?: { date: string; short: string };
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -61,6 +63,7 @@ export function deadlineDetailText(info: DeadlineInfo): string {
  */
 export function heroDays(info: DeadlineInfo): { big: string; small: string } | null {
   if (info.tone === 'expired') return { big: 'Lejárt', small: info.date ?? '' };
+  if (info.opens) return { big: info.opens.short, small: 'nyílik a beadás' };
   if (info.daysLeft === undefined) return null;
   if (info.daysLeft === 0) return { big: 'ma', small: 'jár le' };
   return { big: String(info.daysLeft), small: 'nap a beadásig' };

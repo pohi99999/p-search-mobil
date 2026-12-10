@@ -14,8 +14,10 @@ import { refundDailyChat } from '../_shared/daily-search-refund.ts';
 import { openGrantCutoffIso } from '../_shared/matching.ts';
 import { companyContext as buildCompanyContext, type CompanyFields } from '../_shared/company-context.ts';
 import { chatProfileDecision, chatProfileId } from '../_shared/chat-profile.ts';
-import { answerPrompt, chatAnswerText, CLAIM_REMINDER, claimsEligibility, type GrantAnswer, grantAnswer, loadCallTexts } from '../_shared/eligibility-answer.ts';
-import type { EligibilityProfile } from '../_shared/eligibility.ts';
+import { answerPrompt, type GrantAnswer, grantAnswer, loadCallTexts } from '../_shared/eligibility-answer.ts';
+import { CLAIM_REMINDER, claimsEligibility } from '../_shared/eligibility-claims.ts';
+import { chatReply } from '../_shared/chat-reply.ts';
+import type { CallText, EligibilityProfile } from '../_shared/eligibility.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 import { matchOwnership } from '../_shared/match-ownership.ts';
 import { generateEmbedding } from '../_shared/gemini.ts';
@@ -46,6 +48,15 @@ export const CHAT_FAILED_TEXT = 'A chat most nem tudott válaszolni. Próbáld �
 export interface Deps {
   createClient: (url: string, key: string, options?: Record<string, unknown>) => SupabaseClient;
   env: (name: string) => string | undefined;
+}
+
+/** The reply in the model's JSON; the whole text when it is not JSON. */
+function replyOf(json: string): string {
+  try {
+    return String(JSON.parse(json.trim()).reply ?? '');
+  } catch {
+    return json;
+  }
 }
 
 const defaultDeps: Deps = {
@@ -224,6 +235,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     let grantContext = '';
     let discussedGrant: ChatGrant | null = null;
     let eligibility: GrantAnswer | null = null;
+    let callTexts: CallText[] | null = null;
     if (match_id) {
       console.log(`Pályázati egyezés lekérdezése az adatbázisból: ${match_id}...`);
       const { data: match, error: matchDbError } = await supabaseClient
@@ -238,6 +250,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
       if (match?.grants) {
         const [windows, calls] = await Promise.all([loadGrantWindows(supabaseClient), loadCallTexts(supabaseClient)]);
+        callTexts = calls;
         discussedGrant = withGrantWindow(match.grants as ChatGrant, windows);
         eligibility = grantAnswer(discussedGrant, calls, companyProfile as EligibilityProfile | null);
         grantContext = chatGrantContext(discussedGrant);
@@ -445,8 +458,8 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     }, 1000);
     let replyJSONText = (await ask(systemPrompt)) || '{}';
     aiAnswered = true;
-    // The whole answer is looked at, so it works on one that is not JSON too. One more try; a failed one keeps the first.
-    if (claimsEligibility(replyJSONText)) {
+    // One more try for a reply that claims eligibility; a failed one keeps the first.
+    if (claimsEligibility(replyOf(replyJSONText), eligibility)) {
       console.warn('A válasz jogosultságot állított, újrakérdezés emlékeztetővel.');
       replyJSONText = (await ask(`${systemPrompt}\n\n${CLAIM_REMINDER}`).catch(() => '')) || replyJSONText;
     }
@@ -484,6 +497,10 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
           if (!profileError) {
             databaseUpdated = true;
+            // The answer goes out with the result for the figures just saved, not for the old ones.
+            if (eligibility && discussedGrant) {
+              eligibility = grantAnswer(discussedGrant, callTexts, { ...companyProfile, ...updates } as EligibilityProfile);
+            }
             console.log('Cégprofil sikeresen frissítve az adatbázisban.');
           } else {
             console.error('Hiba a cégprofil frissítésekor az Edge Functionben:', profileError);
@@ -528,10 +545,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       reply = replyJSONText;
     }
 
-    if (claimsEligibility(reply)) {
-      console.warn('A válasz másodszor is jogosultságot állított, a kiértékelő szövege megy ki.');
-      reply = chatAnswerText(eligibility);
-    }
+    reply = chatReply(String(reply), message, eligibility, history);
 
     console.log('Kérés kiszolgálása sikeres. Küldött válasz:', describeText(reply));
     return new Response(

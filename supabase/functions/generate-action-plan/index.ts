@@ -5,9 +5,11 @@ import { generateText } from '../_shared/llm.ts';
 import { getSubscriptionTier, isPro } from '../_shared/entitlement.ts';
 import { foreignMatchIds } from '../_shared/match-ownership.ts';
 import { extractNextSteps, stripMarkdownFence } from './tasks.ts';
+import { budapestDay, dueDateOf, grantDeadlineDay } from './due-date.ts';
 import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSection } from '../_shared/company-context.ts';
 import { actionPlanHint, grantKind } from '../_shared/grant-kind.ts';
-import { answerPrompt, answerTask, CLAIM_REMINDER, claimsEligibility, grantAnswer, loadCallTexts, PLAN_ANSWER_RULE } from '../_shared/eligibility-answer.ts';
+import { answerPrompt, answerTask, grantAnswer, loadCallTexts, PLAN_ANSWER_RULE } from '../_shared/eligibility-answer.ts';
+import { CLAIM_REMINDER, claimsEligibility, withoutClaims } from '../_shared/eligibility-claims.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') || '';
@@ -17,7 +19,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-serve(async (req) => {
+export async function handler(req: Request): Promise<Response> {
   // CORS preflight kérések kezelése
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -192,22 +194,34 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         // default the SDK call used, so the plans read the same as before).
         let generatedMarkdown = await generateText(systemPrompt, geminiApiKey, { temperature: 1.0 });
         // Still talks about missing data ("nincs megadva", "feltételezzük"; card 431a496e): ONE regeneration with a reminder.
-        // The same one for a claim about eligibility (Marveen 11376); a task that still has one is left out below.
+        // The same one for a claim about eligibility (Marveen 11376). A failed one keeps the first plan (Marveen 11443);
+        // what still claims is taken out below.
         const reminders = [
           ...(mentionsMissingData(generatedMarkdown) ? ['Az előző változat hiányzó adatot említett. Ilyen kifejezés (nincs megadva, ismeretlen, feltételezzük) ne szerepeljen.'] : []),
-          ...(claimsEligibility(generatedMarkdown) ? [CLAIM_REMINDER] : []),
+          ...(claimsEligibility(generatedMarkdown, eligibility) ? [CLAIM_REMINDER] : []),
         ];
         if (reminders.length > 0) {
           console.warn(`Az akcióterv ${reminders.length} tiltott dolgot említett, újragenerálás emlékeztetővel.`);
-          generatedMarkdown = await generateText(`${systemPrompt}\n\n${reminders.join('\n')}`, geminiApiKey, { temperature: 1.0 });
+          const again = await generateText(`${systemPrompt}\n\n${reminders.join('\n')}`, geminiApiKey, { temperature: 1.0 }).catch((err: unknown) => {
+            console.warn('Az újragenerálás nem sikerült, az első változat marad:', err instanceof Error ? err.name : 'hiba');
+            return '';
+          });
+          generatedMarkdown = again || generatedMarkdown;
         }
+        // the ```markdown fence Gemini wraps the answer in is not part of the plan (card a815756f)
+        const markdown = stripMarkdownFence(generatedMarkdown);
 
         return {
           match_id: matchItem?.id || null,
           title: grantTitle,
+          grant_deadline: grantDeadlineDay(grantData?.deadline),
           firstTask: eligibility ? answerTask(eligibility) : null,
-          // the ```markdown fence Gemini wraps the answer in is not part of the plan (card a815756f)
-          markdown: stripMarkdownFence(generatedMarkdown),
+          markdown: withoutClaims(markdown, eligibility).text,
+          // Only the "Következő lépések" section: title = the step, description = its sub-points (card a815756f). Read from
+          // the whole text, so the sub-points of a step that is left out do not end up under another one.
+          steps: extractNextSteps(markdown)
+            .filter((t) => !claimsEligibility(t.title, eligibility))
+            .map((t) => ({ title: t.title, description: withoutClaims(t.description, eligibility).text })),
         };
       })
     );
@@ -233,19 +247,21 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
 
     // 6. Feladatok kinyerése a Markdownból és bulk mentése action_tasks-ba
     const allTasksToInsert: any[] = [];
+    const today = budapestDay(new Date());
 
     for (let i = 0; i < aiResults.length; i++) {
       const res = aiResults[i];
       const plan = insertedPlans[i];
 
-      // Only the "Következő lépések" section: title = the step, description = its sub-points (card a815756f)
-      const steps = extractNextSteps(res.markdown).filter((t) => !claimsEligibility(`${t.title}\n${t.description}`));
-      const extractedTasks = [...(res.firstTask ? [res.firstTask] : []), ...steps].map((t, k) => ({
+      const extractedTasks = [...(res.firstTask ? [res.firstTask] : []), ...res.steps].map((t, k) => ({
         plan_id: plan.id,
         title: t.title,
         description: t.description || 'Az akcióterv „Következő lépések” részéből.',
         status: 'todo',
         order_index: k + 1,
+        // round 12-09 (3): the step's "Határidő:" / "Időzítés:" line as a date, null when it names none. Our own first
+        // task is the result of the check, not a step with a deadline.
+        due_date: t === res.firstTask ? null : dueDateOf(t.description, today, res.grant_deadline),
       }));
 
       if (extractedTasks.length > 0) {
@@ -257,14 +273,24 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
           description: 'Olvasd el a generált akciótervet.',
           status: 'todo',
           order_index: 1,
+          due_date: null,
         });
       }
     }
 
-    const { data: insertedTasks, error: tasksError } = await supabaseClient
+    let { data: insertedTasks, error: tasksError } = await supabaseClient
       .from('action_tasks')
       .insert(allTasksToInsert)
       .select();
+    // The due_date column comes with a migration the owner applies by hand: until then PostgREST answers PGRST204
+    // (column not in the schema cache), and the plan must still get its tasks, only without the dates.
+    if (tasksError?.code === 'PGRST204') {
+      console.warn('action_tasks.due_date hiányzik (migráció még nincs alkalmazva), feladatok határidő nélkül.');
+      ({ data: insertedTasks, error: tasksError } = await supabaseClient
+        .from('action_tasks')
+        .insert(allTasksToInsert.map(({ due_date: _due, ...task }) => task))
+        .select());
+    }
 
     if (tasksError) throw tasksError;
 
@@ -285,4 +311,8 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
     // Gemini 429/503 -> {code, error} with that status; anything else a generic 500 (errors.ts).
     return actionPlanErrorResponse(err, corsHeaders);
   }
-});
+}
+
+if (import.meta.main) {
+  serve(handler);
+}

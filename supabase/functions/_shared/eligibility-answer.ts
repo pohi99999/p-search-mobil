@@ -1,7 +1,7 @@
 // What the chat and the action plan say about the conditions of a call (Marveen 11376). Live on 12-10 the chat told a
 // company that the call had no revenue threshold and that its headcount was fine, while the rules exclude it. The answer
-// is the evaluator's (eligibility.ts, the same as in the list and the search): the model gets it, and code checks that
-// the model claims nothing beyond it.
+// is the evaluator's (eligibility.ts, the same as in the list and the search): the model gets it, code writes it in front
+// of the model's text (chat-reply.ts), and takes out what the model claims beyond it (eligibility-claims.ts).
 import {
   callChecks,
   type CallText,
@@ -72,16 +72,24 @@ const source = (a: GrantAnswer): string => {
   return `a felhívás ${y}. ${m}. ${d}-i szövege alapján`;
 };
 
-/** The answer for the user, written by code: the first task of the plan, and the chat's last resort. */
-export function answerText(a: GrantAnswer): string {
+/** The answer in one sentence, with the date of the text it comes from. Only for a call we have read. */
+const sentence = (a: GrantAnswer): string => `${eligibilityText(a.results)} (${source(a)}).`;
+
+/** The line a generated document carries when the call surely rules the company out; null otherwise. */
+export const documentNotice = (a: GrantAnswer): string | null => (a.verdict === 'excluded' ? `Figyelem! ${sentence(a)}` : null);
+
+/** The result in one sentence, and under it how a figure of ours that rules the company out was counted. */
+export function answerLead(a: GrantAnswer): string {
   if (a.verdict === null) {
     return `Ennek a kiírásnak a jogosultsági feltételeit nem ellenőriztük, ezért nem tudjuk, van-e kizáró ok. Nézd meg a felhívásban: ${a.unchecked.join(', ')}.`;
   }
   const notes = a.results.filter((r) => r.answer === 'fails' && r.derivedNote).map((r) => r.derivedNote);
-  const parts = [`${eligibilityText(a.results)} (${source(a)}).`, ...notes];
-  if (a.checks.length > 0) parts.push(`Ezt még nézd meg: ${a.checks.join(' ')}`);
-  return parts.join('\n');
+  return [sentence(a), ...notes].join('\n');
 }
+
+/** The whole answer for the user, written by code: the first task of the plan, and the chat's last resort. */
+export const answerText = (a: GrantAnswer): string =>
+  a.checks.length > 0 && a.verdict !== null ? `${answerLead(a)}\nEzt még nézd meg: ${a.checks.join(' ')}` : answerLead(a);
 
 const OUTCOME: Record<ConditionResult['answer'], (r: ConditionResult) => string> = {
   fails: () => 'KIZÁRÓ OK',
@@ -110,27 +118,13 @@ export function answerPrompt(a: GrantAnswer): string {
 /** For the chat, with or without a discussed grant. */
 export const CHAT_ANSWER_RULE =
   `- Arról, hogy a cég indulhat-e egy pályázaton, csak a lenti JOGOSULTSÁGI ELLENŐRZÉS szerint beszélj, és annak soha ne mondj ellent, akkor sem, ha más adat vagy egy korábbi válaszod mást sugall (azt javítsd ki). Három válasz van: "Kizáró ok: ...", "Ezekben a feltételekben nem találtunk kizáró okot", "Nem tudjuk, hiányzik: ...". A "jogosult" és a "megfelelsz" szót ne írd le, és ne ígérd, hogy a cég indulhat.
-- Ha az ellenőrzés eredménye kizáró ok, és a kérdés a feltételekről vagy a beadásról szól, azzal kezdd a választ. Ha a feltételekről kérdeznek, add hozzá az "Ezt még nézd meg" pontokat és a felhívás dátumát.
+- Ha a kérdés vagy a válaszod a feltételekről szól, az ellenőrzés eredményét az alkalmazás a válaszod elé írja: te ne ismételd meg, a részletekkel kezdd. Kizáró oknál ne a beadásra biztass. Ha a feltételekről kérdeznek, sorold fel az "Ezt még nézd meg" pontokat.
 - Amelyik feltételt nem ellenőriztük, arról azt mondd, hogy nem ellenőriztük; ne azt, hogy nincs ilyen feltétel.
-- Ha a felhasználó most ad meg új cégadatot, az ellenőrzés a következő kérdésénél számol vele: ezt mondd meg, és ne számold ki helyette.`;
+- Ha a felhasználó most ad meg új árbevételt vagy létszámot, az alkalmazás azzal számolja újra az ellenőrzést: te ne számold ki helyette, és a régi eredményt ne írd le. Más új cégadatot a cégprofiljában tud megadni.`;
 
 /** For the plan: the app writes the answer into its first task, so the model writes the rest around it. */
 export const PLAN_ANSWER_RULE =
   `A fenti ellenőrzésnek soha ne mondj ellent. Az eredményét az alkalmazás az első teendőben kiírja, ezért te ne írj arról, hogy a cég indulhat-e: a "jogosult" és a "megfelelsz" szót ne írd le. Ha kizáró ok van, a lépések ne a beadásról szóljanak, hanem arról, hogy a kizáró ok megváltozhat-e, és milyen más lehetőséget nézzen meg a cég.`;
-
-// "aláírásra jogosult", "cégjegyzésre jogosult" is about a person, and "jogosult-e" is a question.
-const CLAIM =
-  /(?<!\p{L})(?:(?<!(?:aláírásra|cégjegyzésre|képvisel\p{L}*)\s)jogosult(?:ak|nak|ként)?(?!\p{L}|-e)|megfelelsz(?!\p{L}|-e)|cég(?:ed|etek)?\s[^.!?\n]{0,60}megfelel(?!\p{L}|-e)|teljesíted\s[^.!?\n]{0,60}(?:feltétel|követelmény|küszöb))/iu;
-
-/** The text says that the company may apply or meets a condition, which the app never does. */
-export const claimsEligibility = (text: string): boolean => CLAIM.test(text);
-
-export const CLAIM_REMINDER =
-  'Az előző változatod azt állította, hogy a cég jogosult vagy megfelel egy feltételnek. Ilyet ne írj, és a jogosultsági ellenőrzés eredményének ne mondj ellent.';
-
-/** The chat's answer when the model claims it twice. */
-export const chatAnswerText = (a: GrantAnswer | null): string =>
-  a ? answerText(a) : 'Azt, hogy a céged indulhat-e egy pályázaton, itt nem tudom megmondani. Nyisd meg a pályázatot a találataid közül, és onnan kérdezz rá a feltételekre.';
 
 /** The first task of a plan. */
 export const answerTask = (a: GrantAnswer): { title: string; description: string } => ({

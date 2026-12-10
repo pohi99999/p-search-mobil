@@ -86,6 +86,8 @@ export interface Statement {
   /** The EBITDA is not printed on the document: it is the operating result plus the depreciation. */
   ebitda_computed: boolean;
   equity: number | null;
+  /** As printed, never worked out from the EBITDA. Null for a ledger: its year is not closed. */
+  operating_result: number | null;
   employee_count: number | null;
   document_year: number | null;
   extraction_confidence: Confidence | null;
@@ -128,17 +130,19 @@ export function normaliseStatement(raw: Record<string, unknown>, now: Date): Sta
   const heads = readNumber(raw.employee_count);
   const validHeads = heads !== null && heads >= 0 ? heads : null;
   const year = readNumber(raw.document_year);
+  const documentType = readDocumentType(raw.document_type);
   const confidence = raw.extraction_confidence;
   return {
     net_revenue: money(raw.net_revenue),
     ebitda: printed ?? computed,
     ebitda_computed: ebitdaComputed,
     equity: money(raw.equity),
+    operating_result: documentType === 'general_ledger' ? null : operating,
     employee_count: validHeads === null ? null : Math.round(validHeads),
     document_year: year !== null && Number.isInteger(year) && year >= 1990 && year <= now.getUTCFullYear() + 1 ? year : null,
     extraction_confidence: confidence === 'high' || confidence === 'medium' || confidence === 'low' ? confidence : null,
     notes: readNotes(raw.notes, ebitdaComputed),
-    document_type: readDocumentType(raw.document_type),
+    document_type: documentType,
     unit_factor: factor,
     unit_known: known,
     employee_count_printed: validHeads !== null && !Number.isInteger(validHeads) ? validHeads : null,

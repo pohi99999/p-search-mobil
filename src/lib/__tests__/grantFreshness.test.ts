@@ -76,6 +76,13 @@ describe('grantFreshness (round 11-21 #4)', () => {
     await expect(fetchGrantsCheckedAt()).resolves.toBeNull();
   });
 
+  it('the line shows the last check, and the latest change only when the check is unknown', async () => {
+    mockRpc.mockResolvedValueOnce({ data: '2026-12-10T05:24:00Z', error: null });
+    await expect(fetchGrantFreshness()).resolves.toEqual({ updatedAt: '2026-12-10T05:24:00Z', openCount: 52 });
+    mockRpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } });
+    await expect(fetchGrantFreshness()).resolves.toEqual({ updatedAt: '2026-11-21T09:07:00Z', openCount: 52 });
+  });
+
   it('the texts', () => {
     const day = new Date('2026-11-21T09:07:00Z').toLocaleDateString('hu-HU');
     expect(freshnessLine({ updatedAt: '2026-11-21T09:07:00Z', openCount: 52 })).toBe(

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
-import { Text, Button } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import { BRAND_BLUE } from '../config/brand';
 
 import { AdBanner } from '../components/AdBanner';
@@ -15,6 +15,9 @@ import { HomeLoadError } from '../components/HomeLoadError';
 import { missingProfileFields } from '../lib/profileCompleteness';
 import { MatchCard } from '../components/MatchCard';
 import { splitFreshAndStale } from '../lib/matchStatus';
+import { useHiddenMatches } from '../hooks/useHiddenMatches';
+import { HiddenMatchRow } from '../components/home/HiddenMatchRow';
+import { CollapsedSection } from '../components/home/CollapsedSection';
 import { HomeTopBar } from '../components/home/HomeTopBar';
 import { HomeStatusLine } from '../components/home/HomeStatusLine';
 import { SearchFunnel } from '../components/home/SearchFunnel';
@@ -38,6 +41,8 @@ import { TrialCountdownCard } from '../components/TrialCountdownCard';
 
 /** Card 4762e3d7: the collapsed section of the matches an earlier search found. */
 export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
+/** Round 12-10: the collapsed section of the matches marked "Nem releváns". */
+export const hiddenSectionLabel = (n: number) => `Elrejtettek (${n})`;
 
 export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp }) {
   const billing = useBilling();
@@ -71,6 +76,10 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
 
   // Card 4762e3d7: collapsed by default; open when there is nothing fresh, so the list is never just a header.
   const [staleOpen, setStaleOpen] = useState<boolean | null>(null);
+
+  // Round 12-10 (Péter): a match marked "Nem releváns" is not on the list, and no number counts it.
+  const { listed, visible, hidden, isHidden } = useHiddenMatches(matches);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
 
   // UX round 2026-12-03 (Lumen #3): the order and the kind filter of the fresh matches, on the device.
   // "B) Idővonal" (Péter 20098): the deadline order is the timeline, so it is the default now.
@@ -116,12 +125,16 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     );
   }
 
-  const renderCard = (item: MatchWithGrant, index: number, onTimeline = false) => (
+  const openMatch = (item: MatchWithGrant, rank: number) =>
+    split ? setPicked({ id: item.id, rank }) : navigation.navigate('GrantDetail', { match: item, rank });
+  const renderCard = (item: MatchWithGrant, index: number, onTimeline = false) => isHidden(item) ? (
+    <HiddenMatchRow item={item} rank={index + 1} onPress={() => openMatch(item, index + 1)} where="inPlace" style={onTimeline ? styles.timelineCard : undefined} />
+  ) : (
     <MatchCard
       item={item}
       rank={index + 1}
       isNew={isNewMatch(item, previousVisit)}
-      onPress={() => (split ? setPicked({ id: item.id, rank: index + 1 }) : navigation.navigate('GrantDetail', { match: item, rank: index + 1 }))}
+      onPress={() => openMatch(item, index + 1)}
       selected={split && item.id === shownItem?.id}
       style={onTimeline ? styles.timelineCard : undefined}
     />
@@ -145,17 +158,24 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
-  const { fresh: freshAll, stale } = splitFreshAndStale(matches);
-  const kinds = kindOptions(freshAll);
+  // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `counted` and `freshShown`.
+  const { fresh: freshAll } = splitFreshAndStale(visible);
+  const { fresh: freshListed, stale } = splitFreshAndStale(listed);
+  // Round 12-10 (C3): a surely excluded grant stays on the list, at its end, but it is not a match any number counts.
+  const counted = freshAll.filter((m) => !m.exclusion_reason);
+  // One that waits for its first score is on the list, but the AI has not said yet that it fits.
+  const fitting = counted.filter((m) => !m.awaits_score);
+  const kinds = kindOptions(counted);
   // A filter for a kind no longer on the list (after a new search) is dropped, so the list is never empty by a filter.
   const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
-  const fresh = sortMatches(filterByKind(freshAll, activeKind), sort);
+  const fresh = sortMatches(filterByKind(freshListed, activeKind), sort);
+  const freshShown = filterByKind(counted, activeKind);
   const staleExpanded = staleOpen ?? fresh.length === 0;
   // Feature 6: list and details side by side from 1024 px (web). Until a card is picked the first one shows; a pick
   // that left the list (a new search, a filter) falls back to the first one too.
   const split = mode === 'wide' && !failedKind && matches.length > 0;
-  const pickedItem = picked ? [...fresh, ...stale].find((m) => m.id === picked.id) : undefined;
-  const shownItem = pickedItem ?? fresh[0] ?? stale[0];
+  const pickedItem = picked ? [...fresh, ...stale, ...hidden].find((m) => m.id === picked.id) : undefined;
+  const shownItem = pickedItem ?? [...fresh, ...stale].find((m) => !isHidden(m));
   const detailPane = split && shownItem ? (
     <View style={styles.detailPane} testID="home-detail-pane">
       <GrantDetailView
@@ -165,10 +185,12 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
         navigation={navigation}
         embedded
         trackOpen={Boolean(pickedItem)}
+        // The grant being answered stays beside the list, even when the answer sends it to the list's end.
+        onAnswered={() => setPicked({ id: shownItem.id, rank: pickedItem && picked ? picked.rank : 1 })}
       />
     </View>
   ) : null;
-  const newCount = matches.filter((m) => isNewMatch(m, previousVisit)).length;
+  const newCount = visible.filter((m) => !m.exclusion_reason && isNewMatch(m, previousVisit)).length;
   // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
   // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
   const countdown = trialCountdown(billing.trial, billing.subscribed);
@@ -180,9 +202,10 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const funnel = searchFunnel({
     searching: Boolean(searching),
     openCount: freshness?.openCount ?? null,
-    lastSearch: lastSearch ?? null,
-    matchCount: freshAll.length,
-    nearestDays: nearestDeadlineDays(freshAll),
+    // With every match rejected, "egyik sem illik" would be the user's own doing, not the search's result.
+    lastSearch: visible.length === 0 && matches.length > 0 ? null : (lastSearch ?? null),
+    matchCount: fitting.length,
+    nearestDays: nearestDeadlineDays(fitting),
   });
   const listHeader = (
     <View testID="home-list-header">
@@ -191,10 +214,10 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       ) : null}
       {funnel ? <SearchFunnel funnel={funnel} /> : null}
       {statusLine}
-      {freshAll.length > 0 ? (
+      {counted.length > 0 ? (
         <MatchListControls
-          shown={fresh.length}
-          total={freshAll.length}
+          shown={freshShown.length}
+          total={counted.length}
           sort={sort}
           onSort={setSort}
           kinds={kinds}
@@ -204,26 +227,25 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       ) : null}
     </View>
   );
-  const staleSection = stale.length === 0 ? null : (
-    <View style={styles.staleSection} testID="home-stale-section">
-      <Button
-        mode="text"
-        icon={staleExpanded ? 'chevron-up' : 'chevron-down'}
-        contentStyle={styles.staleToggleContent}
-        style={styles.staleToggle}
-        onPress={() => setStaleOpen(!staleExpanded)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: staleExpanded }}
-        accessibilityLabel={`${staleSectionLabel(stale.length)}, ${staleExpanded ? 'összecsukás' : 'kibontás'}`}
-        testID="home-stale-toggle"
-      >
-        {staleSectionLabel(stale.length)}
-      </Button>
-      {staleExpanded &&
-        stale.map((item, i) => (
-          <React.Fragment key={item.id}>{renderCard(item, fresh.length + i)}</React.Fragment>
-        ))}
-    </View>
+  const allHidden = hidden.length > 0 && listed.length === 0 && !searching;
+  const footer = stale.length + hidden.length === 0 ? null : (
+    <>
+      {stale.length === 0 ? null : (
+        <CollapsedSection label={staleSectionLabel(stale.length)} expanded={staleExpanded} onToggle={() => setStaleOpen(!staleExpanded)} testID="home-stale">
+          {stale.map((item, i) => (
+            <React.Fragment key={item.id}>{renderCard(item, fresh.length + i)}</React.Fragment>
+          ))}
+        </CollapsedSection>
+      )}
+      {hidden.length === 0 ? null : (
+        <CollapsedSection label={hiddenSectionLabel(hidden.length)} expanded={hiddenOpen} onToggle={() => setHiddenOpen(!hiddenOpen)} testID="home-hidden">
+          {hidden.map((item, i) => {
+            const rank = fresh.length + stale.length + i + 1;
+            return <HiddenMatchRow key={item.id} item={item} rank={rank} onPress={() => openMatch(item, rank)} where="section" />;
+          })}
+        </CollapsedSection>
+      )}
+    </>
   );
 
   return (
@@ -278,7 +300,12 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           renderItem={renderItem}
           ref={listRef}
           ListHeaderComponent={listHeader}
-          ListFooterComponent={staleSection}
+          ListEmptyComponent={allHidden ? (
+            <View style={styles.allHidden}>
+              <HomeEmptyState kind="hidden" onSearch={handleNewSearch} onEditProfile={() => navigation.navigate('Onboarding', { edit: true })} lastSearch={lastSearch} />
+            </View>
+          ) : null}
+          ListFooterComponent={footer}
           contentContainerStyle={styles.listContent}
           refreshing={loading && !searching}
           onRefresh={fetchData}
@@ -344,8 +371,8 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 24,
   },
-  staleSection: {
-    marginTop: 8,
+  allHidden: {
+    padding: 16,
   },
   // The timeline's line left of the cards (TIMELINE_LINE_X), the card 14 px right of it.
   timelineItem: {
@@ -355,13 +382,5 @@ const styles = StyleSheet.create({
   },
   timelineCard: {
     marginLeft: 14,
-  },
-  staleToggle: {
-    marginHorizontal: 8,
-  },
-  staleToggleContent: {
-    // the chevron after the label, the whole row a 48 dp touch target
-    flexDirection: 'row-reverse',
-    minHeight: 48,
   },
 });

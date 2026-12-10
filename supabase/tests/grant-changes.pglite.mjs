@@ -90,6 +90,15 @@ test('not a move: the same day an hour off, a reopened call, a first known deadl
   assert.deepEqual([(await row('N')).previous_deadline, (await row('N')).deadline_changed_at], [null, null]);
 });
 
+test('a call closed at the source is open again when the load updates it, and only that one', async () => {
+  await apply([{ title: 'RE', source_url: url('RE'), deadline: '2027-01-31T23:00:00Z' }, { title: 'SH', source_url: url('SH'), deadline: '2027-01-31T23:00:00Z' }]);
+  await db.query(`select public.ingest_grants_apply('[]'::jsonb, '[]'::jsonb, $1::text[], now())`, [[url('RE'), url('SH')]]);
+  const closed = async () => (await db.query(`select title from public.grants where title in ('RE', 'SH') and source_closed_at is not null order by 1`, [])).rows.map((r) => r.title);
+  assert.deepEqual(await closed(), ['RE', 'SH']);
+  await apply([], [{ source_url: url('RE'), deadline: '2027-01-31T23:00:00Z' }]);
+  assert.deepEqual(await closed(), ['SH']);
+});
+
 test('a deadline taken away at the source is a move too, and a later update keeps the record', async () => {
   await apply([{ title: 'C', source_url: url('C'), deadline: '2026-12-01T23:00:00Z' }]);
   await apply([], [{ source_url: url('C'), deadline: null }]);
@@ -112,6 +121,30 @@ test('the windows: the two calls that were shown wrong, in Budapest time, each w
   assert.deepEqual((await of('2025-1.1.1-BAY_VOUCHER')).map((r) => r[1]), [null, null]);
   const all = (await db.query(`select count(*)::int as n, count(distinct call_code)::int as calls, bool_and(quote <> '' and quote_page > 0 and document_url like 'https://www.palyazat.gov.hu/%') as sourced from public.grant_windows`)).rows[0];
   assert.deepEqual(all, { n: 15, calls: 9, sourced: true });
+});
+
+// Checked one by one against the calls' text (Ellenőr, 2026-12-10). A corrected row is corrected here too.
+test('every window as it was checked', async () => {
+  const day = (c) => `to_char(${c} at time zone 'Europe/Budapest', 'YYYY-MM-DD HH24:MI')`;
+  const all = (await db.query(`select concat_ws(' | ', call_code, label, coalesce(${day('opens_at')}, '?'), ${day('closes_at')}, amount_min / 1000000, amount_max / 1000000) as w
+    from public.grant_windows order by call_code collate "C", closes_at, label`)).rows.map((r) => r.w);
+  assert.deepEqual(all, [
+    '2025-1.1.1-BAY_VOUCHER | 1. értékelési határnap | ? | 2026-12-02 23:59 | 50 | 100',
+    '2025-1.1.1-BAY_VOUCHER | 2. értékelési határnap | ? | 2027-03-11 16:00 | 50 | 100',
+    'DIMOP_PLUSZ-1.2.3/A-24 | folyamatos | 2024-12-05 00:00 | 2027-06-30 23:59 | 3 | 20',
+    'DIMOP_PLUSZ-1.2.3/B-24 | folyamatos | 2024-12-05 00:00 | 2027-06-30 23:59 | 20 | 200',
+    'GINOP_PLUSZ-1.4.3-24 | "B" forgóeszköz hitelcél | 2025-07-15 00:00 | 2026-03-31 23:59 | 1 | 50',
+    'GINOP_PLUSZ-1.4.3-24 | "A" beruházási hitelcél | 2024-04-30 00:00 | 2027-06-30 23:59 | 5 | 250',
+    'GINOP_PLUSZ-1.4.4-24 | folyamatos | ? | 2027-06-30 23:59 | 5 | 250',
+    'GINOP_PLUSZ-1.4.5-25 | folyamatos | 2025-06-23 00:00 | 2027-06-30 23:59 | 150 | 1000',
+    'GINOP_PLUSZ-2.1.3-24 | 1. szakasz | 2024-11-04 17:00 | 2024-11-12 12:00 | 20 | 50',
+    'GINOP_PLUSZ-2.1.3-24 | 2. szakasz | 2025-03-25 09:00 | 2025-05-08 12:00 | 20 | 50',
+    'GINOP_PLUSZ-2.1.3-24 | 3. szakasz | 2025-09-09 09:00 | 2025-09-23 12:00 | 20 | 50',
+    'GINOP_PLUSZ-2.1.3-24 | 4. szakasz | 2026-12-01 09:00 | 2027-02-02 12:00 | 30 | 100',
+    'GINOP_PLUSZ-2.1.3-24 | 5. szakasz | 2027-04-02 09:00 | 2027-05-04 12:00 | 30 | 100',
+    'KEHOP_PLUSZ-4.1.6-25 | folyamatos | 2026-02-02 00:00 | 2027-05-31 23:59 | 10 | 500',
+    'KEHOP_PLUSZ-5.1.0-26 | folyamatos | 2027-02-01 00:00 | 2027-10-31 23:59 | 5 | 500',
+  ]);
 });
 
 test('a window that closes before it opens, or a minimum above its maximum, is refused', async () => {

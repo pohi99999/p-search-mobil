@@ -449,6 +449,23 @@ describe('HomeScreen', () => {
     mockHomeStatus.freshness = null;
   });
 
+  // Round 12-10 (C3): the AI did not say of either that it fits; the one without a score is still a result to count.
+  it('the numbers: an excluded grant is in none of them, one waiting for its score only in the result count', () => {
+    mockHomeStatus.freshness = { updatedAt: '2026-12-10T09:00:00Z', openCount: 63 };
+    const matches = [
+      { id: '1', status: 'new', grants: {} },
+      { id: '2', status: 'new', grants: {}, awaits_score: true },
+      { id: '3', status: 'new', grants: {}, exclusion_reason: 'Kizáró ok: cégméret' },
+    ];
+    (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches });
+    const list = renderScreen().root.findByType('FlatList').props;
+    expect(list.data.map((m: any) => m.id)).toEqual(['1', '2', '3']);
+    const header = list.ListHeaderComponent;
+    expect(findEls(header, (e) => e.type === 'SearchFunnel')[0].props.funnel.steps.map((s: any) => s.value)).toEqual([63, 1]);
+    expect(findEls(header, (e) => e.props?.onSort)[0].props).toMatchObject({ shown: 2, total: 2 });
+    mockHomeStatus.freshness = null;
+  });
+
   it('a search on an empty home shows the funnel, not a card and not a list', () => {
     (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [], searching: true });
     const root = renderScreen();
@@ -1010,6 +1027,20 @@ describe('UX round 2026-12-03', () => {
       expect(pane(root)[0].props.match.id).toBe('2');
       expect(pane(root)[0].props).toMatchObject({ trackOpen: true, rank: 2 });
       expect(selected(root)).toEqual([false, true]);
+    });
+
+    // Round 12-10 (C3): an answer may send the grant to the end of the list; the one being answered stays in the pane.
+    it('wide: the grant answered in the pane stays there when the list is ordered anew', () => {
+      mockLayoutMode = 'wide';
+      withMatches();
+      const root = renderSide();
+      act(() => { pane(root)[0].props.onAnswered(); });
+      (useHomeData as jest.Mock).mockReturnValue({
+        ...(useHomeData as jest.Mock)(),
+        matches: [{ id: '2', grants: {} }, { id: '1', grants: {}, exclusion_reason: 'Kizáró ok: cégméret' }],
+      });
+      act(() => { root.update(<HomeScreen navigation={sideNavigation} />); });
+      expect(pane(root)[0].props.match).toMatchObject({ id: '1', exclusion_reason: 'Kizáró ok: cégméret' });
     });
 
     it('compact: no side pane, and a card opens the details screen', () => {
