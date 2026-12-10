@@ -593,6 +593,26 @@ describe('BillingContext', () => {
       expect([ctx.isPro, ctx.subscribed, ctx.trial.active]).toEqual([true, true, true]);
     });
 
+    it('purchaseOnRecord: the store or the server knows a purchase; a trial alone does not count (round 12-10, A1)', async () => {
+      mockTiers = { 'trial-user': 'free', 'paid-trial': 'pro' };
+      mockTrials = { 'trial-user': running(), 'paid-trial': running() };
+      const read = async (os: 'web' | 'android', id: string) => {
+        Platform.OS = os;
+        mockSession = { user: { id } };
+        const ctx = (await renderProvider()).getContext();
+        return [ctx.isPro, ctx.subscribed, ctx.purchaseOnRecord];
+      };
+      expect(await read('web', 'trial-user')).toEqual([true, false, false]);
+      expect(await read('web', 'paid-trial')).toEqual([true, true, true]);
+      expect(await read('android', 'trial-user')).toEqual([true, false, false]);
+      // the phone, RevenueCat did not answer: `subscribed` misses the purchase, the server's mirror has it
+      (Purchases.getCustomerInfo as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      expect(await read('android', 'paid-trial')).toEqual([true, false, true]);
+      // the store has it, the server's mirror does not yet (the webhook is late)
+      (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+      expect(await read('android', 'trial-user')).toEqual([true, true, true]);
+    });
+
     it('pure helpers: isTrialActive and chooseSubscriptionOption', () => {
       const now = Date.parse('2026-12-03T12:00:00Z');
       expect(isTrialActive({ tier: 'free', trialStartedAt: 'x', trialEndsAt: '2026-12-03T12:00:01Z' }, now)).toBe(true);
