@@ -194,6 +194,20 @@ describe('HomeScreen', () => {
     return root;
   }
 
+  // Round 12-10 (B2): the search another screen asks for travels as a route parameter.
+  it('hands the route\'s search request to the data hook, and only a real one', () => {
+    (useHomeData as jest.Mock).mockReturnValue({ loading: true, profile: null, matches: [], isPro: false });
+    const asked = (route?: { params?: { search?: boolean } }) => {
+      (useHomeData as jest.Mock).mockClear();
+      act(() => { renderer.create(<HomeScreen navigation={mockNavigation} route={route} />); });
+      return (useHomeData as jest.Mock).mock.calls[0];
+    };
+    expect(asked({ params: { search: true } })).toEqual([mockNavigation, true]);
+    expect(asked({ params: { search: undefined } })).toEqual([mockNavigation, false]);
+    expect(asked({})).toEqual([mockNavigation, false]);
+    expect(asked()).toEqual([mockNavigation, false]);
+  });
+
   it('renders loading state correctly', () => {
     (useHomeData as jest.Mock).mockReturnValue({
       loading: true,
