@@ -4,8 +4,6 @@ import { Text, Button } from 'react-native-paper';
 import { BRAND_BLUE } from '../config/brand';
 
 import { AdBanner } from '../components/AdBanner';
-import { TesterProgress } from '../components/TesterProgress';
-import { HomeListHeader } from '../components/HomeListHeader';
 import { SearchAnnouncer } from '../components/SearchSummary';
 import { AppearIn, APPEAR_MAX_STEPS } from '../components/AppearIn';
 import { showTesterProgress } from '../config/env';
@@ -19,12 +17,14 @@ import { MatchCard } from '../components/MatchCard';
 import { splitFreshAndStale } from '../lib/matchStatus';
 import { HomeTopBar } from '../components/home/HomeTopBar';
 import { HomeStatusLine } from '../components/home/HomeStatusLine';
-import { MatchSummaryHero } from '../components/home/MatchSummaryHero';
+import { SearchFunnel } from '../components/home/SearchFunnel';
 import { nearestDeadlineDays } from '../lib/homeSummary';
+import { searchFunnel } from '../lib/searchFunnel';
 import { groupHeaderFor } from '../lib/timeline';
 import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import { useHomeStatus } from '../hooks/useHomeStatus';
+import { useTesterDays } from '../hooks/useTesterDays';
 import { isNewMatch } from '../lib/seenMatches';
 import { MatchListControls } from '../components/home/MatchListControls';
 import { sortMatches, kindOptions, filterByKind, type MatchSort } from '../lib/matchSort';
@@ -60,11 +60,14 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   const mode = useLayoutMode();
   const compact = mode === 'compact';
 
-  // vc23 (Lumen L3): a finished search scrolls the list to the top, where its summary line is.
+  // vc23 (Lumen L3): a finished search scrolls the list to the top, where its numbers are; a starting one too (A4).
   const listRef = useRef<FlatList<MatchWithGrant>>(null);
   useEffect(() => {
     if (lastSearch) listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, [lastSearch]);
+  useEffect(() => {
+    if (searching) listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [searching]);
 
   // Card 4762e3d7: collapsed by default; open when there is nothing fresh, so the list is never just a header.
   const [staleOpen, setStaleOpen] = useState<boolean | null>(null);
@@ -83,12 +86,13 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // Round 11-21 (#2, #4): the matches since the previous visit, and how fresh the grant list is. The freshness is read
   // again whenever the match list changes (a reload or a finished search).
   const { previousVisit, freshness } = useHomeStatus(profile?.user_id, matches);
+  const testerDays = useTesterDays(showTesterProgress());
 
-  // Card [D]: which empty state; a search running wins over the other two.
+  // Card [D]: which empty state; while a search runs the funnel stands in its place (A4).
   // UX round 2026-12-03 (Lumen #5): a search that just finished counts too. The profile's last_scan_at (hasSearched) can
   // come later than the search's own result; the screen reader heard "Lefuttattuk a keresést" while the card said
   // "Még nem kerestünk a cégednek" (measured in the mock mode).
-  const emptyKind: HomeEmptyStateKind = searching ? 'searching' : hasSearched || Boolean(lastSearch) ? 'none' : 'never';
+  const emptyKind: HomeEmptyStateKind = hasSearched || Boolean(lastSearch) ? 'none' : 'never';
   // A failed reload keeps a list already on the screen. With nothing to show, the failure is named, and the search
   // button goes: it would start an AI search, or send a user whose profile was not read to the Onboarding.
   const failedKind = matches.length === 0 ? loadError : null;
@@ -98,7 +102,9 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   // branch for a moment, and a region re-created with its text already in it is not announced (measured on web).
   const announcer = <SearchAnnouncer result={lastSearch} />;
 
-  if (loading) {
+  // The reload at the end of a search keeps the screen: the funnel goes from "running" to the numbers without the
+  // full-screen spinner between them.
+  if (loading && !searching) {
     return (
       <>
         {announcer}
@@ -128,7 +134,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     const group = groupHeaderFor(item, index > 0 ? fresh[index - 1] : undefined);
     return (
       <>
-        {group ? <TimelineGroupHeader group={group} /> : null}
+        {group ? <TimelineGroupHeader group={group} first={index === 0} /> : null}
         <View style={styles.timelineItem}>{renderCard(item, index, true)}</View>
       </>
     );
@@ -162,23 +168,29 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       />
     </View>
   ) : null;
-  // Péter's test 2026-11-07: pinned above the list, the card took the phone's height from the matches. It scrolls away now.
-  const testerProgress = showTesterProgress() ? <TesterProgress /> : null;
   const newCount = matches.filter((m) => isNewMatch(m, previousVisit)).length;
   // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
   // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
   const countdown = trialCountdown(billing.trial, billing.subscribed);
   const countdownCard = countdown && (countdown.state === 'ended' || countdown.soon) ? countdown : null;
-  // vc23: one header component (Lumen L3 + Kenshin #2/#4): tester card, the last search's summary, the status lines.
+  const statusLine = (
+    <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
+  );
+  // Round 12-10 (A4): the running search, its result and the later visits are one funnel; the status line is under it.
+  const funnel = searchFunnel({
+    searching: Boolean(searching),
+    openCount: freshness?.openCount ?? null,
+    lastSearch: lastSearch ?? null,
+    matchCount: freshAll.length,
+    nearestDays: nearestDeadlineDays(freshAll),
+  });
   const listHeader = (
-    <HomeListHeader showTester={showTesterProgress()} lastSearch={lastSearch}>
+    <View testID="home-list-header">
       {countdownCard ? (
         <TrialCountdownCard countdown={countdownCard} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
       ) : null}
-      <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} />
-      {freshAll.length > 0 ? (
-        <MatchSummaryHero openCount={freshness?.openCount ?? null} matchCount={freshAll.length} nearestDays={nearestDeadlineDays(freshAll)} />
-      ) : null}
+      {funnel ? <SearchFunnel funnel={funnel} /> : null}
+      {statusLine}
       {freshAll.length > 0 ? (
         <MatchListControls
           shown={fresh.length}
@@ -190,7 +202,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           onKind={setKind}
         />
       ) : null}
-    </HomeListHeader>
+    </View>
   );
   const staleSection = stale.length === 0 ? null : (
     <View style={styles.staleSection} testID="home-stale-section">
@@ -237,14 +249,16 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       
       {failedKind ? (
         <>
-          {testerProgress}
+          {statusLine}
           <View style={styles.emptyContainer}>
             <HomeLoadError kind={failedKind} onRetry={() => void retryLoad()} />
           </View>
         </>
+      ) : matches.length === 0 && searching ? (
+        listHeader
       ) : matches.length === 0 ? (
         <>
-          {testerProgress}
+          {statusLine}
           <View style={styles.emptyContainer}>
             <HomeEmptyState
               kind={emptyKind}
@@ -266,7 +280,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
           ListHeaderComponent={listHeader}
           ListFooterComponent={staleSection}
           contentContainerStyle={styles.listContent}
-          refreshing={loading}
+          refreshing={loading && !searching}
           onRefresh={fetchData}
         />
         {detailPane}
@@ -322,7 +336,8 @@ const styles = StyleSheet.create({
   // "B) Idővonal": the top bar on the page colour, the labelled actions under it on a wide screen.
   header: {
     paddingHorizontal: 16,
-    paddingTop: 12,
+    // 4, not 12: ScreenFrame keeps the bar below the phone's status bar, and the first card needs the height.
+    paddingTop: 4,
     paddingBottom: 4,
     backgroundColor: tokens.bg,
   },

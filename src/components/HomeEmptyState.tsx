@@ -1,13 +1,13 @@
 import React from 'react';
-import { StyleSheet, ActivityIndicator } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Text, Button, Surface } from 'react-native-paper';
 import { lookedText, type SearchRunResult } from '../lib/searchSummary';
-import { BRAND_BLUE } from '../config/brand';
 import { tokens } from '../config/tokens';
 
 // Card [D] (review 2026-10-25): the empty home always showed a spinner and "Keresés folyamatban...", also when
-// nothing ran and after a search that found nothing. Three states now; texts: Stratéga (szovegek-stratega.md).
-export type HomeEmptyStateKind = 'searching' | 'never' | 'none';
+// nothing ran and after a search that found nothing; texts: Stratéga (szovegek-stratega.md). Round 12-10 (A4): a
+// running search is the funnel's (SearchFunnel), so two states are left here.
+export type HomeEmptyStateKind = 'never' | 'none';
 
 interface HomeEmptyStateProps {
   kind: HomeEmptyStateKind;
@@ -20,21 +20,6 @@ interface HomeEmptyStateProps {
 }
 
 export function HomeEmptyState({ kind, profileIncomplete = false, onSearch, onEditProfile, lastSearch = null }: HomeEmptyStateProps) {
-  if (kind === 'searching') {
-    return (
-      <Surface style={styles.surface} elevation={2} testID="empty-searching">
-        <ActivityIndicator size="large" color={BRAND_BLUE} style={styles.spinner} />
-        <Text variant="titleLarge" style={styles.title}>
-          Keressük a cégedhez illő pályázatokat
-        </Text>
-        <Text variant="bodyMedium" style={styles.body}>
-          Az AI most veti össze a cégprofilodat a nyitott kiírásokkal. Ez eltarthat egy kis ideig, nyugodtan maradj ezen
-          a képernyőn.
-        </Text>
-      </Surface>
-    );
-  }
-
   if (kind === 'never') {
     return (
       <Surface style={styles.surface} elevation={2} testID="empty-never">
@@ -92,9 +77,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: tokens.surface,
     alignItems: 'center',
-  },
-  spinner: {
-    marginBottom: 16,
   },
   title: {
     textAlign: 'center',

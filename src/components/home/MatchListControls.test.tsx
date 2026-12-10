@@ -1,7 +1,8 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { MatchListControls, huArticleForNumber, matchCountText } from './MatchListControls';
+import { MatchListControls, matchCountText } from './MatchListControls';
+import { huArticleForNumber } from '../../lib/huArticle';
 import { tokens } from '../../config/tokens';
 
 const kinds = [
@@ -119,4 +120,14 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     openSheet(t);
     expect(t.root.findAll((n) => n.props.testID === 'match-kind-all')).toHaveLength(0);
   });
+});
+
+it('at a large font the button stays on the row and the text wraps next to it (Péter\'s phone, 12-10)', () => {
+  const { t } = render();
+  const count = t.root.findAll((n) => n.props.testID === 'match-list-count' && typeof n.type === 'string')[0];
+  const row = t.root.findAll((n) => n.props.testID === 'match-list-controls' && typeof n.type === 'string')[0].children[0] as renderer.ReactTestInstance;
+  const flat = (s: any) => Object.assign({}, ...[s].flat(9).filter(Boolean));
+  expect(flat(row.props.style)).toMatchObject({ flexDirection: 'row' });
+  expect(flat(row.props.style).flexWrap).toBeUndefined();
+  expect(flat(count.props.style)).toMatchObject({ flex: 1, minWidth: 0 });
 });
