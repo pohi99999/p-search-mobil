@@ -1,6 +1,7 @@
-// index.ts run as it is: std's serve over a fake listener, supabase-js over a fake PostgREST. Marveen 11386: a document
+// The real handler, supabase-js over a fake PostgREST, and a fake model. Marveen 11386: a document
 // for a call that rules the company out says so; and its deadline is the closing that counts now (11336).
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { handler } from "./index.ts";
 import CALLS from "../../../src/lib/__tests__/fixtures/callTexts.json" with { type: "json" };
 
 const USER = "00000000-0000-4000-8000-000000000001";
@@ -14,25 +15,7 @@ const WINDOWS = [{ call_code: CODE, label: "4", opens_at: null, closes_at: "2098
 const SECTIONS = { executive_summary: "Összefoglaló.", market_analysis: "Piac.", financial_plan: "Terv." };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-type Handled = { request: Request; respondWith: (r: Response | Promise<Response>) => Promise<void> };
-/** The requests index.ts gets: each call of ask() is one connection. */
-const waiting: Handled[] = [];
-let wake = () => {};
-const listener = {
-  addr: { transport: "tcp", hostname: "x", port: 1 },
-  accept: async () => {
-    while (waiting.length === 0) await new Promise<void>((resolve) => (wake = resolve));
-    const events: (Handled | null)[] = [waiting.shift()!, null];
-    return { close() {}, events };
-  },
-  close() {},
-};
-// deno-lint-ignore no-explicit-any
-const deno = Deno as any;
-deno.listen = () => listener;
-deno.serveHttp = (conn: { events: (Handled | null)[] }) => ({ nextRequest: () => Promise.resolve(conn.events.shift() ?? null), close() {} });
 Deno.env.get = (name) => ENV[name];
-await import("./index.ts");
 
 async function ask(profile: Record<string, unknown>, tables: Record<string, unknown>) {
   let prompt = "";
@@ -61,17 +44,11 @@ async function ask(profile: Record<string, unknown>, tables: Record<string, unkn
     return Promise.resolve(table in one ? json(one[table]) : json({ code: "PGRST205", message: "x" }, 404));
   }) as typeof fetch;
   try {
-    const answered = Promise.withResolvers<Response>();
-    waiting.push({
-      request: new Request("http://x/", {
-        method: "POST",
-        headers: { Authorization: "Bearer jwt", "Content-Type": "application/json" },
-        body: JSON.stringify({ business_profile_id: "b1", match_id: "m1" }),
-      }),
-      respondWith: async (r) => answered.resolve(await r),
-    });
-    wake();
-    const res = await answered.promise;
+    const res = await handler(new Request("http://x/", {
+      method: "POST",
+      headers: { Authorization: "Bearer jwt", "Content-Type": "application/json" },
+      body: JSON.stringify({ business_profile_id: "b1", match_id: "m1" }),
+    }));
     assertEquals(res.status, 200);
     const html = (await res.json()).html as string;
     assertEquals(saved, [html], "the stored document is the same one");
@@ -94,6 +71,18 @@ Deno.test("no notice without a sure reason: unknown values, a call we have not r
   for (const [profile, tables] of [[{}, READ], [{ yearly_revenue: 5000000 }, { ...READ, grant_call_texts: [] }], [{ yearly_revenue: 5000000 }, {}]]) {
     assertEquals(noticeOf((await ask(profile, tables)).html), null);
   }
+});
+
+Deno.test("a reason with the company's own text in it is escaped", async () => {
+  const grant = { ...GRANT, source_url: GRANT.source_url.replace(CODE, "GINOP_PLUSZ-1.4.4-24") };
+  const { html } = await ask({ project_county: "<i>Vas</i>" }, { ...READ, grant_matches: { id: "m1", business_id: "b1", grants: grant } });
+  assertStringIncludes(noticeOf(html)!, "&lt;i&gt;Vas&lt;/i&gt;");
+  assert(!html.includes("<i>Vas</i>"));
+});
+
+Deno.test("a match whose grant is gone still gets its document, without a notice", async () => {
+  const { html } = await ask({ yearly_revenue: 5000000 }, { ...READ, grant_matches: { id: "m1", business_id: "b1", grants: null } });
+  assertEquals(noticeOf(html), null);
 });
 
 Deno.test("the model gets the closing that counts now", async () => {
