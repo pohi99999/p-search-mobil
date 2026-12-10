@@ -5,8 +5,10 @@ import { generateText } from '../_shared/llm.ts';
 import { getSubscriptionTier, isPro } from '../_shared/entitlement.ts';
 import { foreignMatchIds } from '../_shared/match-ownership.ts';
 import { extractNextSteps, stripMarkdownFence } from './tasks.ts';
+import { budapestDay, dueDateOf, grantDeadlineDay } from './due-date.ts';
 import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSection } from '../_shared/company-context.ts';
 import { actionPlanHint, grantKind } from '../_shared/grant-kind.ts';
+import { answerPrompt, answerTask, CLAIM_REMINDER, claimsEligibility, grantAnswer, loadCallTexts, PLAN_ANSWER_RULE } from '../_shared/eligibility-answer.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') || '';
@@ -147,7 +149,9 @@ serve(async (req) => {
     }
 
     // The closing that counts now, not the last one of a call with several submission windows (Marveen 11336).
-    const windows = matchesData.some((m: any) => m?.grants) ? await loadGrantWindows(supabaseClient) : [];
+    const [windows, calls] = matchesData.some((m: any) => m?.grants)
+      ? await Promise.all([loadGrantWindows(supabaseClient), loadCallTexts(supabaseClient)])
+      : [[], null];
 
     // 4. Gemini hívások párhuzamosan (batch AI generation)
     const aiResults = await Promise.all(
@@ -163,6 +167,7 @@ serve(async (req) => {
         // Card e388efe1: the plan knows the programme type; a loan or a hybrid gets its own next steps.
         // P-Search kör 2 (Irisz P1-1): the plan gets the grant as the document does (grantContext: type, amount,
         // deadline, eligibility, each only when filled), and its next steps are timed to the deadline.
+        const eligibility = grantData ? grantAnswer(grantData, calls, businessData) : null;
         const kindHint = grantData ? actionPlanHint(grantKind(grantData.grant_type)) : '';
 
         const systemPrompt = `Te egy Professzionális Pályázati és Digitalizációs Szakértő Copilot vagy.
@@ -175,7 +180,7 @@ Az akciótervnek tartalmaznia kell:
 Cég adatai:
 ${companyContext(businessData ?? {})}
 
-${grantData ? `${planGrantSection(grantData)}\n` : ''}${kindHint ? `\n${kindHint}\n` : ''}
+${grantData ? `${planGrantSection(grantData)}\n` : ''}${eligibility ? `\n${answerPrompt(eligibility)}\n${PLAN_ANSWER_RULE}\n` : ''}${kindHint ? `\n${kindHint}\n` : ''}
 
 Eddigi beszélgetés előzményei (ha van):
 ${chat_history ? JSON.stringify(chat_history) : 'Nincs előzmény'}
@@ -188,14 +193,21 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         // default the SDK call used, so the plans read the same as before).
         let generatedMarkdown = await generateText(systemPrompt, geminiApiKey, { temperature: 1.0 });
         // Still talks about missing data ("nincs megadva", "feltételezzük"; card 431a496e): ONE regeneration with a reminder.
-        if (mentionsMissingData(generatedMarkdown)) {
-          console.warn('Az akcióterv hiányzó adatot említett, újragenerálás emlékeztetővel.');
-          generatedMarkdown = await generateText(`${systemPrompt}\n\nAz előző változat hiányzó adatot említett. Ilyen kifejezés (nincs megadva, ismeretlen, feltételezzük) ne szerepeljen.`, geminiApiKey, { temperature: 1.0 });
+        // The same one for a claim about eligibility (Marveen 11376); a task that still has one is left out below.
+        const reminders = [
+          ...(mentionsMissingData(generatedMarkdown) ? ['Az előző változat hiányzó adatot említett. Ilyen kifejezés (nincs megadva, ismeretlen, feltételezzük) ne szerepeljen.'] : []),
+          ...(claimsEligibility(generatedMarkdown) ? [CLAIM_REMINDER] : []),
+        ];
+        if (reminders.length > 0) {
+          console.warn(`Az akcióterv ${reminders.length} tiltott dolgot említett, újragenerálás emlékeztetővel.`);
+          generatedMarkdown = await generateText(`${systemPrompt}\n\n${reminders.join('\n')}`, geminiApiKey, { temperature: 1.0 });
         }
 
         return {
           match_id: matchItem?.id || null,
           title: grantTitle,
+          grant_deadline: grantDeadlineDay(grantData?.deadline),
+          firstTask: eligibility ? answerTask(eligibility) : null,
           // the ```markdown fence Gemini wraps the answer in is not part of the plan (card a815756f)
           markdown: stripMarkdownFence(generatedMarkdown),
         };
@@ -223,18 +235,23 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
 
     // 6. Feladatok kinyerése a Markdownból és bulk mentése action_tasks-ba
     const allTasksToInsert: any[] = [];
+    const today = budapestDay(new Date());
 
     for (let i = 0; i < aiResults.length; i++) {
       const res = aiResults[i];
       const plan = insertedPlans[i];
 
       // Only the "Következő lépések" section: title = the step, description = its sub-points (card a815756f)
-      const extractedTasks = extractNextSteps(res.markdown).map((t, k) => ({
+      const steps = extractNextSteps(res.markdown).filter((t) => !claimsEligibility(`${t.title}\n${t.description}`));
+      const extractedTasks = [...(res.firstTask ? [res.firstTask] : []), ...steps].map((t, k) => ({
         plan_id: plan.id,
         title: t.title,
         description: t.description || 'Az akcióterv „Következő lépések” részéből.',
         status: 'todo',
         order_index: k + 1,
+        // round 12-09 (3): the step's "Határidő:" / "Időzítés:" line as a date, null when it names none. Our own first
+        // task is the result of the check, not a step with a deadline.
+        due_date: t === res.firstTask ? null : dueDateOf(t.description, today, res.grant_deadline),
       }));
 
       if (extractedTasks.length > 0) {
@@ -246,14 +263,24 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
           description: 'Olvasd el a generált akciótervet.',
           status: 'todo',
           order_index: 1,
+          due_date: null,
         });
       }
     }
 
-    const { data: insertedTasks, error: tasksError } = await supabaseClient
+    let { data: insertedTasks, error: tasksError } = await supabaseClient
       .from('action_tasks')
       .insert(allTasksToInsert)
       .select();
+    // The due_date column comes with a migration the owner applies by hand: until then PostgREST answers PGRST204
+    // (column not in the schema cache), and the plan must still get its tasks, only without the dates.
+    if (tasksError?.code === 'PGRST204') {
+      console.warn('action_tasks.due_date hiányzik (migráció még nincs alkalmazva), feladatok határidő nélkül.');
+      ({ data: insertedTasks, error: tasksError } = await supabaseClient
+        .from('action_tasks')
+        .insert(allTasksToInsert.map(({ due_date: _due, ...task }) => task))
+        .select());
+    }
 
     if (tasksError) throw tasksError;
 

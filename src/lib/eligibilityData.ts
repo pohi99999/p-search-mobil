@@ -111,3 +111,20 @@ export async function fetchCallTexts(): Promise<CallText[]> {
     return [];
   }
 }
+
+/** The grant's link of each given match, by match id: what the check needs to find the call. {} when the read fails. */
+export async function fetchMatchGrants(matchIds: string[]): Promise<Record<string, { source_url: string | null }>> {
+  const out: Record<string, { source_url: string | null }> = {};
+  try {
+    // RLS: only the user's own matches come back.
+    const { data, error } = await supabase.from('grant_matches').select('id, grants(source_url)').in('id', matchIds);
+    if (error || !data) return {};
+    for (const row of data as unknown as { id: string; grants: { source_url: string | null } | null }[]) {
+      const grant = row.grants;
+      if (grant) out[row.id] = grant;
+    }
+  } catch {
+    return {};
+  }
+  return out;
+}

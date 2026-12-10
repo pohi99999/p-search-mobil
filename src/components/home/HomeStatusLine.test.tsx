@@ -35,15 +35,22 @@ describe('HomeStatusLine ("B) Idővonal", quick fix 4)', () => {
   });
 
   it('a trial in its last days or ended is not here (the card with the Pro button has it)', () => {
-    expect(line(render({ countdown: running(2, true), freshness: fresh }))).toBe('frissítve dec. 3.');
-    expect(line(render({ countdown: { state: 'ended', title: '', detail: '' }, freshness: fresh }))).toBe('frissítve dec. 3.');
+    expect(line(render({ countdown: running(2, true), freshness: fresh }))).toBe('Frissítve dec. 3.');
+    expect(line(render({ countdown: { state: 'ended', title: '', detail: '' }, freshness: fresh }))).toBe('Frissítve dec. 3.');
   });
 
-  it('every part is readable on the line’s background', () => {
-    const t = render({ countdown: running(11), freshness: fresh, newCount: 2 });
-    for (const id of ['trial', 'new', 'fresh']) {
+  // Round 12-10 (A4): the tester card became the line's last part.
+  it('the closed test\'s days are the last part, alone too, and gone when there is nothing to say', () => {
+    expect(line(render({ freshness: fresh, testerDays: 1 }))).toBe('Frissítve dec. 3. · Béta-teszt: 1/14 nap');
+    expect(line(render({ testerDays: 0 }))).toBe('Béta-teszt: 0/14 nap');
+    expect(line(render({ freshness: fresh, testerDays: null }))).toBe('Frissítve dec. 3.');
+  });
+
+  it('every part is readable on the page', () => {
+    const t = render({ countdown: running(11), freshness: fresh, newCount: 2, testerDays: 3 });
+    for (const id of ['trial', 'new', 'fresh', 'tester']) {
       const n = t.root.find((x) => typeof x.type === 'string' && x.props.testID === `home-status-${id}`);
-      expect([id, contrastRatio(textColor(n.props.style), tokens.surface2) >= 4.5]).toEqual([id, true]);
+      expect([id, contrastRatio(textColor(n.props.style), tokens.bg) >= 4.5]).toEqual([id, true]);
     }
   });
 });

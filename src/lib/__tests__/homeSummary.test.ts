@@ -1,4 +1,4 @@
-import { nearestDeadlineDays, shortDay, summaryLine } from '../homeSummary';
+import { nearestDeadlineDays, shortDay } from '../homeSummary';
 
 const now = new Date(2026, 11, 5, 18, 0);
 const at = (d: number) => new Date(2026, 11, 5 + d, 0, 0).toISOString();
@@ -15,11 +15,5 @@ describe('homeSummary', () => {
     expect(nearestDeadlineDays([m(at(40)), m(at(9)), m(null), m(at(-3))], now)).toBe(9);
     expect(nearestDeadlineDays([m(at(0))], now)).toBe(0);
     expect(nearestDeadlineDays([m(null), m(at(-1))], now)).toBeNull();
-  });
-
-  it('the count sentence uses the open count only when it can be true', () => {
-    expect(summaryLine(55, 5)).toBe('55 nyitott kiírásból 5 illik a cégedhez.');
-    expect(summaryLine(null, 5)).toBe('5 kiírás illik a cégedhez.');
-    expect(summaryLine(3, 5)).toBe('5 kiírás illik a cégedhez.');
   });
 });

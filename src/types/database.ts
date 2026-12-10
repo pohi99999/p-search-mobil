@@ -45,6 +45,11 @@ export interface Grant {
   /** The deadline before its last change at the source, and when the daily load saw it; null = no change seen. */
   previous_deadline?: string | null;
   deadline_changed_at?: string | null;
+  // Not columns: put on by withWindows (lib/grantSchedule) where a grant is loaded.
+  // The day it opens, while it cannot be submitted yet; the day it opens again; its deadline is a window's closing.
+  opens_at?: string | null;
+  reopens_at?: string | null;
+  by_window?: boolean;
 }
 
 export interface GrantMatch {
@@ -59,6 +64,8 @@ export interface GrantMatch {
   feedback?: 'useful' | 'not_relevant' | null;
   /** Not a column: why the company surely cannot apply, set on loading (matchExclusion.ts). */
   exclusion_reason?: string | null;
+  /** Not a column: excluded at the last search, not any more; the next search scores it (awaitingScore.ts). */
+  awaits_score?: boolean;
 }
 
 export interface UserProfile {
@@ -91,6 +98,8 @@ export interface ActionTask {
   description: string | null;
   status: ActionTaskStatus;
   order_index: number;
+  /** "YYYY-MM-DD" from the step's "Határidő:" line (round 12-09); absent before the migration, null when none. */
+  due_date?: string | null;
   created_at: string;
   updated_at: string;
 }
