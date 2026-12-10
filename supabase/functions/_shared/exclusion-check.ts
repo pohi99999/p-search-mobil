@@ -1,4 +1,5 @@
-import { type CallText, type EligibilityProfile, exclusionReason } from './eligibility.ts';
+import { type EligibilityProfile, exclusionReason } from './eligibility.ts';
+import { budapestDay, loadCallTexts } from './eligibility-answer.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -18,19 +19,14 @@ export async function loadExclusionCheck(supabase: SupabaseClient, businessProfi
         .select('avg_headcount, employee_count, closed_years, closed_years_on, project_county, company_size, legal_form, yearly_revenue, net_revenue, operating_result, equity')
         .eq('id', businessProfileId)
         .single(),
-      supabase
-        .from('grant_call_texts')
-        .select(
-          'call_code, document_url, document_date, rules:grant_call_rules(condition, active, applies, min_value, accepted, refused, requirement, derived_note, undecided_note, quote, quote_page)',
-        ),
+      loadCallTexts(supabase),
     ]);
-    const error = profile.error ?? calls.error;
-    if (error || !profile.data || !calls.data) {
-      console.warn('A kizáró okok nem olvashatók, a keresés nélkülük megy tovább:', error?.code);
+    if (profile.error || !profile.data || !calls) {
+      console.warn('A kizáró okok nem olvashatók, a keresés nélkülük megy tovább:', profile.error?.code);
       return () => null;
     }
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Budapest' }).format(now);
-    return (grant) => exclusionReason(grant, calls.data as CallText[], profile.data as EligibilityProfile, today);
+    const today = budapestDay(now);
+    return (grant) => exclusionReason(grant, calls, profile.data as EligibilityProfile, today);
   } catch (err) {
     console.warn('A kizáró okok nem olvashatók, a keresés nélkülük megy tovább:', err instanceof Error ? err.name : 'hiba');
     return () => null;
