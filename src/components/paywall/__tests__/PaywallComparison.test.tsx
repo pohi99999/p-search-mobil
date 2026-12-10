@@ -18,12 +18,12 @@ describe('PaywallComparison', () => {
   it('the rows and their numbers: the server caps and the approved line, nothing else (Android, with a package)', () => {
     const rows = comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'android');
     expect(rows.map((r) => [r.label, r.free.text, r.pro.text])).toEqual([
+      ['Akcióterv és dokumentum', 'Nincs', 'Van'],
       ['Ár', '0 Ft', 'Havi: 2 990 Ft'],
       ['AI-keresés', 'Naponta 3', 'Korlátlan'],
       ['Copilot-üzenet', 'Naponta 5', 'Korlátlan'],
       ['Automatikus figyelés', 'Hetente', 'Akár naponta'],
       ['Követett pályázat', 'Legfeljebb 3', 'Korlátlan'],
-      ['Akcióterv és dokumentum', 'Nincs', 'Van'],
       ['Hirdetések', 'Vannak', 'Nincsenek'],
     ]);
     const all = JSON.stringify(comparisonRows([], false, 'android'));
@@ -35,11 +35,20 @@ describe('PaywallComparison', () => {
   // Ellenőr 10173 (a) and (b).
   it('the ads row only on Android; with no store package no price row (the card says it), while loading it says so', () => {
     const keys = (p: any[], loading: boolean, os: string) => comparisonRows(p, loading, os).map((r) => r.key);
-    expect(keys([], false, 'web')).toEqual(['search', 'copilot', 'scan', 'follow', 'plan']);
+    expect(keys([], false, 'web')).toEqual(['plan', 'search', 'copilot', 'scan', 'follow']);
     expect(keys([], false, 'ios')).not.toContain('ads');
-    expect(keys([], false, 'android')).toEqual(['search', 'copilot', 'scan', 'follow', 'plan', 'ads']);
-    expect(keys([], true, 'web')[0]).toBe('price');
-    expect(keys([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'web')[0]).toBe('price');
+    expect(keys([], false, 'android')).toEqual(['plan', 'search', 'copilot', 'scan', 'follow', 'ads']);
+    expect(keys([], true, 'web')).toContain('price');
+    expect(keys([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'web')).toContain('price');
+  });
+
+  // Round 12-10 (A3): it was the last row, below the fold on a phone (948 px down at 360 px with the trial offer).
+  it('the plan and document are the first row on every platform, the price right after it', () => {
+    for (const os of ['web', 'ios', 'android']) {
+      const rows = comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, os);
+      expect(rows.map((row) => row.key).slice(0, 2)).toEqual(['plan', 'price']);
+      expect(comparisonRows([], true, os)[0].key).toBe('plan');
+    }
   });
 
   it('one sentence a row for the screen reader; the header row is hidden from it', () => {

@@ -33,12 +33,14 @@ export function proPriceText(packages: PurchasesPackage[], loading = false): str
  */
 export function comparisonRows(packages: PurchasesPackage[], loading = false, platform: string = Platform.OS): ComparisonRow[] {
   const rows: ComparisonRow[] = [
+    // Round 12-10 (A3, Stratéga 4): the plan leads. It was the last row, under the search and message counts, although it
+    // is what the user came for from a grant, and the one thing the free plan does not have at all.
+    { key: 'plan', label: 'Akcióterv és dokumentum', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
     { key: 'price', label: 'Ár', free: { text: '0 Ft' }, pro: { text: proPriceText(packages, loading) } },
     { key: 'search', label: 'AI-keresés', free: { text: `Naponta ${FREE_DAILY_SEARCHES}` }, pro: { text: 'Korlátlan' } },
     { key: 'copilot', label: 'Copilot-üzenet', free: { text: `Naponta ${FREE_DAILY_COPILOT_MESSAGES}` }, pro: { text: 'Korlátlan' } },
     { key: 'scan', label: 'Automatikus figyelés', free: { text: 'Hetente' }, pro: { text: 'Akár naponta' } },
     { key: 'follow', label: 'Követett pályázat', free: { text: `Legfeljebb ${FREE_FOLLOW_LIMIT}` }, pro: { text: 'Korlátlan' } },
-    { key: 'plan', label: 'Akcióterv és dokumentum', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
     { key: 'ads', label: 'Hirdetések', free: { text: 'Vannak' }, pro: { text: 'Nincsenek' } },
   ];
   return rows.filter((r) => {
@@ -60,8 +62,8 @@ const CellView = ({ cell, pro, testID }: { cell: Cell; pro: boolean; testID: str
 );
 
 /**
- * P-Search UX round 2026-12-03 (Lumen #4): what free gives and what Pro adds, side by side, with the store price in the
- * first row. A screen reader hears one sentence a row ("AI-keresés: ingyen naponta 3, Pro korlátlan").
+ * P-Search UX round 2026-12-03 (Lumen #4): what free gives and what Pro adds, side by side: the plan first, then the
+ * store price. A screen reader hears one sentence a row ("AI-keresés: ingyen naponta 3, Pro korlátlan").
  */
 export const PaywallComparison = ({ packages, loading = false }: { packages: PurchasesPackage[]; loading?: boolean }) => {
   const rows = comparisonRows(packages, loading);
