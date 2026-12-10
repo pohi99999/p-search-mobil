@@ -13,6 +13,8 @@ export interface BusinessProfile {
   net_revenue?: number | null;
   ebitda?: number | null;
   equity?: number | null;
+  /** Operating result of the last closed year, never worked out from the EBITDA. Missing until its migration has run. */
+  operating_result?: number | null;
   /** The last read statement; its year and type are compared with the next one. */
   raw_ocr_json?: { document_year?: number | null; document_type?: string } | null;
   goals: string | null;
