@@ -939,7 +939,7 @@ describe('UX round 2026-12-03', () => {
     const funnels = findEls(root.root.findByType('FlatList').props.ListHeaderComponent, (e) => e.type === 'SearchFunnel');
     expect(funnels.map((e: any) => e.props.funnel.steps.find((s: any) => s.key === 'fits').value)).toEqual([3]);
     // ... and names the nearest deadline of them all (the loan's, 5 days), not of the filtered grants (20).
-    expect(funnels[0].props.funnel.sentence).toContain('A legközelebbi határidő 5 nap múlva jár le.');
+    expect(funnels[0].props.funnel.note).toBe('Legközelebbi határidő: 5 nap');
   });
 
   // "B) Idővonal": a group header where a group starts (5 and 20 days urgent, 40 days "1-3 hónap"), only on the timeline.

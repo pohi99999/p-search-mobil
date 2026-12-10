@@ -2,7 +2,7 @@
 // the ones that fit. Pure. Every number is one the app was given; a step whose number is not known yet says so, and
 // there is no percentage and no timed progress, because the server answers only at the end of the search.
 import { huArticleForNumber } from './huArticle';
-import { nearestLine } from './homeSummary';
+import { nearestLine, nearestShort } from './homeSummary';
 import type { SearchRunResult } from './searchSummary';
 
 export interface FunnelStep {
@@ -15,7 +15,10 @@ export interface FunnelStep {
 export interface Funnel {
   state: 'searching' | 'done' | 'later';
   steps: FunnelStep[];
-  sentence: string;
+  // Under the numbers, and only what they do not say (Marveen, 12-10); null when there is nothing to add.
+  note: string | null;
+  // The whole sentence for a screen reader, which does not see the numbers side by side.
+  spoken: string;
 }
 
 interface Input {
@@ -30,6 +33,7 @@ interface Input {
   nearestDays: number | null;
 }
 
+const SEARCHING = 'Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.';
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Null when there is nothing true to show: no search running, none finished, no match on the list. */
@@ -44,20 +48,22 @@ export function searchFunnel({ searching, openCount, lastSearch, matchCount, nea
       steps: [
         ...open(1),
         { key: 'closest', label: 'értékeljük', value: 'running' },
-        { key: 'fits', label: 'illik a cégedhez', value: 'unknown' },
+        { key: 'fits', label: 'illik hozzád', value: 'unknown' },
       ],
-      sentence: 'Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.',
+      note: SEARCHING,
+      spoken: SEARCHING,
     };
   }
 
-  const near = nearestDays !== null ? ` ${nearestLine(nearestDays)}` : '';
+  const near = nearestDays !== null ? nearestShort(nearestDays) : null;
+  const withNear = (s: string) => (nearestDays !== null ? `${s} ${nearestLine(nearestDays)}` : s);
 
   if (lastSearch) {
     const considered = lastSearch.candidatesConsidered;
     // The list hides a non-financial match the server counted, and keeps an older one the user acted on. The smaller
     // number is true of both: those fit out of the ones weighed, and they are on the list.
     const fits = Math.min(lastSearch.matchesFound, matchCount);
-    const weighed: FunnelStep[] = considered > 0 ? [{ key: 'closest', label: 'legközelebb hozzád', value: considered }] : [];
+    const weighed: FunnelStep[] = considered > 0 ? [{ key: 'closest', label: 'AI értékelte', value: considered }] : [];
     const looked = considered > 0
       ? `${capital(huArticleForNumber(considered))} ${considered} legközelebbit az AI értékelte`
       : 'Lefuttattuk a keresést';
@@ -66,18 +72,21 @@ export function searchFunnel({ searching, openCount, lastSearch, matchCount, nea
       steps: [
         ...open(Math.max(considered, fits)),
         ...weighed,
-        { key: 'fits', label: 'illik a cégedhez', value: fits },
+        { key: 'fits', label: 'illik hozzád', value: fits },
       ],
       // The nearest deadline belongs to the ones that fit; an older match on the list is not among them.
-      sentence: fits > 0 ? `${looked}, ${fits} illik a cégedhez.${near}` : `${looked}, most egyik sem illik a cégedhez.`,
+      note: fits > 0 ? near : null,
+      spoken: fits > 0 ? withNear(`${looked}, ${fits} illik a cégedhez.`) : `${looked}, most egyik sem illik a cégedhez.`,
     };
   }
 
   if (matchCount === 0) return null;
   // A later visit: how many were weighed is not known any more, so that step is left out and nothing is claimed of it.
+  // The last step says then that the choice is the AI's.
   return {
     state: 'later',
-    steps: [...open(matchCount), { key: 'fits', label: 'illik a cégedhez', value: matchCount }],
-    sentence: `A hozzád legközelebb állókat az AI értékelte, ez ${huArticleForNumber(matchCount)} ${matchCount} illik a cégedhez.${near}`,
+    steps: [...open(matchCount), { key: 'fits', label: 'AI szerint illik', value: matchCount }],
+    note: near,
+    spoken: withNear(`A hozzád legközelebb állókat az AI értékelte, ez ${huArticleForNumber(matchCount)} ${matchCount} illik a cégedhez.`),
   };
 }

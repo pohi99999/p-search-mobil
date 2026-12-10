@@ -11,9 +11,9 @@ describe('searchFunnel', () => {
     expect(f.steps).toEqual([
       { key: 'open', label: 'nyitott kiírás', value: 63 },
       { key: 'closest', label: 'értékeljük', value: 'running' },
-      { key: 'fits', label: 'illik a cégedhez', value: 'unknown' },
+      { key: 'fits', label: 'illik hozzád', value: 'unknown' },
     ]);
-    expect(f.sentence).toBe('Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.');
+    expect(f.spoken).toBe('Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.');
     expect(steps({ searching: true, openCount: null, matchCount: 0 })).toEqual([['closest', 'running'], ['fits', 'unknown']]);
   });
 
@@ -22,11 +22,11 @@ describe('searchFunnel', () => {
     expect(f.state).toBe('done');
     expect(f.steps).toEqual([
       { key: 'open', label: 'nyitott kiírás', value: 63 },
-      { key: 'closest', label: 'legközelebb hozzád', value: 12 },
-      { key: 'fits', label: 'illik a cégedhez', value: 4 },
+      { key: 'closest', label: 'AI értékelte', value: 12 },
+      { key: 'fits', label: 'illik hozzád', value: 4 },
     ]);
-    expect(f.sentence).toBe('A 12 legközelebbit az AI értékelte, 4 illik a cégedhez. A legközelebbi határidő ma jár le.');
-    expect(searchFunnel({ ...base, nearestDays: null, lastSearch: { matchesFound: 1, candidatesConsidered: 5 } })!.sentence)
+    expect(f.spoken).toBe('A 12 legközelebbit az AI értékelte, 4 illik a cégedhez. A legközelebbi határidő ma jár le.');
+    expect(searchFunnel({ ...base, nearestDays: null, lastSearch: { matchesFound: 1, candidatesConsidered: 5 } })!.spoken)
       .toBe('Az 5 legközelebbit az AI értékelte, 1 illik a cégedhez.');
   });
 
@@ -41,21 +41,34 @@ describe('searchFunnel', () => {
   });
 
   it('a search that found nothing says so, without a deadline of an older match', () => {
-    expect(searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!.sentence)
+    expect(searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!.spoken)
       .toBe('A 12 legközelebbit az AI értékelte, most egyik sem illik a cégedhez.');
     const none = searchFunnel({ ...base, matchCount: 0, nearestDays: null, lastSearch: { matchesFound: 0, candidatesConsidered: 0 } })!;
     expect(none.steps.map((s) => [s.key, s.value])).toEqual([['open', 63], ['fits', 0]]);
-    expect(none.sentence).toBe('Lefuttattuk a keresést, most egyik sem illik a cégedhez.');
+    expect(none.spoken).toBe('Lefuttattuk a keresést, most egyik sem illik a cégedhez.');
   });
 
   it('on a later visit the number weighed is left out, and the sentence does not claim all 63 were read', () => {
     const f = searchFunnel(base)!;
     expect(f.state).toBe('later');
     expect(f.steps.map((s) => [s.key, s.value])).toEqual([['open', 63], ['fits', 4]]);
-    expect(f.sentence).toBe('A hozzád legközelebb állókat az AI értékelte, ez a 4 illik a cégedhez. A legközelebbi határidő ma jár le.');
-    expect(f.sentence).not.toContain('63');
-    expect(searchFunnel({ ...base, matchCount: 5, nearestDays: 9 })!.sentence)
+    expect(f.spoken).toBe('A hozzád legközelebb állókat az AI értékelte, ez a 4 illik a cégedhez. A legközelebbi határidő ma jár le.');
+    expect(f.spoken).not.toContain('63');
+    expect(searchFunnel({ ...base, matchCount: 5, nearestDays: 9 })!.spoken)
       .toBe('A hozzád legközelebb állókat az AI értékelte, ez az 5 illik a cégedhez. A legközelebbi határidő 9 nap múlva jár le.');
+  });
+
+  it('on the screen the note only adds the nearest deadline; the AI is named on a step, also on a later visit', () => {
+    const ran = { lastSearch: { matchesFound: 4, candidatesConsidered: 12 } };
+    for (const over of [ran, {}]) {
+      const f = searchFunnel({ ...base, nearestDays: 9, ...over })!;
+      expect(f.note).toBe('Legközelebbi határidő: 9 nap');
+      expect(f.steps.some((s) => s.label.startsWith('AI '))).toBe(true);
+      expect(searchFunnel({ ...base, nearestDays: 0, ...over })!.note).toBe('Legközelebbi határidő: ma');
+      expect(searchFunnel({ ...base, nearestDays: null, ...over })!.note).toBeNull();
+    }
+    expect(searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!.note).toBeNull();
+    expect(searchFunnel({ ...base, searching: true })!.note).toContain('Az AI most veti össze');
   });
 
   it('an unread open count, or one smaller than the next step, is not shown', () => {

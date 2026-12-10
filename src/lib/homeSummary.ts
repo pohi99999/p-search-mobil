@@ -25,3 +25,8 @@ export function nearestDeadlineDays(matches: MatchWithGrant[], now: Date = new D
 export function nearestLine(days: number): string {
   return days === 0 ? 'A legközelebbi határidő ma jár le.' : `A legközelebbi határidő ${days} nap múlva jár le.`;
 }
+
+// The same in the few words that fit on one line of a small phone at a large font.
+export function nearestShort(days: number): string {
+  return `Legközelebbi határidő: ${days === 0 ? 'ma' : `${days} nap`}`;
+}

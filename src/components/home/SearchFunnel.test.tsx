@@ -63,6 +63,11 @@ describe('SearchFunnel (round 12-10, A4)', () => {
     expect(await label({ searching: true, openCount: null })).toBe('Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.');
   });
 
+  it('no note, no empty line for it', async () => {
+    expect(host(await render(done), 'home-funnel-note')).toHaveLength(1);
+    expect(host(await render({ ...done, nearestDays: null }), 'home-funnel-note')).toHaveLength(0);
+  });
+
   it('every text is readable on the night blue and on the lighter band', async () => {
     for (const over of [done, { searching: true }, {}]) {
       for (const { text, style } of texts(await render(over))) {

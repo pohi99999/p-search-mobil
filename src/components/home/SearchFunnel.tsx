@@ -7,7 +7,7 @@ import { AppearIn } from '../AppearIn';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
 
-/** The steps share the width, so a large system font may grow them this much; the sentence below grows freely. */
+/** The steps share the width, so a large system font may grow them this much; the note below grows freely. */
 const MAX_STEP_FONT_SCALE = 1.15;
 
 /**
@@ -15,9 +15,9 @@ const MAX_STEP_FONT_SCALE = 1.15;
  * blue. While the search runs only the open count is a number; the others come with the server's answer.
  */
 export function SearchFunnel({ funnel }: { funnel: Funnel }) {
-  const { state, steps, sentence } = funnel;
+  const { state, steps, note, spoken } = funnel;
   const open = steps.find((s) => s.key === 'open');
-  const label = [open ? `${open.value} ${open.label}.` : null, sentence].filter(Boolean).join(' ');
+  const label = [open ? `${open.value} ${open.label}.` : null, spoken].filter(Boolean).join(' ');
   return (
     <View style={styles.box} accessible accessibilityLabel={label} testID="home-funnel">
       <View style={styles.shape} aria-hidden importantForAccessibility="no-hide-descendants" testID="home-funnel-shape">
@@ -45,9 +45,11 @@ export function SearchFunnel({ funnel }: { funnel: Funnel }) {
           </React.Fragment>
         ))}
       </View>
-      <Text variant="bodyMedium" style={styles.sentence}>
-        {sentence}
-      </Text>
+      {note ? (
+        <Text variant="bodyMedium" style={styles.note} testID="home-funnel-note">
+          {note}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -108,5 +110,5 @@ const styles = StyleSheet.create({
   dim: { color: tokens.onHero2 },
   running: { height: NUMBER_LINE, justifyContent: 'center', alignItems: 'center' },
   arrow: { width: 14, fontFamily: FONT.semibold, fontWeight: 'normal', fontSize: 20, lineHeight: NUMBER_LINE, textAlign: 'center', color: tokens.onHero2 },
-  sentence: { marginTop: 6, color: tokens.onHero },
+  note: { marginTop: 6, color: tokens.onHero },
 });
