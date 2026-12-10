@@ -10,7 +10,7 @@ import { tokens } from '../config/tokens';
 /**
  * Feature 5 (Péter 20014, 12-05; the Iránytű prototype's phone view): the four main screens at the bottom, instead of
  * the home header's icon row, which took the top of the phone from the matches. Shown in the compact layout only
- * (useLayoutMode); a laptop keeps the header row.
+ * (useLayoutMode); a laptop has the side menu (SideMenu).
  *
  * Each tab resets the stack to Home (+ the tab's screen), so the system back from a tab goes to the matches, and
  * switching tabs does not pile screens up.
