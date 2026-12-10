@@ -34,6 +34,11 @@ interface Input {
 }
 
 const SEARCHING = 'Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.';
+/**
+ * The search found nothing, but the list below still holds earlier matches (the ones the user acted on). "Egyik sem
+ * illik" over a list of matches contradicts it (Ellenőr 11462), so here the words are about this search alone.
+ */
+export const NOTHING_NEW = 'Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.';
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Null when there is nothing true to show: no search running, none finished, no match on the list. */
@@ -64,6 +69,7 @@ export function searchFunnel({ searching, openCount, lastSearch, matchCount, nea
     // number is true of both: those fit out of the ones weighed, and they are on the list.
     const fits = Math.min(lastSearch.matchesFound, matchCount);
     const weighed: FunnelStep[] = considered > 0 ? [{ key: 'closest', label: 'AI értékelte', value: considered }] : [];
+    const nothingNew = lastSearch.matchesFound === 0 && matchCount > 0;
     const looked = considered > 0
       ? `${capital(huArticleForNumber(considered))} ${considered} legközelebbit az AI értékelte`
       : 'Lefuttattuk a keresést';
@@ -72,11 +78,15 @@ export function searchFunnel({ searching, openCount, lastSearch, matchCount, nea
       steps: [
         ...open(Math.max(considered, fits)),
         ...weighed,
-        { key: 'fits', label: 'illik hozzád', value: fits },
+        { key: 'fits', label: nothingNew ? 'új találat' : 'illik hozzád', value: fits },
       ],
       // The nearest deadline belongs to the ones that fit; an older match on the list is not among them.
-      note: fits > 0 ? near : null,
-      spoken: fits > 0 ? withNear(`${looked}, ${fits} illik a cégedhez.`) : `${looked}, most egyik sem illik a cégedhez.`,
+      note: nothingNew ? NOTHING_NEW : fits > 0 ? near : null,
+      spoken: nothingNew
+        ? `${looked}. ${NOTHING_NEW}`
+        : fits > 0
+          ? withNear(`${looked}, ${fits} illik a cégedhez.`)
+          : `${looked}, most egyik sem illik a cégedhez.`,
     };
   }
 

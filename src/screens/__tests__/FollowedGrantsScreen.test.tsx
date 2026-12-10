@@ -117,6 +117,22 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     expect(shown('followed-changed').map((x) => x.replace(/\u00a0/g, ' '))).toEqual([`Módosult határidő: ${day(new Date(2026, 10, 30))} helyett ${day(late)}`]);
   });
 
+  // Ellenőr 11464 (W22): the source also moves a deadline back, and then the call may be over by now.
+  it('a deadline that moved and has passed since: "Lejárt" alone, without the line about the move', async () => {
+    const before = new Date(2026, 11, 20);
+    const past = new Date(2026, 10, 19);
+    await followGrant('u1', match(1, before), false);
+    const moved = { previous_deadline: before.toISOString(), deadline_changed_at: new Date(2026, 10, 21, 11).toISOString(), source_closed_at: null };
+    const changedLines = (tree: renderer.ReactTestRenderer) => tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'followed-changed').length;
+    mockRows = [{ id: 'g1', title: 'Pályázat 1', deadline: past.toISOString(), ...moved }];
+    const expired = await render();
+    expect(strings(expired).filter((x) => /^Lejárt/.test(x))).toHaveLength(1);
+    expect(changedLines(expired)).toBe(0);
+    // the same move to a day still ahead does show
+    mockRows = [{ id: 'g1', title: 'Pályázat 1', deadline: new Date(2026, 10, 30).toISOString(), ...moved }];
+    expect(changedLines(await render())).toBe(1);
+  });
+
   it('a tap opens the detail view with the match; the remove button unfollows', async () => {
     await followGrant('u1', match(1, new Date(2026, 11, 20)), false);
     const tree = await render();

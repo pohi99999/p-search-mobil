@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { Funnel, FunnelStep } from '../../lib/searchFunnel';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
@@ -8,7 +8,10 @@ import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
 
 /** The steps share the width, so a large system font may grow them this much; the note below grows freely. */
-const MAX_STEP_FONT_SCALE = 1.15;
+export const MAX_STEP_FONT_SCALE = 1.15;
+
+/** Read at render: the platform is a constant in the app, and the tests set it. */
+const webOnly = <T,>(value: T): T | undefined => (Platform.OS === 'web' ? value : undefined);
 
 /**
  * The top of the match list (round 12-10, A4): the search as a narrowing funnel, in large saffron Fraunces on night
@@ -19,12 +22,20 @@ export function SearchFunnel({ funnel }: { funnel: Funnel }) {
   const open = steps.find((s) => s.key === 'open');
   const label = [open ? `${open.value} ${open.label}.` : null, spoken].filter(Boolean).join(' ');
   return (
-    <View style={styles.box} accessible accessibilityLabel={label} testID="home-funnel">
+    <View
+      style={styles.box}
+      accessible
+      accessibilityLabel={label}
+      // `accessible` makes it one sentence on a phone. A browser needs a role for the label, and the numbers hidden, or
+      // it reads them one by one as well (Ellenőr 11462; measured in Chrome's accessibility tree).
+      role={webOnly('img')}
+      testID="home-funnel"
+    >
       <View style={styles.shape} aria-hidden importantForAccessibility="no-hide-descendants" testID="home-funnel-shape">
         <View style={[styles.edge, styles.edgeTop]} />
         <View style={[styles.edge, styles.edgeBottom]} />
       </View>
-      <View style={styles.steps}>
+      <View style={styles.steps} aria-hidden={webOnly(true)}>
         {steps.map((step, i) => (
           <React.Fragment key={step.key}>
             {i > 0 ? (
@@ -46,7 +57,7 @@ export function SearchFunnel({ funnel }: { funnel: Funnel }) {
         ))}
       </View>
       {note ? (
-        <Text variant="bodyMedium" style={styles.note} testID="home-funnel-note">
+        <Text variant="bodyMedium" style={styles.note} aria-hidden={webOnly(true)} testID="home-funnel-note">
           {note}
         </Text>
       ) : null}

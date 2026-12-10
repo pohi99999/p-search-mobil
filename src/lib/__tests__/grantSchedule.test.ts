@@ -18,6 +18,7 @@ const WINDOWS = [
   w('GINOP', at(2027, 4, 2), at(2027, 5, 4)),
   w('JTF', at(2027, 2, 1), at(2027, 10, 31), null, 500_000_000),
   w('BARE', at(2026, 12, 1), at(2027, 1, 15)),
+  w('MINONLY', at(2026, 12, 1), at(2027, 1, 15), 5_000_000, null),
 ];
 const grant = (code: string, over: Partial<Grant> = {}) =>
   ({ id: 'g', title: 'T', deadline: at(2027, 5, 4), amount_min: 1, amount_max: 2, source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=${code}`, ...over }) as Grant;
@@ -28,8 +29,9 @@ describe('withWindows', () => {
     expect(load('GINOP')).toMatchObject({ deadline: at(2027, 2, 2), opens_at: null, reopens_at: at(2027, 4, 2), amount_min: 30_000_000, amount_max: 100_000_000 });
   });
 
-  it('both amounts come from the window or neither: no old minimum beside its maximum', () => {
+  it('both amounts come from the window or neither: no old minimum beside its maximum, nor the other way round', () => {
     expect(load('JTF')).toMatchObject({ amount_min: null, amount_max: 500_000_000 });
+    expect(load('MINONLY')).toMatchObject({ amount_min: 5_000_000, amount_max: null });
     expect(load('BARE')).toMatchObject({ deadline: at(2027, 1, 15), amount_min: 1, amount_max: 2 });
   });
 

@@ -1,8 +1,8 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { SearchFunnel } from './SearchFunnel';
+import { MAX_STEP_FONT_SCALE, SearchFunnel } from './SearchFunnel';
 import { searchFunnel } from '../../lib/searchFunnel';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
@@ -61,6 +61,32 @@ describe('SearchFunnel (round 12-10, A4)', () => {
     const label = async (over: object) => host(await render(over), 'home-funnel')[0].props.accessibilityLabel;
     expect(await label(done)).toBe('63 nyitott kiírás. A 12 legközelebbit az AI értékelte, 4 illik a cégedhez. A legközelebbi határidő 9 nap múlva jár le.');
     expect(await label({ searching: true, openCount: null })).toBe('Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.');
+  });
+
+  it('web: an image with that label and its parts hidden, so a browser reads the sentence, once; a phone needs neither', async () => {
+    const os = Platform.OS;
+    const roles = async (v: string) => {
+      (Platform as { OS: string }).OS = v;
+      const box = host(await render(done), 'home-funnel')[0];
+      const parts = (box.children as renderer.ReactTestInstance[]).map((c) => c.props['aria-hidden']);
+      return [box.props.role, parts];
+    };
+    try {
+      expect(await roles('web')).toEqual(['img', [true, true, true]]); // the shape, the steps, the note
+      expect(await roles('android')).toEqual([undefined, [true, undefined, undefined]]);
+    } finally { (Platform as { OS: string }).OS = os; }
+  });
+
+  // At a x2 system font "4000 AI értékelte" grew out of the box in the production build (Ellenőr 11462).
+  it('the side-by-side steps grow a little with the system font, the note grows freely', async () => {
+    expect(MAX_STEP_FONT_SCALE).toBeGreaterThan(1);
+    expect(MAX_STEP_FONT_SCALE).toBeLessThanOrEqual(1.15);
+    const t = await render(done);
+    const inSteps = t.root.findAll((n) => /^home-funnel-(open|closest|fits)$/.test(n.props.testID ?? '') && typeof n.type === 'string')
+      .flatMap((s) => s.findAll((n) => (n.type as unknown) === 'Text'));
+    expect(inSteps).toHaveLength(6); // a number and a label in each
+    for (const n of inSteps) expect(n.props.maxFontSizeMultiplier).toBe(MAX_STEP_FONT_SCALE);
+    expect(host(t, 'home-funnel-note')[0].props.maxFontSizeMultiplier).toBeUndefined();
   });
 
   it('no note, no empty line for it', async () => {
