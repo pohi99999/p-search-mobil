@@ -25,7 +25,6 @@ export interface BusinessProfile {
   project_county?: string | null;
   company_size?: CompanySize | null;
   legal_form?: LegalForm | null;
-  operating_result?: number | null;
   created_at: string;
   updated_at: string;
 }
