@@ -33,7 +33,7 @@ const QUESTION_FIELD: Partial<Record<EligibilityCondition, EligibilityQuestion['
   legal_form: 'legal_form',
   operating_result: 'operating_result',
 };
-const questionOf = (c: ConditionResult) => ELIGIBILITY_QUESTIONS.find((q) => q.field === QUESTION_FIELD[c.condition]);
+export const questionOf = (c: ConditionResult) => ELIGIBILITY_QUESTIONS.find((q) => q.field === QUESTION_FIELD[c.condition]);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 interface Props {
