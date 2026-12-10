@@ -10,7 +10,8 @@ export type RootStackParamList = {
   Onboarding: { edit?: boolean } | undefined;
   // [G2]: where it was opened from, for the paywall_view event.
   // vc23 (Lumen L7): from a grant, its title and deadline, so the offer names what the user came for.
-  Paywall: { source?: PaywallSource; grantTitle?: string; deadline?: string | null } | undefined;
+  // Round 12-10 (A2): matchId, so a trial started there goes on to that grant's action plan.
+  Paywall: { source?: PaywallSource; grantTitle?: string; deadline?: string | null; matchId?: string } | undefined;
   Settings: undefined;
   DocumentUpload: undefined;
   ActionPlan: {
@@ -18,6 +19,8 @@ export type RootStackParamList = {
     businessProfileId?: string;
     // "B) Idővonal" PR 4: the grant's deadline from the detail view; the plan data has none.
     deadline?: string | null;
+    // Round 12-10 (A2): the user has just asked for the plan, so it is made on opening when there is none yet.
+    create?: boolean;
   };
   CopilotChat: { matchId?: string } | undefined;
   // Card [B]: the match as the home list loaded it (grants(*) included), so the view needs no query.

@@ -15,19 +15,20 @@ describe('ProfileStrength', () => {
   });
 
   // Ellenőr #273 (two rounds): the bar counts a number only if this form's Save keeps it (companyFormNumber: spaces
-  // removed, digits only), and not 0, which the app treats as missing.
-  it.each([['0'], ['abc'], ['-5'], ['1,5'], ['1.5']])('employees %p is not counted', (employees) => {
+  // removed, digits only). Round 12-10, B2: 0 is an answer (a company without employees), so it counts.
+  it.each([['abc'], ['-5'], ['1,5'], ['1.5']])('employees %p is not counted', (employees) => {
     const form = { industry_code: '62.01', yearly_revenue: '50000000', goals: 'gépbeszerzés', employee_count: employees };
     expect(filledMatchFields(form)).toBe(3);
   });
 
-  it.each([['abc'], ['-1'], ['50.000.000'], ['0']])('revenue %p is not counted', (revenue) => {
+  it.each([['abc'], ['-1'], ['50.000.000']])('revenue %p is not counted', (revenue) => {
     expect(filledMatchFields({ yearly_revenue: revenue })).toBe(0);
   });
 
   it('a number with spaces as thousands separators is counted', () => {
     expect(filledMatchFields({ employee_count: '8', yearly_revenue: '50 000 000' })).toBe(2);
     expect(filledMatchFields({ yearly_revenue: '180 000 000' })).toBe(1);
+    expect(filledMatchFields({ employee_count: '0', yearly_revenue: '0' })).toBe(2);
   });
 
   it('the bar is not green before all four, and its track is not invisible on the white card', () => {

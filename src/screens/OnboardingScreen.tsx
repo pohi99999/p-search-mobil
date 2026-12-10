@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ProfileStrength } from '../components/ProfileStrength';
-import { companyFormNumber } from '../lib/profileCompleteness';
+import { companyFormNumber, profileRevenue } from '../lib/profileCompleteness';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { TextInput, Button, Text, Surface, HelperText, IconButton } from 'react-native-paper';
 import { supabase } from '../lib/supabase';
@@ -63,7 +63,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
     tax_number: p.tax_number ?? '',
     industry_code: p.industry_code ?? '',
     employee_count: p.employee_count != null ? String(p.employee_count) : '',
-    yearly_revenue: p.yearly_revenue != null ? String(p.yearly_revenue) : '',
+    yearly_revenue: String(profileRevenue(p) ?? ''),
     goals: p.goals ?? '',
   });
   useEffect(() => {
@@ -160,6 +160,8 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
         industry_code: form.industry_code,
         employee_count: employeeCountStr ? parseInt(employeeCountStr, 10) : null,
         yearly_revenue: yearlyRevenueStr ? parseInt(yearlyRevenueStr, 10) : null,
+        // One revenue: the form was filled from it (profileRevenue), so an older net_revenue must not come back.
+        net_revenue: null,
         goals: form.goals,
       };
 

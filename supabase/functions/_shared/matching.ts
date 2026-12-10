@@ -24,6 +24,7 @@ import { generateEmbedding, parseJsonFromModel } from './gemini.ts';
 import { generateText } from './llm.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
+import { companyRevenue } from './company-context.ts';
 
 /** Minimal shape of the Supabase client methods this module relies on. */
 // deno-lint-ignore no-explicit-any
@@ -105,8 +106,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
     `Cégnév: ${profile.company_name ?? 'Nincs megadva'}`,
     `Főtevékenység (TEÁOR): ${profile.industry_code ?? 'Nincs megadva'}`,
     `Alkalmazottak száma: ${profile.employee_count ?? 'Nincs megadva'}`,
-    `Éves árbevétel: ${fmt(profile.yearly_revenue)}`,
-    `Nettó árbevétel (mérlegből): ${fmt(profile.net_revenue)}`,
+    `Éves árbevétel: ${fmt(companyRevenue(profile))}`,
     `EBITDA: ${fmt(profile.ebitda)}`,
     `Saját tőke: ${fmt(profile.equity)}`,
     `Fejlesztési célok: ${profile.goals ?? 'Nincs megadva'}`,
@@ -120,12 +120,15 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  * grant is appended as a fallback. The fallback matters on a young database:
  * with only a handful of grants ingested, a strict similarity threshold would
  * return nothing and the user would again see an empty screen.
+ *
+ * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
  */
 export async function collectCandidateGrants(
   supabase: SupabaseClient,
   profileText: string,
   geminiApiKey: string,
   embed: (text: string, apiKey: string) => Promise<number[]> = generateEmbedding,
+  rejected: ReadonlySet<string> = new Set(),
 ): Promise<GrantRow[]> {
   const nowIso = openGrantCutoffIso();
   const orderedIds: string[] = [];
@@ -191,7 +194,26 @@ export async function collectCandidateGrants(
 
   // P-Search kör 2 (Irisz P1-0): a call only public bodies may apply to, or a technical / HVSZ / intermediaries'
   // cost frame, never takes one of the scoring places; the filter runs before the cut, so an SME grant moves up.
-  return ranked.filter(isSmeCandidate).slice(0, MAX_CANDIDATES);
+  return ranked.filter((g) => !rejected.has(g.id) && isSmeCandidate(g)).slice(0, MAX_CANDIDATES);
+}
+
+/**
+ * The grants this company's user marked "Nem releváns" (grant_matches.feedback). Until 2026-12-10 no search read the
+ * answer: a rejected grant was scored again every time, on one of the 12 places (measured on a live profile: 3 of 4
+ * matches had been rejected before). Taking the answer back brings the grant into the next search. A failed read must
+ * not stop the search: then nothing is left out.
+ */
+export async function rejectedGrantIds(supabase: SupabaseClient, businessProfileId: string): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from('grant_matches')
+    .select('grant_id')
+    .eq('business_id', businessProfileId)
+    .eq('feedback', 'not_relevant');
+  if (error) {
+    console.warn('Az elutasított találatok nem olvashatók, a keresés nélkülük megy tovább:', error.code);
+    return new Set();
+  }
+  return new Set(((data ?? []) as { grant_id: string }[]).map((r) => r.grant_id));
 }
 
 /**
@@ -301,7 +323,8 @@ export async function runMatchingForProfile(
   }
 
   const profileText = buildProfileText(profile as BusinessProfileRow);
-  const candidates = await collectCandidateGrants(supabase, profileText, geminiApiKey);
+  const rejected = await rejectedGrantIds(supabase, businessProfileId);
+  const candidates = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected);
 
   if (candidates.length === 0) {
     return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0 };
