@@ -72,6 +72,17 @@ export const hasFinancials = (p: BusinessProfile): boolean => {
 };
 
 /**
+ * The revenue of the last saved statement, when it is not the company's revenue: the user typed another one since, or
+ * before. The card names the statement's year, so without this the typed figure would look like the statement's.
+ */
+export function differingStatementRevenue(p: BusinessProfile): { value: number; where: string } | null {
+  const last = p.raw_ocr_json as Partial<Statement> | null | undefined;
+  const value = last?.net_revenue ?? p.net_revenue;
+  if (typeof value !== 'number' || value === profileRevenue(p)) return null;
+  return { value, where: last?.document_type === 'general_ledger' ? 'A főkönyvi kivonatban' : 'A beszámolóban' };
+}
+
+/**
  * Is the operating result a row of the review? Only when there is one, and only when the profile has the column: saving
  * into a missing column would refuse the whole save (the app can be newer than the database).
  */
