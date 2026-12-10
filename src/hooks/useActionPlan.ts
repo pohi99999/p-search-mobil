@@ -4,6 +4,65 @@ import { track } from '../services/events';
 import { ActionPlan, ActionTask, ActionTaskStatus } from '../types/database';
 import { getErrorMessage } from '../utils/error';
 
+/** Asks the server for the plan; throws the server's Hungarian text where it has one. */
+async function requestPlan(businessProfileId: string, matchId: string | string[]) {
+  const { data, error: invokeError } = await supabase.functions.invoke('generate-action-plan', {
+    body: { business_profile_id: businessProfileId, match_ids: Array.isArray(matchId) ? matchId : [matchId], match_id: Array.isArray(matchId) ? matchId[0] : matchId }
+  });
+
+  if (invokeError) {
+    // Pro-gate: a 403 {code:'pro_required'} means this is a Pro feature. Read
+    // the server's Hungarian message and surface a typed error so the screen
+    // can route to the Paywall instead of showing a generic failure.
+    const status = (invokeError as { context?: { status?: number } })?.context?.status;
+    if (status === 403) {
+      let serverMessage = '';
+      try {
+        const ctx = (invokeError as { context?: { json?: () => Promise<{ code?: string; error?: string }> } }).context;
+        const body = ctx?.json ? await ctx.json() : {};
+        serverMessage = body?.error ?? '';
+      } catch { /* fall through */ }
+      const proErr = new Error(serverMessage || 'A Copilot akcióterv a Pro csomag része. Válts Pro-ra a használatához.') as Error & { proRequired?: boolean };
+      proErr.proRequired = true;
+      throw proErr;
+    }
+    // 429 daily AI quota / 503 AI overloaded (card 6303fd73): show the server's Hungarian text.
+    if (status === 429 || status === 503) {
+      let serverMessage = '';
+      try {
+        const ctx = (invokeError as { context?: { json?: () => Promise<{ code?: string; error?: string }> } }).context;
+        const body = ctx?.json ? await ctx.json() : {};
+        serverMessage = body?.error ?? '';
+      } catch { /* fall through */ }
+      throw new Error(
+        serverMessage ||
+          (status === 429
+            ? 'A napi AI-keret elfogyott, holnap 09:00 után próbáld újra.'
+            : 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.'),
+      );
+    }
+    throw invokeError;
+  }
+  if (data?.error) throw new Error(data.error);
+  const firstMatch = Array.isArray(matchId) ? matchId[0] : matchId;
+  track('plan_created', { match_id: firstMatch, n_tasks: Array.isArray(data?.tasks) ? data.tasks.length : 0 });
+  return data;
+}
+
+// Round 12-10 (Ellenőr 11389): leaving the plan screen does not stop the request, so coming back and asking again made a
+// second plan for the same grant. It is kept outside the hook, because the hook goes away with the screen: whoever asks
+// while it runs gets the same answer. Cleared when it ends, so a failure can be tried again.
+const running = new Map<string, ReturnType<typeof requestPlan>>();
+
+function generateOnce(businessProfileId: string, matchId: string | string[]) {
+  const key = JSON.stringify([businessProfileId, matchId]);
+  const current = running.get(key);
+  if (current) return current;
+  const request = requestPlan(businessProfileId, matchId).finally(() => running.delete(key));
+  running.set(key, request);
+  return request;
+}
+
 export const useActionPlan = (businessProfileId?: string) => {
   const [plans, setPlans] = useState<ActionPlan[]>([]);
   const [tasks, setTasks] = useState<Record<string, ActionTask[]>>({}); // planId -> tasks[]
@@ -84,56 +143,12 @@ export const useActionPlan = (businessProfileId?: string) => {
   const generatePlanForMatch = useCallback(async (businessProfileId: string, matchId: string | string[]) => {
     setError(null);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('generate-action-plan', {
-        body: { business_profile_id: businessProfileId, match_ids: Array.isArray(matchId) ? matchId : [matchId], match_id: Array.isArray(matchId) ? matchId[0] : matchId }
-      });
-
-      if (invokeError) {
-        // Pro-gate: a 403 {code:'pro_required'} means this is a Pro feature. Read
-        // the server's Hungarian message and surface a typed error so the screen
-        // can route to the Paywall instead of showing a generic failure.
-        const status = (invokeError as { context?: { status?: number } })?.context?.status;
-        if (status === 403) {
-          let serverMessage = '';
-          try {
-            const ctx = (invokeError as { context?: { json?: () => Promise<{ code?: string; error?: string }> } }).context;
-            const body = ctx?.json ? await ctx.json() : {};
-            serverMessage = body?.error ?? '';
-          } catch { /* fall through */ }
-          const msg = serverMessage || 'A Copilot akcióterv a Pro csomag része. Válts Pro-ra a használatához.';
-          setError(msg);
-          const proErr = new Error(msg) as Error & { proRequired?: boolean };
-          proErr.proRequired = true;
-          throw proErr;
-        }
-        // 429 daily AI quota / 503 AI overloaded (card 6303fd73): show the server's Hungarian text.
-        if (status === 429 || status === 503) {
-          let serverMessage = '';
-          try {
-            const ctx = (invokeError as { context?: { json?: () => Promise<{ code?: string; error?: string }> } }).context;
-            const body = ctx?.json ? await ctx.json() : {};
-            serverMessage = body?.error ?? '';
-          } catch { /* fall through */ }
-          throw new Error(
-            serverMessage ||
-              (status === 429
-                ? 'A napi AI-keret elfogyott, holnap 09:00 után próbáld újra.'
-                : 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.'),
-          );
-        }
-        throw invokeError;
-      }
-      if (data?.error) throw new Error(data.error);
-      const firstMatch = Array.isArray(matchId) ? matchId[0] : matchId;
-      track('plan_created', { match_id: firstMatch, n_tasks: Array.isArray(data?.tasks) ? data.tasks.length : 0 });
-
+      const data = await generateOnce(businessProfileId, matchId);
       // Frissítjük a terveket és feladatokat
       await fetchPlansAndTasks();
       return data;
     } catch (err: unknown) {
-      if (!(err as { proRequired?: boolean })?.proRequired) {
-        setError(getErrorMessage(err) || 'Nem sikerült legenerálni az akciótervet.');
-      }
+      setError(getErrorMessage(err) || 'Nem sikerült legenerálni az akciótervet.');
       throw err;
     }
   }, [fetchPlansAndTasks]);
