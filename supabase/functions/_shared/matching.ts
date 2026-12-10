@@ -127,7 +127,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  *
  * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
  * `exclusion`: why the company surely cannot apply (exclusion-check.ts). Such a grant met before the places are full
- * takes none either; it comes back in `excluded` with its reason, because the list still shows it, at the end.
+ * takes none either; it comes back in `excluded` with its reason, for the app's list (the versions before vc27 hide it).
  */
 export async function collectCandidateGrants(
   supabase: SupabaseClient,
@@ -230,6 +230,27 @@ export async function rejectedGrantIds(supabase: SupabaseClient, businessProfile
     return new Set();
   }
   return new Set(((data ?? []) as { grant_id: string }[]).map((r) => r.grant_id));
+}
+
+/**
+ * The excluded grants to store: not the ones the user has already applied for, whose score and reasoning stay as they
+ * were (Marveen 11419). When the statuses cannot be read none is stored: the next search can still add a reason, an
+ * overwritten score would be lost.
+ */
+async function withoutApplied(supabase: SupabaseClient, businessProfileId: string, excluded: MatchResult[]): Promise<MatchResult[]> {
+  if (excluded.length === 0) return excluded;
+  const { data, error } = await supabase
+    .from('grant_matches')
+    .select('grant_id')
+    .eq('business_id', businessProfileId)
+    .eq('status', 'applied')
+    .in('grant_id', excluded.map((m) => m.grant_id));
+  if (error) {
+    console.warn('A már beadott pályázatok nem olvashatók, a kizáró okok most nem kerülnek mentésre:', error.code);
+    return [];
+  }
+  const applied = new Set(((data ?? []) as { grant_id: string }[]).map((r) => r.grant_id));
+  return excluded.filter((m) => !applied.has(m.grant_id));
 }
 
 /**
@@ -342,7 +363,9 @@ export async function runMatchingForProfile(
   const profileText = buildProfileText(profile as BusinessProfileRow);
   const rejected = await rejectedGrantIds(supabase, businessProfileId);
   const exclusion = await loadExclusionCheck(supabase, businessProfileId);
-  const { candidates, excluded } = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion);
+  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion);
+  const candidates = found.candidates;
+  const excluded = await withoutApplied(supabase, businessProfileId, found.excluded);
 
   if (candidates.length === 0 && excluded.length === 0) {
     return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 0 };

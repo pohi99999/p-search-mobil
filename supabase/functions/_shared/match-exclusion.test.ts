@@ -17,6 +17,10 @@ interface World {
   chunks?: string[];
   /** The columns or tables of the migration are missing. */
   old?: "profile" | "calls" | "throws";
+  /** The read of the applied matches fails. */
+  statusFails?: boolean;
+  /** Every rule is switched on, the ones that wait for their check too. */
+  allRules?: boolean;
   /** What the model gives; null = the call fails. */
   score?: number | null;
 }
@@ -48,7 +52,7 @@ async function search(w: World) {
   const tables: Record<string, Row[]> = {
     business_profiles: [{ id: "b0", project_county: "Heves", yearly_revenue: 1 }, { id: "b1", company_name: "Minta Kft.", employee_count: null, yearly_revenue: null, net_revenue: null, ...w.profile }],
     grants: w.grants,
-    grant_call_texts: CALLS,
+    grant_call_texts: w.allRules ? CALLS.map((c) => ({ ...c, rules: (c.rules as Row[]).map((r) => ({ ...r, active: true })) })) : CALLS,
     grant_matches: (w.matches ?? []).map((m) => ({ business_id: "b1", status: "new", feedback: null, ...m })),
   };
   const prompts: string[] = [];
@@ -58,8 +62,9 @@ async function search(w: World) {
     from(table: string) {
       if (w.old === "throws" && table === "grant_call_texts") throw new TypeError("no such table");
       const tests: ((r: Row) => boolean)[] = [];
-      let select = "", patch: Row | null = null, max = Infinity;
+      let select = "", patch: Row | null = null, max = Infinity, byApplied = false;
       const answer = () => {
+        if (w.statusFails && byApplied) return { data: null, error: { code: "57014" } };
         if (w.old === "calls" && table === "grant_call_texts") return { data: null, error: { code: "PGRST205" } };
         if (w.old === "profile" && table === "business_profiles" && NEW_COLUMNS.test(select)) return { data: null, error: { code: "42703" } };
         const rows = tables[table].filter((r) => tests.every((t) => t(r))).slice(0, max);
@@ -69,7 +74,7 @@ async function search(w: World) {
       const b = {
         select(c: string) { select = c; return b; },
         update(p: Row) { patch = p; return b; },
-        eq(c: string, v: unknown) { tests.push((r) => r[c] === v); return b; },
+        eq(c: string, v: unknown) { byApplied ||= v === "applied"; tests.push((r) => r[c] === v); return b; },
         in(c: string, ids: unknown[]) { tests.push((r) => ids.includes(r[c])); return b; },
         is(c: string, v: null) { tests.push((r) => (r[c] ?? null) === v); return b; },
         not(c: string, _op: string, list: string) { tests.push((r) => !list.includes(`"${r[c]}"`)); return b; },
@@ -150,6 +155,50 @@ Deno.test("a rejected grant stays out even when it is excluded too", async () =>
   assertEquals(r.sent, ["g0"]);
   assertEquals(r.summary.excluded, 1);
   assertEquals(row(r.stored, "g213")!.match_score, 60);
+});
+
+Deno.test("a grant already applied for keeps its score and reasoning, whatever rules it out now", async () => {
+  const matches = [{ grant_id: "g213", match_score: 82, match_reasoning: "Jó.", status: "applied" }, { grant_id: "k510", match_score: 60, match_reasoning: "Régi.", status: "ignored" }];
+  const r = await search({ profile: SMALL, grants: [G213, K510, ...others(1)], matches });
+  assertEquals([row(r.stored, "g213")!.match_score, row(r.stored, "g213")!.match_reasoning, row(r.stored, "g213")!.status], [82, "Jó.", "applied"]);
+  assertEquals([row(r.stored, "k510")!.match_score, row(r.stored, "k510")!.status], [0, "ignored"]);
+  assertEquals([r.sent, r.summary.excluded], [["g0"], 1]);
+  const alone = await search({ profile: SMALL, grants: [G213], matches, score: null });
+  assertEquals([alone.summary.excluded, row(alone.stored, "g213")!.match_score], [0, 82]);
+});
+
+Deno.test("another company's application does not count", async () => {
+  const r = await search({ profile: SMALL, grants: [G213, ...others(1)], matches: [{ business_id: "b0", grant_id: "g213", match_score: 82, status: "applied" }] });
+  assertEquals(r.stored.filter((m) => m.grant_id === "g213").map((m) => [m.business_id, m.match_score]), [["b0", 82], ["b1", 0]]);
+});
+
+Deno.test("when the applied ones cannot be read, no score is overwritten and the search goes on", async () => {
+  const r = await search({ profile: SMALL, grants: [G213, ...others(2)], matches: [{ grant_id: "g213", match_score: 82, status: "applied" }], statusFails: true });
+  assertEquals([row(r.stored, "g213")!.match_score, r.sent, r.summary.excluded], [82, ["g0", "g1"], 0]);
+});
+
+// Ellenőr 11416: each of these fields could fall out of the select list without a test noticing.
+Deno.test("every profile field the conditions read is asked for", async () => {
+  const BAY = grant("bay", "2025-1.1.1-BAY_VOUCHER");
+  const G145 = grant("g145", "GINOP_PLUSZ-1.4.5-25");
+  const year = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest" }).format(new Date()).slice(0, 4));
+  const cases: [string, Row, Row, string | null][] = [
+    ["net_revenue", { net_revenue: 5000000 }, G213, "éves árbevétel (a kiírásban: legalább 42 857 143 Ft, a profilodban: 5"],
+    ["avg_headcount", { avg_headcount: 1 }, BAY, "létszám (a kiírásban: legalább 2 fő, a profilodban: 1 fő)"],
+    ["employee_count", { employee_count: 1 }, BAY, "létszám (a kiírásban: legalább 2 fő, a profilodban: 1 fő)"],
+    ["company_size", { company_size: "large" }, BAY, "a profilodban: nagyvállalat)"],
+    ["equity", { equity: -1 }, BAY, "saját tőke (a kiírásban: nem lehet negatív, a profilodban: -1 Ft)"],
+    ["operating_result", { operating_result: 5 }, G145, "üzemi eredmény (a kiírásban: legalább 10 000 000 Ft, a profilodban: 5 Ft)"],
+    ["legal_form", { legal_form: "sole_trader" }, BAY, "a profilodban: egyéni vállalkozó)"],
+    ["closed_years", { closed_years: 2, closed_years_on: `${year}-01-01` }, G145, "a profilodban: 2 év)"],
+    // Answered a year ago: one more year has closed since, so it may be enough by now.
+    ["closed_years_on", { closed_years: 2, closed_years_on: `${year - 1}-12-01` }, G145, null],
+  ];
+  for (const [name, profile, g, reason] of cases) {
+    const r = await search({ profile, grants: [g, ...others(1)], allRules: true });
+    assertEquals(r.summary.excluded, reason === null ? 0 : 1, name);
+    if (reason !== null) assertStringIncludes(String(row(r.stored, g.id as string)!.match_reasoning), reason, name);
+  }
 });
 
 Deno.test("only excluded grants: stored without a scoring call", async () => {
