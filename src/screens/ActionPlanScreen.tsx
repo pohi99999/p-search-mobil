@@ -9,6 +9,8 @@ import { useInterstitialAd } from '../hooks/useInterstitialAd';
 import type { ActionPlanScreenProps } from "../types/navigation";
 import { logger } from '../utils/logger';
 import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
+import { PlanExclusionBand } from '../components/action-plan/PlanExclusionBand';
+import { usePlanEligibility } from '../hooks/usePlanEligibility';
 import { useProfileGate } from '../hooks/useProfileGate';
 import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
@@ -18,7 +20,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
   const matchId = route?.params?.matchId;
   // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
   const deadline = route?.params?.deadline;
-  const { profile, loading: profileLoading } = useProfile();
+  const { profile, setProfile, loading: profileLoading } = useProfile();
   const [pdfLoading, setPdfLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
@@ -31,9 +33,10 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
 
 
   // Egyedi hook meghívása a cégprofil azonosítóval
-  const { plans, tasks, loading: plansLoading, error, refetch, updateTaskStatus, generatePlanForMatch } = useActionPlan(profile?.id);
+  const { plans, tasks, loading: plansLoading, error, refetch, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
 
   const visiblePlans = matchId ? plans.filter(p => p.match_id === matchId) : plans;
+  const eligibilityOf = usePlanEligibility(visiblePlans, profile);
 
   // Card [J]: the hook's error (load, task update or generation; often a raw server text) is no longer shown
   // on screen, so it goes to the log here.
@@ -82,7 +85,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     deadline: forMatch === matchId ? deadline ?? null : null,
   });
 
-  const createPlan = () => profileGate(async () => {
+  const makePlan = async () => {
     if (!profile || !matchId) return;
     setGenerating(true);
     try {
@@ -101,7 +104,17 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     } finally {
       setGenerating(false);
     }
-  });
+  };
+  const createPlan = () => profileGate(makePlan);
+
+  // Round 12-10 (Ellenőr 11521): whoever left while the plan was being made and comes back sees that it is being made,
+  // and then the plan. Before, the screen offered the button again, and a press after the request had ended made a second
+  // plan. It joins the running request (the hook sends no new one), so the company data are not asked again.
+  useEffect(() => {
+    if (profile && matchId && isPlanRunning(profile.id, matchId)) makePlan();
+    // makePlan is new on every render; this is decided once, when the company and the grant are known
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, matchId]);
 
   // Round 12-10 (A2): the user pressed "Akcióterv készítése" / "Elkészítem az akciótervet" on the screen before, so the
   // plan is made at once instead of behind a second button with the same label. Once per request (the param is cleared
@@ -115,7 +128,7 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
     if (plansRead.current === 'loading') plansRead.current = error ? 'failed' : 'ok';
     if (!create || plansRead.current === 'no' || profileLoading || !profile || !matchId) return;
     navigation.setParams({ create: undefined });
-    if (plansRead.current === 'failed' || visiblePlans.length > 0) return;
+    if (plansRead.current === 'failed' || visiblePlans.length > 0 || generating) return;
     createPlan();
     // createPlan and visiblePlans are new on every render; the values below say when there is something to decide
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,7 +168,8 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle}>Pályázati felkészülés</Text>
+        {/* Above this "felkészülés" is wider than the room between the icons at 320 px, and pushed the Copilot off it. */}
+        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Pályázati felkészülés</Text>
         <IconButton
           icon="refresh"
           size={24}
@@ -250,6 +264,19 @@ export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
                 showAdIfAvailable={showAdIfAvailable}
                 refetch={refetch}
                 onProRequired={() => openPaywall(plan.match_id ?? undefined)}
+                notice={
+                  <PlanExclusionBand
+                    eligibility={eligibilityOf(plan.match_id)}
+                    profile={profile}
+                    onProfile={(p) => {
+                      setProfile(p);
+                      // The band goes away with its question, so the answer is confirmed here.
+                      setSnackbarMessage('Mentettük a cégprofilodba.');
+                      setSnackbarVisible(true);
+                    }}
+                    onEditCompany={() => navigation.navigate('Onboarding', { edit: true })}
+                  />
+                }
               />
             );
           })}

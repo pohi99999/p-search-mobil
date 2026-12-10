@@ -15,9 +15,10 @@ export function lookedText(candidatesConsidered: number): string {
   return `A cégprofilodhoz legközelebb álló ${candidatesConsidered} kiírást értékeltük`;
 }
 
+/** Read aloud when the search ends, whatever the list holds: with no match it speaks of this search only (12-10). */
 export function searchSummaryText({ matchesFound, candidatesConsidered }: SearchRunResult): string {
   const looked = candidatesConsidered > 0 ? lookedText(candidatesConsidered) : 'Lefuttattuk a keresést';
   return matchesFound > 0
     ? `${looked}, ${matchesFound} illik a cégedhez.`
-    : `${looked}, most egyik sem illik a cégedhez.`;
+    : `${looked}. Ez a keresés nem hozott új találatot.`;
 }

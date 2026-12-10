@@ -8,10 +8,13 @@ import { Button } from 'react-native-paper';
 import { ActionPlanScreen } from '../ActionPlanScreen';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 
+jest.mock('../../hooks/usePlanEligibility', () => ({ usePlanEligibility: () => () => null }));
+jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 const mockGenerate = jest.fn();
+const mockRunning = jest.fn();
 let mockPlan: { plans: unknown[]; loading: boolean; error: string | null };
 jest.mock('../../hooks/useActionPlan', () => ({
-  useActionPlan: () => ({ ...mockPlan, tasks: {}, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: mockGenerate }),
+  useActionPlan: () => ({ ...mockPlan, tasks: {}, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: mockGenerate, isPlanRunning: mockRunning }),
 }));
 // one object for every render, as the real context gives
 const mockProfile = { profile: { id: 'bp-1' }, loading: false };
@@ -19,7 +22,8 @@ jest.mock('../../context/ProfileContext', () => ({ useProfile: () => mockProfile
 let mockGate: (action: () => void) => void;
 jest.mock('../../hooks/useProfileGate', () => ({ useProfileGate: () => ({ gate: (a: () => void) => mockGate(a), dialog: null }) }));
 jest.mock('../../hooks/useInterstitialAd', () => ({ useInterstitialAd: () => ({ showAdIfAvailable: (cb: () => void) => cb() }) }));
-jest.mock('../../components/action-plan/ActionPlanCard', () => ({ ActionPlanCard: () => null }));
+const mockCard = jest.fn((_props: { onProRequired: () => void }) => null);
+jest.mock('../../components/action-plan/ActionPlanCard', () => ({ ActionPlanCard: (props: { onProRequired: () => void }) => mockCard(props) }));
 jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }));
 
 const DEADLINE = '2026-12-20T00:00:00.000Z';
@@ -51,6 +55,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     jest.useFakeTimers(); // Paper's snackbar and spinner animate
     jest.clearAllMocks();
     mockGenerate.mockResolvedValue(undefined);
+    mockRunning.mockReturnValue(false);
     mockGate = (a) => a();
     // the first render of the real hook: nothing read yet, and nothing loading yet either
     mockPlan = { plans: [], loading: false, error: null };
@@ -113,6 +118,46 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     await update({ error: 'A Copilot akcióterv a Pro csomag része.' });
     await update({}, { create: true });
     expect(mockGenerate).toHaveBeenCalledTimes(2);
+  });
+
+  // Ellenőr 11388 (mutant E8): without the grant the trial started from a plan's PDF would not lead back to it.
+  it('a PDF that needs Pro sends the plan\'s own grant to the paywall', async () => {
+    const { navigation, update } = await open({ matchId: 'm-1', deadline: DEADLINE });
+    await update({ plans: [{ id: 'p-1', match_id: 'm-1', title: 'Terv' }] });
+    await act(async () => { mockCard.mock.lastCall![0].onProRequired(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: 'm-1', deadline: DEADLINE });
+  });
+
+  it('from the list of every plan too, without a deadline we do not know', async () => {
+    const { navigation, update } = await open({});
+    await update({ plans: [{ id: 'p-2', match_id: 'm-2', title: 'Terv' }] });
+    await act(async () => { mockCard.mock.lastCall![0].onProRequired(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: 'm-2', deadline: null });
+  });
+
+  // Ellenőr 11521: back on the screen while the plan is being made, it offered the button again.
+  it('whoever comes back while the plan is being made sees that, without a press and without the company questions', async () => {
+    let done!: () => void;
+    mockRunning.mockImplementation((company: string, match: string) => company === 'bp-1' && match === 'm-1');
+    mockGenerate.mockReturnValue(new Promise<void>((r) => { done = r; }));
+    mockGate = () => { throw new Error('asked'); };
+    const { tree, update } = await open({ matchId: 'm-1', create: true });
+    const says = (t: string) => tree.root.findAll((n) => typeof n.type === 'string' && n.children.includes(t)).length > 0;
+    await update({ loading: true });
+    await update({ loading: false });
+    expect(mockGenerate.mock.calls).toEqual([['bp-1', 'm-1']]);
+    expect(says('Akcióterv generálása folyamatban...')).toBe(true);
+    expect(says('Ehhez a pályázathoz még nincs akcióterv')).toBe(false);
+    await act(async () => { done(); });
+    expect(says('Akcióterv generálása folyamatban...')).toBe(false);
+    expect(says('Akcióterv sikeresen legenerálva!')).toBe(true);
+  });
+
+  it('a plan of another grant being made is not shown here, nor on the list of every plan', async () => {
+    mockRunning.mockImplementation((_company: string, match: string) => match === 'm-2');
+    await open({ matchId: 'm-1' });
+    await open({});
+    expect(mockGenerate).not.toHaveBeenCalled();
   });
 
   it('missing company data are asked first, as with the button', async () => {
