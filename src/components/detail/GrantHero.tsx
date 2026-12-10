@@ -21,6 +21,8 @@ interface GrantHeroProps {
   score: number;
   /** A match the latest scan did not re-score: its old score is said in a sentence, not drawn as a bar. */
   stale: boolean;
+  /** Round 12-10 (C3): surely excluded, or not scored yet after it was; no percentage then. */
+  unscored?: boolean;
   /** The grant title's heading level: 2 under the screen's own heading. */
   titleLevel?: number;
 }
@@ -39,10 +41,10 @@ export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyért
  * onHero2 and accent at least 4.5:1 on it). The row wraps, so a large font stacks it instead of pushing it off screen
  * (the old deadline label ran 12 px out at 360 px ×1.3).
  */
-export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, titleLevel = 2 }: GrantHeroProps) {
+export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, unscored = false, titleLevel = 2 }: GrantHeroProps) {
   const days = heroDays(deadline);
   const expired = deadline.tone === 'expired';
-  const staleLine = `Korábbi keresés találata (egyezés akkor: ${score}%)`;
+  const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${score}%)`;
   return (
     <View style={styles.hero} testID="grant-hero">
       <GrantKindBadge grantType={grantType} variant="detail" style={styles.kind} />
@@ -93,7 +95,7 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
         <Text variant="bodyMedium" style={styles.small} testID="grant-hero-stale">
           {staleLine}
         </Text>
-      ) : (
+      ) : unscored ? null : (
         <View style={styles.scoreRow} testID="grant-hero-score">
           <Text variant="bodyLarge" style={styles.small}>
             Egyezés

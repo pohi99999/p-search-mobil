@@ -252,3 +252,34 @@ it('round 12-10 (C1): a call that opens later shows the opening day on the card 
   expect(open(t).props.accessibilityLabel).toContain('Nyílik: ');
   expect(open(t).props.accessibilityLabel).not.toContain('nap a beadásig');
 });
+
+describe('round 12-10 (C3): a match without a percentage', () => {
+  const REASON = 'Kizáró ok: éves árbevétel (a kiírásban: legalább 3 000 000 Ft, a profilodban: 1 000 000 Ft)';
+
+  it('a surely excluded grant says why, on the card and in its spoken name, and shows no percentage', () => {
+    const { t } = render({ item: match({ exclusion_reason: REASON }) });
+    expect(allText(host(t, 'match-excluded')[0]).replace(/\u00a0/g, ' ')).toContain(REASON);
+    expect(host(t, 'match-score')).toHaveLength(0);
+    expect(open(t).props.accessibilityLabel).toContain(REASON);
+    expect(open(t).props.accessibilityLabel).not.toMatch(/%/);
+  });
+
+  it('an earlier one neither', () => {
+    const { t } = render({ item: match({ exclusion_reason: REASON, status: 'stale' }) });
+    expect(textOf(host(t, 'match-stale-line')[0])).toBe('Korábbi keresés találata');
+    expect(open(t).props.accessibilityLabel).not.toMatch(/%/);
+  });
+
+  it('one that waits for its score says so instead of 0%', () => {
+    const { t } = render({ item: match({ match_score: 0, awaits_score: true, exclusion_reason: null }) });
+    expect(textOf(host(t, 'match-awaits-score')[0])).toBe('Az egyezést a következő keresés számolja ki.');
+    expect(host(t, 'match-score')).toHaveLength(0);
+    expect(open(t).props.accessibilityLabel).not.toMatch(/%/);
+  });
+
+  it('every text of both is readable', () => {
+    for (const over of [{ exclusion_reason: REASON }, { match_score: 0, awaits_score: true }]) {
+      for (const { text, ratio } of textContrasts(render({ item: match(over) }).t, tokens.surface)) expect([text, ratio >= 4.5]).toEqual([text, true]);
+    }
+  });
+});
