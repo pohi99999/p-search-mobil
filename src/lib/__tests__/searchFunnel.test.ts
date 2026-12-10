@@ -40,9 +40,17 @@ describe('searchFunnel', () => {
     expect(steps({ matchCount, lastSearch: { matchesFound, candidatesConsidered: 12 } })).toEqual([['open', 63], ['closest', 12], ['fits', fits]]);
   });
 
-  it('a search that found nothing says so, without a deadline of an older match', () => {
-    expect(searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!.spoken)
-      .toBe('A 12 legközelebbit az AI értékelte, most egyik sem illik a cégedhez.');
+  it('a search that found nothing over a list of earlier matches speaks of this search only, without their deadline', () => {
+    const f = searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!;
+    expect(f.steps.map((s) => [s.label, s.value])).toEqual([['nyitott kiírás', 63], ['AI értékelte', 12], ['új találat', 0]]);
+    expect(f.note).toBe('Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.');
+    expect(f.spoken).toBe('A 12 legközelebbit az AI értékelte. Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.');
+    expect(f.spoken).not.toContain('illik');
+  });
+
+  it('a search that found nothing, and an empty list: none fits', () => {
+    const empty = searchFunnel({ ...base, matchCount: 0, nearestDays: null, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!;
+    expect([empty.steps[2].label, empty.note, empty.spoken]).toEqual(['illik hozzád', null, 'A 12 legközelebbit az AI értékelte, most egyik sem illik a cégedhez.']);
     const none = searchFunnel({ ...base, matchCount: 0, nearestDays: null, lastSearch: { matchesFound: 0, candidatesConsidered: 0 } })!;
     expect(none.steps.map((s) => [s.key, s.value])).toEqual([['open', 63], ['fits', 0]]);
     expect(none.spoken).toBe('Lefuttattuk a keresést, most egyik sem illik a cégedhez.');
@@ -67,7 +75,6 @@ describe('searchFunnel', () => {
       expect(searchFunnel({ ...base, nearestDays: 0, ...over })!.note).toBe('Legközelebbi határidő: ma');
       expect(searchFunnel({ ...base, nearestDays: null, ...over })!.note).toBeNull();
     }
-    expect(searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!.note).toBeNull();
     expect(searchFunnel({ ...base, searching: true })!.note).toContain('Az AI most veti össze');
   });
 

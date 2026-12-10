@@ -28,6 +28,11 @@ Deno.test('the closing of the open window, then the next opening, then the next 
   assertEquals(dates('2027-02-03'), ['2027-05-04T10:00:00Z', '2027-04-02T07:00:00Z']);
   assertEquals(dates('2027-04-03'), ['2027-05-04T10:00:00Z', null]);
   assertEquals(dates('2027-05-05'), [GRANT.deadline, null]);
+  // Open through the last moment, and not after it.
+  const moment = (iso: string) => withGrantWindow(GRANT, WINDOWS, new Date(iso)).deadline;
+  assertEquals([moment('2027-02-02T11:00:00.000Z'), moment('2027-02-02T11:00:00.001Z')], ['2027-02-02T11:00:00Z', '2027-05-04T10:00:00Z']);
+  // Two that have not opened yet: the earlier one is the next, whatever their order in the table.
+  assertEquals(dates('2026-11-15'), ['2027-02-02T11:00:00Z', '2026-12-01T08:00:00Z']);
 });
 
 Deno.test('the amounts are the window\'s, both or neither; another call stays as it is', () => {
@@ -155,6 +160,10 @@ Deno.test('the weekly e-mail: the window\'s closing, and an opening said as an o
   assertEquals(soon.items.deadlines.length, 1);
   assertStringIncludes(soon.text, 'benyújtás kezdete: 2027. 04. 02.');
   assertStringIncludes(soon.text, '(a benyújtás kezdete)');
+  // In the order of what comes next: the opening on 04-02 is before a closing on 04-05, its own closing is not.
+  const other: DigestGrant = { ...GRANT, id: 'b', title: 'Másik', deadline: '2027-04-04T22:00:00Z', source_url: null };
+  const both = selectDigestItems({ matches: [], followed: [other, at('2027-03-30')], since: new Date(0), now: on('2027-03-30') });
+  assertEquals(both.deadlines.map((g) => g.id), ['g213', 'b']);
   assertEquals(letter('2027-02-10').items.deadlines, []);
   assertEquals(letter('2026-12-10').items.deadlines, []);
 });

@@ -1,12 +1,14 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Text, TouchableRipple } from 'react-native-paper';
+import { Icon, Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { grantKindLabel } from '../lib/grantKind';
+import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import type { DeadlineInfo } from '../lib/deadline';
 import { grantDeadline } from '../lib/grantSchedule';
 import { shortAmount } from '../lib/timeline';
+import { unbreakableAmount } from './detail/GrantHero';
 import { GrantKindBadge } from './GrantKindBadge';
 import { scorePillColors } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
@@ -21,6 +23,9 @@ export const NEW_BADGE_BG = tokens.fill;
  * cooler surface and a thin outline mark the older result, and the text says so.
  */
 export const STALE_CARD_BG = tokens.surface2;
+
+/** Round 12-10 (Marveen 11533): we have not read this call. Quiet: it is not a fault of the grant. */
+export const CONDITIONS_UNREAD = 'Feltételek: még nem ellenőriztük';
 
 interface MatchCardProps {
   item: MatchWithGrant;
@@ -70,15 +75,24 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
   const amount = shortAmount(item.grants?.amount_min, item.grants?.amount_max);
   const kind = grantKindLabel(item.grants?.grant_type);
   const score = scorePillColors(item.match_score);
-  const staleLine = `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
+  // Round 12-10 (C3): a surely excluded grant says why instead of a percentage: the two together would contradict.
+  const excluded = item.exclusion_reason ?? null;
+  const waits = !excluded && item.awaits_score === true;
+  const unscored = !!excluded || waits;
+  // Not on a closed grant, nor where the last search did check it and stored the reason.
+  const unread = item.conditions_unread === true && deadline.tone !== 'expired' && !storedAsExcluded(item);
+  const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
   // One name for the whole open area: what it shows, in reading order.
   const spoken = [
     isNew ? 'Új' : null,
     title,
     day.spoken,
     kind?.label,
-    stale ? staleLine : `Egyezés ${item.match_score}%`,
+    excluded,
+    stale ? staleLine : unscored ? null : `Egyezés ${item.match_score}%`,
+    waits ? AWAITS_SCORE : null,
     amount ? `Összeg: ${amount.spoken}` : null,
+    unread ? CONDITIONS_UNREAD : null,
   ]
     .filter(Boolean)
     .join('. ');
@@ -124,7 +138,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
             </Text>
             <View style={styles.meta}>
               <GrantKindBadge grantType={item.grants?.grant_type} />
-              {stale ? null : (
+              {stale || unscored ? null : (
                 <View style={styles.score} testID="match-score">
                   <Text variant="labelLarge" style={[styles.scoreText, { color: score.fg }]}>
                     {item.match_score}%
@@ -140,6 +154,19 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
                 </Text>
               ) : null}
             </View>
+            {excluded ? (
+              <View style={styles.excluded} testID="match-excluded">
+                <Icon source="alert-circle-outline" size={18} color={tokens.warn} />
+                <Text variant="bodyMedium" style={styles.excludedText}>
+                  {unbreakableAmount(excluded)}
+                </Text>
+              </View>
+            ) : null}
+            {waits ? (
+              <Text variant="bodyMedium" style={styles.staleLine} testID="match-awaits-score">
+                {AWAITS_SCORE}
+              </Text>
+            ) : null}
             {stale ? (
               <Text variant="bodySmall" style={styles.staleLine} testID="match-stale-line">
                 {staleLine}
@@ -148,17 +175,32 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
           </View>
         </View>
       </TouchableRipple>
-      {rank !== undefined && (
-        <MatchFeedback
-          matchId={item.id}
-          grantId={item.grant_id}
-          score={item.match_score}
-          rank={rank}
-          initial={item.feedback ?? null}
-          style={styles.feedback}
-          quiet
-        />
-      )}
+      <View style={styles.foot}>
+        {/* Beside the two icons, so the card does not grow. Read out with the open area's name, not again here. */}
+        {unread ? (
+          <Text
+            variant="bodySmall"
+            style={styles.unread}
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            testID="match-conditions-unread"
+          >
+            {CONDITIONS_UNREAD}
+          </Text>
+        ) : null}
+        {rank !== undefined && (
+          <MatchFeedback
+            matchId={item.id}
+            grantId={item.grant_id}
+            score={item.match_score}
+            rank={rank}
+            initial={item.feedback ?? null}
+            style={styles.feedback}
+            quiet
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -269,10 +311,33 @@ const styles = StyleSheet.create({
   staleLine: {
     color: tokens.ink2,
   },
+  excluded: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  excludedText: {
+    flex: 1,
+    color: tokens.ink,
+  },
+  // It wraps only when an answer could not be saved: that message takes the line under the text.
+  foot: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  unread: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 120,
+    color: tokens.ink2,
+    paddingLeft: 14,
+    paddingBottom: 6,
+  },
   // The two 44 px icons at the card's bottom right, under the open area.
   feedback: {
     marginTop: 0,
-    alignSelf: 'flex-end',
+    flexShrink: 1,
     paddingRight: 8,
     paddingBottom: 6,
   },

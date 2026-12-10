@@ -41,7 +41,7 @@ Contents
 
 | Screen | Purpose | Outgoing navigation |
 |---|---|---|
-| `AuthScreen` | E-mail/password sign-in (src/screens/AuthScreen.tsx:44), sign-up (src/screens/AuthScreen.tsx:56), password reset e-mail (src/screens/AuthScreen.tsx:89) | none (auth state change swaps the stack, App.tsx:76-88) |
+| `AuthScreen` | Sign-up and sign-in on two tabs (`signUpWithEmail`, `signInWithEmail`), password reset e-mail (`sendPasswordReset`); opens on sign-in where `src/lib/signedInBefore.ts` finds its mark | none (auth state change swaps the stack, App.tsx:76-88) |
 | `HomeScreen` | Grant match list, "new AI search", ads; data via `useHomeData` (src/screens/HomeScreen.tsx:29) | `ActionPlan {matchId}` (src/screens/HomeScreen.tsx:67), `DocumentUpload` (src/screens/HomeScreen.tsx:82), `Settings` (src/screens/HomeScreen.tsx:89); via the hook: `replace('Onboarding')` when no business profile exists (src/hooks/useHomeData.ts:120), `Paywall` on daily limit / pro_required (src/hooks/useHomeData.ts:180, src/hooks/useHomeData.ts:185), `Onboarding` (src/hooks/useHomeData.ts:204) |
 | `OnboardingScreen` | Company profile form with VIES pre-fill (src/screens/OnboardingScreen.tsx:38) | `replace('Home')` after save (src/screens/OnboardingScreen.tsx:105) |
 | `PaywallScreen` | RevenueCat package list / restore (uses `useBilling`, src/screens/PaywallScreen.tsx:19) | `goBack()` (src/screens/PaywallScreen.tsx:52, src/screens/PaywallScreen.tsx:63) |

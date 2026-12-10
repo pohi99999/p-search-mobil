@@ -19,7 +19,7 @@ import type { ReminderItem } from '../_shared/reminders.ts';
 const GRANT_COLUMNS = 'id, title, provider, grant_type, amount_min, amount_max, deadline, source_closed_at, source_url';
 const MAX_RECIPIENTS_PER_RUN = 500;
 
-serve((req) => {
+export function handler(req: Request): Promise<Response> {
   const env = (name: string) => Deno.env.get(name);
   const admin = createClient(env('SUPABASE_URL') ?? '', env('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -79,4 +79,8 @@ serve((req) => {
       if (!res.ok) throw new Error(`resend ${res.status}`);
     },
   });
-});
+}
+
+if (import.meta.main) {
+  serve((req) => handler(req));
+}

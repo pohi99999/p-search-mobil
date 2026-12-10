@@ -8,7 +8,7 @@ import { SearchAnnouncer } from '../components/SearchSummary';
 import { AppearIn, APPEAR_MAX_STEPS } from '../components/AppearIn';
 import { showTesterProgress } from '../config/env';
 
-import { RootStackNavigationProp } from '../types/navigation';
+import { RootStackNavigationProp, type RootStackParamList } from '../types/navigation';
 import { useHomeData, MatchWithGrant } from '../hooks/useHomeData';
 import { HomeEmptyState, type HomeEmptyStateKind } from '../components/HomeEmptyState';
 import { HomeLoadError } from '../components/HomeLoadError';
@@ -25,7 +25,7 @@ import { nearestDeadlineDays } from '../lib/homeSummary';
 import { searchFunnel } from '../lib/searchFunnel';
 import { groupHeaderFor } from '../lib/timeline';
 import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
-import { HomeHeaderActions } from '../components/HomeHeaderActions';
+import { SideMenuLayout } from '../components/SideMenu';
 import { useHomeStatus } from '../hooks/useHomeStatus';
 import { useTesterDays } from '../hooks/useTesterDays';
 import { isNewMatch } from '../lib/seenMatches';
@@ -44,7 +44,7 @@ export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
 /** Round 12-10: the collapsed section of the matches marked "Nem releváns". */
 export const hiddenSectionLabel = (n: number) => `Elrejtettek (${n})`;
 
-export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp }) {
+export function HomeScreen({ navigation, route }: { navigation: RootStackNavigationProp; route?: { params?: RootStackParamList['Home'] } }) {
   const billing = useBilling();
   const {
     loading,
@@ -58,7 +58,13 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     fetchData,
     retryLoad,
     handleNewSearch
-  } = useHomeData(navigation);
+  } = useHomeData(navigation, Boolean(route?.params?.search));
+
+  // The side menu's search, asked for while one is running: that one is enough, so none is queued after it.
+  const droppedSearch = route?.params?.search === 'idle' && Boolean(searching);
+  useEffect(() => {
+    if (droppedSearch) navigation.setParams({ search: undefined });
+  }, [droppedSearch, navigation]);
 
   // Card bc8e4135 (owner decision 2026-10-04): no ad inside the list, only the bottom banner.
   // Feature 5: in the compact layout the tab bar sits under this screen and takes the inset (withTabBar).
@@ -113,14 +119,23 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
 
   // The reload at the end of a search keeps the screen: the funnel goes from "running" to the numbers without the
   // full-screen spinner between them.
+  // On a wide window the side menu has the name, the search and the ways to the other screens (round 12-10), in both
+  // returns at the same place, so it stays while the list loads.
+  const beside = (page: React.ReactElement) => compact ? page : (
+    <SideMenuLayout current="Home" navigation={navigation} isPro={isPro} searching={Boolean(searching)} onSearch={failedKind || (loading && !searching) ? undefined : startSearch}>
+      {page}
+    </SideMenuLayout>
+  );
   if (loading && !searching) {
     return (
       <>
         {announcer}
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={BRAND_BLUE} />
-          <Text style={styles.loadingText}>Adataid betöltése...</Text>
-        </View>
+        {beside(
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={BRAND_BLUE} />
+            <Text style={styles.loadingText}>Adataid betöltése...</Text>
+          </View>
+        )}
       </>
     );
   }
@@ -158,14 +173,18 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
-  // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `freshAll` and `freshShown`.
+  // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `counted` and `freshShown`.
   const { fresh: freshAll } = splitFreshAndStale(visible);
   const { fresh: freshListed, stale } = splitFreshAndStale(listed);
-  const kinds = kindOptions(freshAll);
+  // Round 12-10 (C3): a surely excluded grant stays on the list, at its end, but it is not a match any number counts.
+  const counted = freshAll.filter((m) => !m.exclusion_reason);
+  // One that waits for its first score is on the list, but the AI has not said yet that it fits.
+  const fitting = counted.filter((m) => !m.awaits_score);
+  const kinds = kindOptions(counted);
   // A filter for a kind no longer on the list (after a new search) is dropped, so the list is never empty by a filter.
   const activeKind = kind !== null && kinds.some((k) => k.kind === kind) ? kind : null;
   const fresh = sortMatches(filterByKind(freshListed, activeKind), sort);
-  const freshShown = filterByKind(freshAll, activeKind);
+  const freshShown = filterByKind(counted, activeKind);
   const staleExpanded = staleOpen ?? fresh.length === 0;
   // Feature 6: list and details side by side from 1024 px (web). Until a card is picked the first one shows; a pick
   // that left the list (a new search, a filter) falls back to the first one too.
@@ -181,10 +200,12 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
         navigation={navigation}
         embedded
         trackOpen={Boolean(pickedItem)}
+        // The grant being answered stays beside the list, even when the answer sends it to the list's end.
+        onAnswered={() => setPicked({ id: shownItem.id, rank: pickedItem && picked ? picked.rank : 1 })}
       />
     </View>
   ) : null;
-  const newCount = visible.filter((m) => isNewMatch(m, previousVisit)).length;
+  const newCount = visible.filter((m) => !m.exclusion_reason && isNewMatch(m, previousVisit)).length;
   // Feature 1 (Péter 20014): how many days of the Pro trial are left; from 3 days and after the end, a button to Pro.
   // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
   const countdown = trialCountdown(billing.trial, billing.subscribed);
@@ -198,8 +219,8 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
     openCount: freshness?.openCount ?? null,
     // With every match rejected, "egyik sem illik" would be the user's own doing, not the search's result.
     lastSearch: visible.length === 0 && matches.length > 0 ? null : (lastSearch ?? null),
-    matchCount: freshAll.length,
-    nearestDays: nearestDeadlineDays(freshAll),
+    matchCount: fitting.length,
+    nearestDays: nearestDeadlineDays(fitting),
   });
   const listHeader = (
     <View testID="home-list-header">
@@ -208,10 +229,10 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
       ) : null}
       {funnel ? <SearchFunnel funnel={funnel} /> : null}
       {statusLine}
-      {freshAll.length > 0 ? (
+      {counted.length > 0 ? (
         <MatchListControls
           shown={freshShown.length}
-          total={freshAll.length}
+          total={counted.length}
           sort={sort}
           onSort={setSort}
           kinds={kinds}
@@ -245,23 +266,15 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
   return (
     <>
     {announcer}
+    {beside(
     <View style={styles.container}>
+      {compact ? (
       <View style={styles.header}>
         {/* A failed load shows no search: it would start an AI search, or send a user whose profile was not read to the
             Onboarding (the same rule the round button had). */}
         <HomeTopBar isPro={isPro} searching={Boolean(searching)} onSearch={failedKind ? undefined : startSearch} />
-        {/* Round 6 (P1-3): labelled, 48 px tall, under the greeting. Round 11-21 (#5): the followed grants.
-            Feature 5 (12-05): on a phone the bottom tab bar has these, so the row shows on a wide screen only. */}
-        {compact ? null : (
-        <HomeHeaderActions
-          actions={[
-            { icon: 'bookmark-multiple', label: 'Saját pályázataim', accessibilityLabel: 'Saját pályázataim', onPress: () => navigation.navigate('FollowedGrants'), testID: 'home-followed-button' },
-            { icon: 'file-document-plus', label: 'Iratok', accessibilityLabel: 'Iratok: pénzügyi dokumentumok feltöltése', onPress: () => navigation.navigate('DocumentUpload'), testID: 'home-document-upload-button' },
-            { icon: 'cog', label: 'Beállítások', accessibilityLabel: 'Beállítások megnyitása', onPress: () => navigation.navigate('Settings'), testID: 'home-settings-button' },
-          ]}
-        />
-        )}
       </View>
+      ) : <View style={styles.menuTop} />}
       
       {failedKind ? (
         <>
@@ -310,6 +323,7 @@ export function HomeScreen({ navigation }: { navigation: RootStackNavigationProp
 
       <AdBanner bottomInset={!compact} />
     </View>
+    )}
     </>
   );
 }
@@ -354,7 +368,7 @@ const styles = StyleSheet.create({
     padding: 20,
     justifyContent: 'center',
   },
-  // "B) Idővonal": the top bar on the page colour, the labelled actions under it on a wide screen.
+  // "B) Idővonal": the top bar on the page colour.
   header: {
     paddingHorizontal: 16,
     // 4, not 12: ScreenFrame keeps the bar below the phone's status bar, and the first card needs the height.
@@ -362,6 +376,8 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     backgroundColor: tokens.bg,
   },
+  // Beside the side menu there is no top bar; the columns start a little under the window's edge.
+  menuTop: { height: 12 },
   listContent: {
     paddingBottom: 24,
   },

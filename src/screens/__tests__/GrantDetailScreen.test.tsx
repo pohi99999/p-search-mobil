@@ -16,6 +16,11 @@ import { metasOutsideWhitelist, trackCalls } from '../../test-utils/events';
 import { tokens } from '../../config/tokens';
 import { FONT } from '../../config/fonts';
 import { contrastRatio } from '../../test-utils/contrast';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { supabase } from '../../lib/supabase';
+import { loadCallTexts, resetCallTextsForTest } from '../../lib/callTexts';
+import { EligibilityPanel } from '../../components/detail/EligibilityPanel';
 
 jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: jest.fn() }));
@@ -471,5 +476,176 @@ describe('GrantDetailScreen, Ellenőr 10682 holes', () => {
     const label = main.findAll((n) => typeof n.type === 'string' && [].concat(n.props.children).join('') === 'Akcióterv megnyitása')[0];
     expect(label).toBeTruthy();
     expect(label.props.numberOfLines).toBeUndefined();
+  });
+});
+
+// Round 12-10 (C3): the quick check on the view, and what an excluded grant must not offer (Marveen 11373).
+describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
+  const CODE = 'KEHOP_PLUSZ-5.1.0-26';
+  const CALLS = JSON.parse(readFileSync(join(__dirname, '../../lib/__tests__/fixtures/callTexts.json'), 'utf8'));
+  const STORED = 'Kizáró ok: a megvalósítás helye (…)';
+  const AI_TEXT = 'A cég létszáma és tevékenysége illik a kiíráshoz.';
+  const grant = { source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=${CODE}` };
+  const setProfile = jest.fn();
+  const at = (project_county: string | null) =>
+    (useProfile as jest.Mock).mockReturnValue({ setProfile, profile: { id: 'bp-1', company_name: 'Minta', employee_count: 12, yearly_revenue: 1, project_county } });
+  const has = (tree: renderer.ReactTestRenderer, id: string) => tree.root.findAll((n) => n.props.testID === id).length > 0;
+
+  beforeEach(async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    jest.setSystemTime(NOW);
+    setProfile.mockClear();
+    (useBilling as jest.Mock).mockReturnValue({ isPro: false });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (supabase as any).from = () => ({ select: async () => ({ data: CALLS, error: null }) });
+    resetCallTextsForTest();
+    await act(loadCallTexts);
+  });
+  afterEach(() => {
+    delete (supabase as any).from;
+    resetCallTextsForTest();
+    jest.useRealTimers();
+  });
+
+  it('excluded: the reason with its source, no percentage, no AI text, no Pro offer, no new plan; the Copilot stays', async () => {
+    at('Zala');
+    for (const isPro of [false, true]) {
+      (useBilling as jest.Mock).mockReturnValue({ isPro });
+      const { tree, text } = await renderScreen(makeMatch(grant));
+      expect(text).toContain('Kizáró ok: a megvalósítás helye (a kiírásban: csak Baranya');
+      expect(text).toContain('A felhívás 2026. 10. 27-i szövege alapján');
+      expect(text).toContain('Pontosítsd a cégprofilt');
+      expect(text).not.toContain(AI_TEXT);
+      expect(text).not.toContain('Miért ajánljuk');
+      for (const id of ['grant-hero-score', 'grant-detail-upgrade', 'grant-detail-offer', 'grant-detail-plan']) expect([id, has(tree, id)]).toEqual([id, false]);
+      expect(has(tree, 'grant-detail-copilot')).toBe(true);
+    }
+  });
+
+  // Round 12-10 (Marveen 11533)
+  describe('a call we have not read', () => {
+    const URL = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=NINCS-1.1.1-26';
+    const SENTENCE = 'Ennél a kiírásnál a feltételeket még nem ellenőriztük. A beadás előtt nézd meg a hivatalos kiírást.';
+    beforeEach(() => at('Zala'));
+
+    it('says so in the place of the check, and opens the official call', async () => {
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+      const { tree, text, byTestId } = await renderScreen(makeMatch({ source_url: URL }));
+      expect(text).toContain(SENTENCE);
+      expect(text).toContain(AI_TEXT);
+      expect(has(tree, 'eligibility-panel')).toBe(false);
+      await act(async () => { byTestId('grant-detail-unread-source').props.onPress(); });
+      expect(openURL).toHaveBeenCalledWith(URL);
+      openURL.mockRestore();
+    });
+
+    it('without a link there is the sentence, and no button', async () => {
+      const { tree, text } = await renderScreen(makeMatch({ source_url: null }));
+      expect(text).toContain(SENTENCE);
+      expect(has(tree, 'grant-detail-unread-source')).toBe(false);
+    });
+
+    it('says nothing when: the call is read, the calls could not be read, the grant is closed, the last search did check it, there is no profile', async () => {
+      const shows = async (m: ReturnType<typeof makeMatch>) => has((await renderScreen(m)).tree, 'grant-detail-unread');
+      expect(await shows(makeMatch(grant))).toBe(false);
+      expect(await shows(makeMatch({ source_url: URL, deadline: '2020-01-01T00:00:00Z' }))).toBe(false);
+      expect(await shows({ ...makeMatch({ source_url: URL }), match_score: 0, match_reasoning: STORED })).toBe(false);
+      (useProfile as jest.Mock).mockReturnValue({ setProfile, profile: null });
+      expect(await shows(makeMatch({ source_url: URL }))).toBe(false);
+      at('Zala');
+      (supabase as any).from = () => ({ select: async () => ({ data: null, error: { message: 'x' } }) });
+      resetCallTextsForTest();
+      expect(await shows(makeMatch({ source_url: URL }))).toBe(false);
+    });
+  });
+
+  it('excluded, but a plan was made before: it still opens', async () => {
+    at('Zala');
+    (useBilling as jest.Mock).mockReturnValue({ isPro: true });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p', match_id: 'match-1' }] });
+    const { text, byTestId } = await renderScreen(makeMatch(grant));
+    expect(text).toContain('Akcióterv megnyitása');
+    expect(byTestId('grant-detail-plan')).toBeDefined();
+  });
+
+  it('"nem tudjuk" is not an exclusion: everything stays, and the missing data are asked for', async () => {
+    at(null);
+    const { tree, text } = await renderScreen(makeMatch(grant));
+    expect(text).toContain('Nem tudjuk, hiányzik: ');
+    expect(text).toContain(AI_TEXT);
+    for (const id of ['grant-hero-score', 'grant-detail-upgrade', 'grant-detail-offer', 'eligibility-edit-location']) expect([id, has(tree, id)]).toEqual([id, true]);
+  });
+
+  it('the verdict is worked out here, not taken from the list: the route keeps an old mark', async () => {
+    at('Heves');
+    const { tree, text } = await renderScreen({ ...makeMatch(grant), exclusion_reason: STORED });
+    expect(text).not.toContain('Kizáró ok');
+    expect(has(tree, 'grant-hero-score')).toBe(true);
+  });
+
+  it('stored as excluded, corrected since: no 0%, not the old reason, and the next search is named', async () => {
+    at('Heves');
+    const { tree, text } = await renderScreen({ ...makeMatch(grant), match_score: 0, match_reasoning: STORED });
+    expect(text).not.toContain(STORED);
+    expect(text).toContain('Az egyezést a következő keresés számolja ki.');
+    expect(has(tree, 'grant-hero-score')).toBe(false);
+    expect(has(tree, 'grant-detail-upgrade')).toBe(true);
+  });
+
+  it('stored as excluded and the rules did not load: the stored reason stands, with no offer', async () => {
+    resetCallTextsForTest();
+    (supabase as any).from = () => ({ select: async () => ({ data: null, error: { message: 'no such table' } }) });
+    at('Zala');
+    const { tree, text } = await renderScreen({ ...makeMatch(grant), match_score: 0, match_reasoning: STORED });
+    expect(text).toContain(STORED);
+    expect(text).not.toContain('Miért ajánljuk');
+    for (const id of ['eligibility-panel', 'grant-hero-score', 'grant-detail-upgrade', 'grant-detail-offer']) expect([id, has(tree, id)]).toEqual([id, false]);
+  });
+
+  it('an expired grant asks for nothing; an excluded one still says why', async () => {
+    at('Zala');
+    const { tree, text } = await renderScreen(makeMatch({ ...grant, deadline: new Date(2026, 8, 1).toISOString() }));
+    expect(has(tree, 'eligibility-panel')).toBe(false);
+    expect(text).toContain('profilodban: Zala). A felhívás 2026. 10. 27-i szövege alapján.');
+  });
+
+  it('a call we have not read, and nobody signed in: the view is as it was', async () => {
+    at('Zala');
+    const other = await renderScreen(makeMatch());
+    expect(has(other.tree, 'eligibility-panel')).toBe(false);
+    expect(other.text).toContain(AI_TEXT);
+    (useProfile as jest.Mock).mockReturnValue({ profile: null, setProfile });
+    const nobody = await renderScreen(makeMatch(grant));
+    expect(has(nobody.tree, 'eligibility-panel')).toBe(false);
+    expect(nobody.text).toContain(AI_TEXT);
+  });
+
+  it('a saved answer goes to the shared profile, the list is told first; the revenue opens the company form', async () => {
+    at('Zala');
+    const order: string[] = [];
+    const navigation = createNavigation();
+    setProfile.mockImplementation(() => order.push('profile'));
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <GrantDetailView match={makeMatch(grant)} navigation={navigation as any} embedded onAnswered={() => order.push('list')} />
+        </SafeAreaProvider>,
+      );
+    });
+    const panel = tree.root.findByType(EligibilityPanel).props;
+    expect(panel.headingLevel).toBe(3);
+    act(() => panel.onProfile({ id: 'bp-1', project_county: 'Heves' }));
+    expect(order).toEqual(['list', 'profile']);
+    expect(setProfile).toHaveBeenCalledWith({ id: 'bp-1', project_county: 'Heves' });
+    act(() => panel.onEditCompany());
+    expect(navigation.navigate).toHaveBeenCalledWith('Onboarding', { edit: true });
+
+    const opened = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    act(() => panel.onOpenSource('javascript:alert(1)'));
+    expect(opened).not.toHaveBeenCalled();
+    act(() => panel.onOpenSource('https://example.hu/felhivas.pdf'));
+    expect(opened).toHaveBeenCalledWith('https://example.hu/felhivas.pdf');
+    opened.mockRestore();
   });
 });

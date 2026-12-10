@@ -12,6 +12,7 @@ import * as Sentry from '@sentry/react-native';
 import { supabase } from './src/lib/supabase';
 import { SENTRY_DSN } from './src/config/env';
 import { logger } from './src/utils/logger';
+import { rememberSignedIn } from './src/lib/signedInBefore';
 
 import { AuthScreen } from './src/screens/AuthScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -28,6 +29,8 @@ import { ProfileProvider } from './src/context/ProfileContext';
 import { WebNotifier } from './src/components/WebNotifier';
 import { WebFrame } from './src/components/WebFrame';
 import { withTabBar } from './src/components/withTabBar';
+import { TABS } from './src/components/AppTabBar';
+import { useLayoutMode } from './src/lib/layoutMode';
 import { screenFrameLayout } from './src/components/ScreenFrame';
 
 import type { RootStackParamList } from './src/types/navigation';
@@ -64,6 +67,8 @@ export default function App() {
   // Feature 6 (12-05): the web frame widens on the home screen only (its list and details side by side).
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const [routeName, setRouteName] = useState<string | undefined>(undefined);
+  // Round 12-10: a main screen beside the side menu fills the window; the menu stands at its left edge.
+  const layout = useLayoutMode();
   const syncRoute = () => setRouteName(navigationRef.getCurrentRoute()?.name);
 
   useEffect(() => {
@@ -85,6 +90,8 @@ export default function App() {
 
     supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
+      // Every way in passes here (the form, the confirmation link, a kept session), so the mark is set in one place.
+      if (session) void rememberSignedIn();
     });
   }, []);
 
@@ -94,7 +101,7 @@ export default function App() {
         <PaperProvider theme={theme}>
         <EmailConfirmationGate>
         <NavigationContainer ref={navigationRef} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
-          <WebFrame wide={routeName === 'Home'}>
+          <WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && TABS.some((t) => t.route === routeName))}>
           <Stack.Navigator screenOptions={{ headerShown: false }} screenLayout={screenFrameLayout}>
             {session && session.user ? (
               <>
@@ -109,7 +116,8 @@ export default function App() {
                 <Stack.Screen name="FollowedGrants" component={FollowedTab} options={{ title: SCREEN_TITLES.FollowedGrants }} />
               </>
             ) : (
-              <Stack.Screen name="Auth" component={AuthScreen} options={{ title: SCREEN_TITLES.Auth }} />
+              // Its own layout: the night-blue panel runs up behind the status bar, so the screen takes the inset itself.
+              <Stack.Screen name="Auth" component={AuthScreen} options={{ title: SCREEN_TITLES.Auth }} layout={({ children }) => children} />
             )}
           </Stack.Navigator>
           </WebFrame>

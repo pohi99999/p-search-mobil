@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View, type TextStyle } from 'react-native';
 import { Text } from 'react-native-paper';
 import { heroDays, type DeadlineInfo } from '../../lib/deadline';
 import { GrantKindBadge } from '../GrantKindBadge';
@@ -21,6 +21,8 @@ interface GrantHeroProps {
   score: number;
   /** A match the latest scan did not re-score: its old score is said in a sentence, not drawn as a bar. */
   stale: boolean;
+  /** Round 12-10 (C3): surely excluded, or not scored yet after it was; no percentage then. */
+  unscored?: boolean;
   /** The grant title's heading level: 2 under the screen's own heading. */
   titleLevel?: number;
 }
@@ -29,6 +31,22 @@ interface GrantHeroProps {
 export function unbreakableAmount(amount: string): string {
   return amount.replace(/(\d) (?=\d)/g, '$1\u00A0').replace(/ Ft/g, '\u00A0Ft');
 }
+
+const TITLE_SIZE = 24;
+/** The block's own padding and the page's, on both sides. */
+const TITLE_INSET = 2 * (16 + 18);
+
+/**
+ * Does the title have a word too wide for its line ("versenyképességének" on a 320 px screen with large text)? Such a
+ * word was cut anywhere; then, and only then, the title is hyphenated. A letter of the title's font is 0.50-0.55 of
+ * its size wide on average (measured on seven long words, 12-10).
+ */
+export function needsHyphens(title: string, width: number, fontScale: number): boolean {
+  const longest = Math.max(...title.split(/[\s-]+/).map((w) => w.length));
+  return longest * 0.53 * TITLE_SIZE * fontScale > width - TITLE_INSET;
+}
+// The browser's own hyphenation; React Native's style types do not know it.
+const WEB_HYPHENS = { hyphens: 'auto' } as unknown as TextStyle;
 
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
 
@@ -39,14 +57,22 @@ export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyért
  * onHero2 and accent at least 4.5:1 on it). The row wraps, so a large font stacks it instead of pushing it off screen
  * (the old deadline label ran 12 px out at 360 px ×1.3).
  */
-export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, titleLevel = 2 }: GrantHeroProps) {
+export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, unscored = false, titleLevel = 2 }: GrantHeroProps) {
   const days = heroDays(deadline);
+  const { width, fontScale } = useWindowDimensions();
+  const hyphens = needsHyphens(title, width, fontScale);
   const expired = deadline.tone === 'expired';
-  const staleLine = `Korábbi keresés találata (egyezés akkor: ${score}%)`;
+  const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${score}%)`;
   return (
     <View style={styles.hero} testID="grant-hero">
       <GrantKindBadge grantType={grantType} variant="detail" style={styles.kind} />
-      <Text role="heading" aria-level={titleLevel} style={styles.title} testID="grant-hero-title">
+      <Text
+        role="heading"
+        aria-level={titleLevel}
+        style={[styles.title, hyphens && Platform.OS === 'web' && WEB_HYPHENS]}
+        android_hyphenationFrequency={hyphens ? 'full' : 'none'}
+        testID="grant-hero-title"
+      >
         {title}
       </Text>
       {provider ? (
@@ -93,7 +119,7 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
         <Text variant="bodyMedium" style={styles.small} testID="grant-hero-stale">
           {staleLine}
         </Text>
-      ) : (
+      ) : unscored ? null : (
         <View style={styles.scoreRow} testID="grant-hero-score">
           <Text variant="bodyLarge" style={styles.small}>
             Egyezés
@@ -124,7 +150,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: FONT.title,
     fontWeight: 'normal',
-    fontSize: 24,
+    fontSize: TITLE_SIZE,
     lineHeight: 30,
     color: tokens.onHero,
   },

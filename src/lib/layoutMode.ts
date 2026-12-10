@@ -4,8 +4,8 @@ import { Platform, useWindowDimensions } from 'react-native';
  * Features 5 and 6 (Péter 20014, 12-05). Two layouts:
  * - compact: the phone (always on native) and a browser under WIDE_MIN_WIDTH. The four main screens get the bottom
  *   tab bar instead of the home header's icon row.
- * - wide: a browser from WIDE_MIN_WIDTH. The home list and the open grant's details sit side by side; the header
- *   keeps its icon row (a bottom bar on a laptop is out of place).
+ * - wide: a browser from WIDE_MIN_WIDTH. The home list and the open grant's details sit side by side; the four main
+ *   screens get the side menu (SideMenu; a bottom bar on a laptop is out of place).
  */
 export const WIDE_MIN_WIDTH = 1024;
 /** The widest the side-by-side home gets; the other screens keep WEB_MAX_CONTENT_WIDTH (960). */

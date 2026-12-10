@@ -12,6 +12,9 @@ interface Props {
   onSearch?: () => void;
 }
 
+/** The name was cut to "P-Sear…" above this beside the Pro badge at 320 px; it is the logo's text, drawn large anyway. */
+export const MAX_NAME_FONT_SCALE = 1.1;
+
 /**
  * The home screen's top bar ("B) Idővonal", Péter 20098): the mark, the name, the Pro badge and the new AI search.
  * The search lives here now instead of the round floating button, which stood on the cards' buttons.
@@ -20,12 +23,12 @@ export function HomeTopBar({ isPro, searching, onSearch }: Props) {
   return (
     <View style={styles.row} testID="home-top-bar">
       <LogoMark />
-      <Text role="heading" aria-level={1} accessibilityRole="header" style={styles.name} numberOfLines={1}>
+      <Text role="heading" aria-level={1} accessibilityRole="header" style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_NAME_FONT_SCALE}>
         P-Search
       </Text>
       {isPro ? (
         <View style={styles.pro} accessible accessibilityLabel="Pro előfizetés" testID="home-pro-badge">
-          <Text style={styles.proText}>PRO</Text>
+          <Text style={styles.proText} maxFontSizeMultiplier={MAX_NAME_FONT_SCALE}>PRO</Text>
         </View>
       ) : null}
       {onSearch ? (

@@ -26,12 +26,13 @@ describe('AppTabBar', () => {
     expect(TABS.map((x) => x.label)).toEqual(['Találatok', 'Követett', 'Iratok', 'Beállítások']);
   });
 
-  it('each tab is a named tab with its selected state; the visible label is the name', () => {
+  it('each tab is a named tab with its selected state; the visible label opens the name', () => {
     const { tab } = render('FollowedGrants');
     for (const x of TABS) {
       const node = tab(x.route);
       expect(node.props.accessibilityRole).toBe('tab');
-      expect(node.props.accessibilityLabel).toBe(x.label);
+      expect(node.props.accessibilityLabel).toBe(x.fullName ?? x.label);
+      expect(node.props.accessibilityLabel.startsWith(x.label)).toBe(true);
       expect(node.props.accessibilityState).toEqual({ selected: x.route === 'FollowedGrants' });
     }
   });

@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import { APP_OPERATOR, AUTH_FOOTER_COLORS, AuthTrustFooter } from '../AuthTrustFooter';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../../../lib/legalLinks';
 import { contrastRatio } from '../../../test-utils/contrast';
@@ -17,7 +17,8 @@ describe('AuthTrustFooter', () => {
     for (const [id, url] of [['auth-footer-terms', TERMS_URL], ['auth-footer-privacy', PRIVACY_POLICY_URL]]) {
       const b = btn(t, id);
       expect(b.props.accessibilityRole).toBe('link');
-      expect(b.props.contentStyle.minHeight).toBeGreaterThanOrEqual(44);
+      const style = StyleSheet.flatten(b.props.style);
+      expect(style.lineHeight + 2 * style.paddingVertical).toBeGreaterThanOrEqual(44);
       await act(async () => { b.props.onPress(); });
       expect(open).toHaveBeenLastCalledWith(url);
     }

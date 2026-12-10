@@ -1,8 +1,8 @@
 import React from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
-import { Button, Text } from 'react-native-paper';
+import { StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../../lib/legalLinks';
-import { logger } from '../../utils/logger';
+import { LegalLink } from '../LegalLink';
 import { tokens } from '../../config/tokens';
 
 type Operator = { name: string; contact?: string };
@@ -15,10 +15,6 @@ type Operator = { name: string; contact?: string };
  */
 export const APP_OPERATOR: Operator | null = { name: 'Pohánka József Péter' };
 
-const open = (url: string) => {
-  Linking.openURL(url).catch((err) => logger.error('A jogi oldal nem nyílt meg:', err));
-};
-
 /** P-Search UX round 2026-12-03 (Lumen #1): the trust footer. Both links are 44 px tall targets. */
 export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operator | null }) => (
   <View style={styles.wrap} testID="auth-trust-footer">
@@ -28,28 +24,12 @@ export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operat
       </Text>
     ) : null}
     <View style={styles.links}>
-      <Button
-        mode="text"
-        compact
-        onPress={() => open(TERMS_URL)}
-        contentStyle={styles.target}
-        labelStyle={styles.linkLabel}
-        accessibilityRole="link"
-        testID="auth-footer-terms"
-      >
+      <LegalLink url={TERMS_URL} variant="labelLarge" style={styles.link} testID="auth-footer-terms">
         ÁSZF
-      </Button>
-      <Button
-        mode="text"
-        compact
-        onPress={() => open(PRIVACY_POLICY_URL)}
-        contentStyle={styles.target}
-        labelStyle={styles.linkLabel}
-        accessibilityRole="link"
-        testID="auth-footer-privacy"
-      >
+      </LegalLink>
+      <LegalLink url={PRIVACY_POLICY_URL} variant="labelLarge" style={styles.link} testID="auth-footer-privacy">
         Adatkezelési tájékoztató
-      </Button>
+      </LegalLink>
     </View>
   </View>
 );
@@ -58,10 +38,13 @@ export const AuthTrustFooter = ({ operator = APP_OPERATOR }: { operator?: Operat
 export const AUTH_FOOTER_COLORS = { link: tokens.accentInk, operator: tokens.ink2 } as const;
 
 const styles = StyleSheet.create({
+  // One row where it fits (round 12-10); it wraps on a narrow phone or at a large font.
   wrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    marginTop: 16,
-    gap: 4,
+    justifyContent: 'center',
+    columnGap: 4,
   },
   operator: {
     color: AUTH_FOOTER_COLORS.operator,
@@ -71,12 +54,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
+    columnGap: 4,
   },
-  target: {
-    minHeight: 44,
-  },
-  linkLabel: {
+  // 44 px tall: 12 + 20 + 12.
+  link: {
+    paddingHorizontal: 6,
+    paddingVertical: 12,
+    fontSize: 12,
+    lineHeight: 20,
     color: AUTH_FOOTER_COLORS.link,
     textDecorationLine: 'underline',
   },

@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import { waitFor } from '@testing-library/react-native';
 import { renderHook, act } from '../../test-utils/renderHook';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { resetCallTextsForTest } from '../../lib/callTexts';
 import { useHomeData, resetSessionEventsForTest } from '../useHomeData';
 import { track } from '../../services/events';
 import { sanitizeMeta } from '../../services/eventMeta';
@@ -51,7 +55,7 @@ describe('useHomeData', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (useBilling as jest.Mock).mockReturnValue({ isPro: false });
-    (useProfile as jest.Mock).mockReturnValue({ refreshProfile: jest.fn().mockResolvedValue(undefined) });
+    (useProfile as jest.Mock).mockReturnValue({ refreshProfile: jest.fn().mockResolvedValue(undefined), setProfile: jest.fn() });
 
     Alert.alert = jest.fn();
     supabase.functions.invoke = jest.fn().mockResolvedValue({ data: { success: true }, error: null });
@@ -112,6 +116,110 @@ describe('useHomeData', () => {
 
     (supabase.from as jest.Mock).mockImplementation(mockFrom);
   };
+
+  // Round 12-10 (B2): the documents' "search with the new data" button opens the home with { search: true }.
+  describe('a search asked for by another screen', () => {
+    const searches = () => (supabase.functions.invoke as jest.Mock).mock.calls.filter(([fn]: [string]) => fn === 'match-grants');
+    const answer = () => Promise.resolve({ data: { matches_found: 1, candidates_considered: 12 }, error: null });
+    const searchedUser = { id: 'test-user-id', last_scan_at: '2026-12-01T00:00:00Z' };
+    // The route of a mounted home: setParams clears the request and renders again, as the navigator does.
+    const mountHome = (requested: boolean) => {
+      let set: (v: boolean) => void = () => {};
+      const navigation: any = {
+        replace: jest.fn(),
+        navigate: jest.fn(),
+        setParams: jest.fn((p: { search?: boolean }) => set(p.search === true)),
+      };
+      const { result } = renderHook(() => {
+        const [search, setSearch] = useState(requested);
+        set = setSearch;
+        return useHomeData(navigation, search);
+      });
+      return { navigation, result, ask: () => set(true) };
+    };
+    const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
+
+    it('starts one manual search once the data is loaded, clears the request, and a reload does not repeat it', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { navigation, result } = mountHome(true);
+      expect(searches()).toHaveLength(0);
+      await waitFor(() => expect(result.current.lastSearch).not.toBeNull());
+      expect(searches()).toEqual([['match-grants', { body: { business_profile_id: 'test-business-id' } }]]);
+      expect((track as jest.Mock).mock.calls.filter(([e]: [string]) => e === 'search_start')).toEqual([['search_start', { trigger: 'manual' }]]);
+      expect(navigation.setParams).toHaveBeenCalledTimes(1);
+      expect(navigation.setParams).toHaveBeenCalledWith({ search: undefined });
+      await act(async () => { await result.current.fetchData(); });
+      await settle();
+      expect(searches()).toHaveLength(1);
+    });
+
+    it('without a request a company already searched gets no search', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      const { navigation, result } = mountHome(false);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await settle();
+      expect(searches()).toHaveLength(0);
+      expect(navigation.setParams).not.toHaveBeenCalled();
+    });
+
+    it('a company never searched gets one search, not the first one and the asked one', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, { id: 'test-user-id', last_scan_at: null }, null, []);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { result } = mountHome(true);
+      await waitFor(() => expect(result.current.lastSearch).not.toBeNull());
+      await settle();
+      expect(searches()).toHaveLength(1);
+    });
+
+    // The usual way: the tab bar keeps the home under the documents, so it is mounted and idle when the request comes.
+    it('asked on a home already open: one search starts, and a second request starts another', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { result, ask } = mountHome(false);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await settle();
+      expect(searches()).toHaveLength(0);
+      await act(async () => { ask(); });
+      await waitFor(() => expect(result.current.lastSearch).not.toBeNull());
+      await settle();
+      expect(searches()).toHaveLength(1);
+      await act(async () => { ask(); });
+      await settle();
+      expect(searches()).toHaveLength(2);
+    });
+
+    it('asked during a running search: the second starts when the first has ended', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      const release: ((v: unknown) => void)[] = [];
+      (supabase.functions.invoke as jest.Mock).mockImplementation((fn: string) =>
+        fn === 'match-grants' ? new Promise((resolve) => { release.push(resolve); }) : Promise.resolve({ data: {}, error: null }));
+      const { result, ask } = mountHome(false);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => { void result.current.handleNewSearch(); });
+      await act(async () => { ask(); });
+      await settle();
+      expect(searches()).toHaveLength(1);
+      await act(async () => { release[0]({ data: { matches_found: 1, candidates_considered: 12 }, error: null }); });
+      await waitFor(() => expect(searches()).toHaveLength(2));
+      await act(async () => { release[1]({ data: { matches_found: 2, candidates_considered: 12 }, error: null }); });
+      await settle();
+      expect(searches()).toHaveLength(2);
+    });
+
+    it('a list that failed to load starts no search; after the retry it does', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser, { message: 'offline' } as any, null);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { navigation, result } = mountHome(true);
+      await waitFor(() => expect(result.current.loadError).toBe('matches'));
+      await settle();
+      expect(searches()).toHaveLength(0);
+      expect(navigation.setParams).not.toHaveBeenCalled();
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      await act(async () => { await result.current.retryLoad(); });
+      await waitFor(() => expect(searches()).toHaveLength(1));
+    });
+  });
 
   describe('usage events (card [G2])', () => {
     const calls = (name: string) => (track as jest.Mock).mock.calls.filter(([e]: [string]) => e === name);
@@ -356,7 +464,7 @@ describe('useHomeData', () => {
       await waitFor(() => expect(result.current.loading).toBe(false));
 
       expect(result.current.profile).toEqual(mockBusinessProfile);
-      expect(result.current.matches).toEqual(mockMatches);
+      expect(result.current.matches).toMatchObject(mockMatches);
       expect(mockNavigation.replace).not.toHaveBeenCalled();
     });
 
@@ -438,7 +546,7 @@ describe('useHomeData', () => {
 
     it('retryLoad reads again, the context profile too, clears the error, and searches nothing', async () => {
       const refreshProfile = jest.fn().mockResolvedValue(undefined);
-      (useProfile as jest.Mock).mockReturnValue({ refreshProfile });
+      (useProfile as jest.Mock).mockReturnValue({ refreshProfile, setProfile: jest.fn() });
       setupSupabaseMocks(null, mockBusinessProfile, mockUserProfile, new Error('Matches error') as any);
       const { result } = renderHook(() => useHomeData(mockNavigation));
       await waitFor(() => expect(result.current.loadError).toBe('matches'));
@@ -448,20 +556,20 @@ describe('useHomeData', () => {
 
       expect(refreshProfile).toHaveBeenCalledTimes(1);
       expect(result.current.loadError).toBeNull();
-      expect(result.current.matches).toEqual(mockMatches);
+      expect(result.current.matches).toMatchObject(mockMatches);
       expect(supabase.functions.invoke).not.toHaveBeenCalled();
     });
 
     it('a failed reload keeps the list on the screen', async () => {
       setupSupabaseMocks();
       const { result } = renderHook(() => useHomeData(mockNavigation));
-      await waitFor(() => expect(result.current.matches).toEqual(mockMatches));
+      await waitFor(() => expect(result.current.matches).toMatchObject(mockMatches));
 
       setupSupabaseMocks(null, mockBusinessProfile, mockUserProfile, new Error('Matches error') as any);
       await act(async () => { await result.current.fetchData(); });
 
       expect(result.current.loadError).toBe('matches');
-      expect(result.current.matches).toEqual(mockMatches);
+      expect(result.current.matches).toMatchObject(mockMatches);
     });
 
     it('handles catch block in fetchData', async () => {
@@ -715,7 +823,7 @@ describe('useHomeData', () => {
     const { result } = renderHook(() => useHomeData(mockNavigation));
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => { await result.current.handleNewSearch(); });
-    expect(announce).toHaveBeenCalledWith('A cégprofilodhoz legközelebb álló 54 kiírást értékeltük, most egyik sem illik a cégedhez.');
+    expect(announce).toHaveBeenCalledWith('A cégprofilodhoz legközelebb álló 54 kiírást értékeltük. Ez a keresés nem hozott új találatot.');
     announce.mockRestore();
   });
 
@@ -737,5 +845,62 @@ describe('useHomeData', () => {
     const second = renderHook(() => useHomeData(mockNavigation));
     await waitFor(() => expect(second.result.current.matches.map((m) => m.id)).toEqual(['b']));
     expect(second.result.current.loadError).toBeNull();
+  });
+
+  // Round 12-10 (C3): the exclusions are worked out from the profile the screens share, not from the one read at load.
+  describe('the quick check moves the grants', () => {
+    const CODE = 'KEHOP_PLUSZ-5.1.0-26';
+    const calls = JSON.parse(readFileSync(join(__dirname, '../../lib/__tests__/fixtures/callTexts.json'), 'utf8'));
+    const source_url = `https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=${CODE}`;
+    const rows = [
+      { id: 'k510', status: 'new', match_score: 0, match_reasoning: 'Kizáró ok: a megvalósítás helye (…)', grants: { deadline: null, source_url } },
+      { id: 'other', status: 'new', match_score: 80, match_reasoning: 'Illik.', grants: { deadline: null, source_url: null } },
+    ];
+    const company = (project_county: string, id = mockBusinessProfile.id) => ({ ...mockBusinessProfile, id, project_county });
+    const load = (answer: object) => {
+      setupSupabaseMocks(null, company('Zala'), mockUserProfile, null, rows);
+      const tables = (supabase.from as jest.Mock).getMockImplementation()!;
+      (supabase.from as jest.Mock).mockImplementation((t: string) => (t === 'grant_call_texts' ? { select: async () => answer } : tables(t)));
+    };
+    const context = (profile: object | null) => {
+      const setProfile = jest.fn();
+      (useProfile as jest.Mock).mockReturnValue({ refreshProfile: jest.fn(), setProfile, profile });
+      return setProfile;
+    };
+    const listed = (r: { current: ReturnType<typeof useHomeData> }) => r.current.matches.map((m) => m.id);
+    beforeEach(() => resetCallTextsForTest());
+
+    it('excluded: last, with its reason; after the answer it waits for a score, and nothing is read again', async () => {
+      load({ data: calls, error: null });
+      const setProfile = context(null);
+      const { result, rerender } = renderHook(() => useHomeData(mockNavigation));
+      await waitFor(() => expect(listed(result)).toEqual(['other', 'k510']));
+      expect(result.current.matches[1].exclusion_reason).toMatch(/^Kizáró ok: a megvalósítás helye .+Zala\)$/);
+      expect(setProfile).toHaveBeenCalledWith(company('Zala'));
+
+      const reads = (supabase.from as jest.Mock).mock.calls.length;
+      (useProfile as jest.Mock).mockReturnValue({ refreshProfile: jest.fn(), setProfile, profile: company('Heves') });
+      rerender();
+      const back = result.current.matches.find((m) => m.id === 'k510')!;
+      expect(back.exclusion_reason).toBeNull();
+      expect(back.awaits_score).toBe(true);
+      expect((supabase.from as jest.Mock).mock.calls).toHaveLength(reads);
+    });
+
+    it("another company's profile in the context is not used", async () => {
+      load({ data: calls, error: null });
+      context(company('Heves', 'someone-else'));
+      const { result } = renderHook(() => useHomeData(mockNavigation));
+      await waitFor(() => expect(listed(result)).toEqual(['other', 'k510']));
+      expect(result.current.matches[1].exclusion_reason).not.toBeNull();
+    });
+
+    it('without the rules table the list is as before', async () => {
+      load({ data: null, error: { message: 'no such table' } });
+      context(null);
+      const { result } = renderHook(() => useHomeData(mockNavigation));
+      await waitFor(() => expect(listed(result)).toEqual(['other']));
+      expect(result.current.loadError).toBeNull();
+    });
   });
 });

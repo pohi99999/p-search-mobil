@@ -1,15 +1,25 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, Linking, ScrollView, type TextInput as RNTextInput } from 'react-native';
-import { TextInput, Button, Text, Surface, HelperText, useTheme } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, type TextInput as RNTextInput } from 'react-native';
+import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
-import { AuthIntro } from '../components/auth/AuthIntro';
+import { AuthHero } from '../components/auth/AuthHero';
+import { AuthModeTabs, type AuthMode } from '../components/auth/AuthModeTabs';
 import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
-import { logger } from '../utils/logger';
+import { LegalLink } from '../components/LegalLink';
 import { notify } from '../lib/notify';
+import { useLayoutMode } from '../lib/layoutMode';
+import { FREE_DAILY_SEARCHES } from '../lib/planLimits';
+import { rememberSignedIn, useSignedInBefore } from '../lib/signedInBefore';
+import { FONT } from '../config/fonts';
 import { tokens } from '../config/tokens';
+
+/** What is free, over the sign-up fields. The number is the server's (planLimits = entitlement.ts, owner line GO 17591). */
+export const AUTH_FREE_LINE = `Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`;
+export const SIGN_UP_BUTTON = 'Regisztrálok ingyen';
+export const SIGN_IN_BUTTON = 'Bejelentkezés';
 
 /** The minimum the sign-up check below enforces; shown under the password field before the user types. */
 export const PASSWORD_MIN_LENGTH = 8;
@@ -18,19 +28,6 @@ export const PASSWORD_MIN_LENGTH = 8;
 export function isRepeatedSignUp(user: { identities?: unknown[] | null } | null | undefined): boolean {
   return !!user && Array.isArray(user.identities) && user.identities.length === 0;
 }
-
-/**
- * Review 2026-11-03: the envelope and padlock in front of the fields only decorate. Paper renders every
- * TextInput.Icon as a button, so on web each was a tab stop with no readable name. These props take
- * them out of the tab order and hide them from assistive technology; the eye button keeps its own.
- */
-const DECORATIVE_ICON_PROPS = {
-  focusable: false,
-  tabIndex: -1,
-  accessible: false,
-  importantForAccessibility: 'no-hide-descendants',
-  'aria-hidden': true,
-} as const;
 
 /**
  * Round 6 (Lumen P1-4): what is wrong with a field is said under that field, in red, not in a dialog that stood
@@ -88,54 +85,17 @@ export const RESET_SENT_TITLE = 'Ellenőrizd az e-mailed';
 export const RESET_SENT_MESSAGE = 'Ha van ilyen fiók, elküldtük a jelszó-visszaállító linket. A link egy óráig érvényes.';
 
 /**
- * UX round 2026-12-03 (Marveen 10159, the final v3 of Stratéga's pozicionalas.md, Péter 19601: mobile and web):
- * the one-sentence promise under the name and three reasons. Each says only what the app does today:
- * - the first search starts by itself once the profile is saved (useHomeData), with deadline and the official link;
- * - followed grants and their deadlines in one place, the ones within 14 days marked (deadline.ts DEADLINE_SOON_DAYS,
- *   followedGrants on the server); no push, no instant alert, no eligibility check, not "every grant";
- * - Pro: plan and document; bought in the mobile app (the web has no store packages, so the web says so).
+ * Sign-up and sign-in. Round 12-10 (Péter 20774): two panels in a wide browser (sample matches left, the form right),
+ * the same two one under the other on a phone; sign-up comes first, so a new visitor's main button is the free one.
  */
-export const AUTH_TAGLINE = 'Pályázatok és hitelek a vállalkozásodhoz illesztve, telefonon és weben: megtalálod, követed és felkészülsz a beadásra.';
-
-/** The weekly e-mail (#302) is not live yet: its sentence shows only once this is switched on. */
-export const WEEKLY_EMAIL_LIVE = false;
-export const WEEKLY_EMAIL_SENTENCE = 'Hetente e-mailben szólunk az új találatokról.';
-const WEEKLY_EMAIL_SENTENCE_INLINE = 'hetente e-mailben szólunk az új találatokról.';
-
-type PromiseLine = { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; title: string; text: string };
-
-export function authPromiseLines(platform: string = Platform.OS, weeklyEmailLive: boolean = WEEKLY_EMAIL_LIVE): PromiseLine[] {
-  return [
-    {
-      icon: 'rocket-launch-outline',
-      title: 'Percek alatt indulsz.',
-      text: 'Add meg a vállalkozásod adatait, és az első keresés magától elindul: látod a hozzád illő pályázatokat és hiteleket, határidővel és a hivatalos kiírás linkjével.',
-    },
-    {
-      icon: 'calendar-clock',
-      title: 'Mindig nálad.',
-      text: weeklyEmailLive
-        ? `Telefonon és gépen ugyanaz a fiók: a követett pályázataidat és a határidőket egy helyen látod, és ${WEEKLY_EMAIL_SENTENCE_INLINE}`
-        : 'A követett pályázataid határidejét egy helyen látod, és kiemeljük a hamarosan lejárókat.',
-    },
-    platform === 'web'
-      ? { icon: 'file-document-edit-outline', title: 'Pro, ha komolyra fordul.', text: 'Akcióterv és dokumentumvázlat a beadáshoz, 14 napig ingyen, kártya nélkül.' }
-      : {
-          icon: 'file-document-edit-outline',
-          title: 'Pro, ha komolyra fordul.',
-          text: 'Akcióterv és dokumentumvázlat a beadáshoz; előfizetés egy koppintással az appban, bármikor lemondható.',
-        },
-  ];
-}
-
-/** The lines on this platform (kept as a constant name for the tests and callers). */
-export const AUTH_PROMISE_LINES: PromiseLine[] = authPromiseLines();
-
 export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isLogin, setIsLogin] = useState(true);
+  // Sign-up first, except on a device that has been signed in before; once the user picks a tab, that counts.
+  const signedInBefore = useSignedInBefore();
+  const [chosenMode, setChosenMode] = useState<AuthMode | null>(null);
+  const isLogin = (chosenMode ?? (signedInBefore ? 'signin' : 'signup')) === 'signin';
   const [showPassword, setShowPassword] = useState(false);
   // Web only: react-native-web's Alert.alert shows nothing, so the reset confirmation is shown on the screen.
   const [resetNotice, setResetNotice] = useState(false);
@@ -146,9 +106,18 @@ export function AuthScreen() {
   const [resendStatus, setResendStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const emailRef = useRef<RNTextInput>(null);
   const passwordRef = useRef<RNTextInput>(null);
-  const theme = useTheme();
+  const wide = useLayoutMode() === 'wide';
+  const insets = useSafeAreaInsets();
 
   const isValidEmail = (email: string) => fieldErrors(email, 'x'.repeat(PASSWORD_MIN_LENGTH)).email === null;
+
+  function changeMode(mode: AuthMode) {
+    setChosenMode(mode);
+    setEmailError(null);
+    setPasswordError(null);
+    setUnconfirmed(false);
+    setResendStatus(null);
+  }
 
   /** Marks the wrong fields and puts the focus on the first one; true when both are fine. */
   const validateInputs = () => {
@@ -208,9 +177,11 @@ export function AuthScreen() {
       notify(
         'Ezzel az e-mail címmel már van fiók',
         'Nem küldtünk új megerősítő levelet. Jelentkezz be a jelszavaddal.',
-        [{ text: 'Bejelentkezés', onPress: () => setIsLogin(true) }],
+        [{ text: 'Bejelentkezés', onPress: () => changeMode('signin') }],
       );
     } else if (data.session == null) {
+      // The way back is a sign-in: after the confirmation mail this device opens on that tab.
+      void rememberSignedIn();
       notify('Sikeres regisztráció!', 'Kérlek ellenőrizd az e-mail fiókodat a megerősítő linkért.');
     }
     // vc23 (Lumen L8): with a session the app goes on to the company profile by itself; the bare
@@ -252,38 +223,23 @@ export function AuthScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      {/* vc23 (Lumen L8): with the promise lines the card is taller than a 360x640 screen; centred in a plain View
-          its top was cut off (web, measured). A ScrollView keeps it centred when it fits and scrollable when not. */}
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" testID="auth-scroll">
-      <Surface style={styles.surface} elevation={4}>
-        <View style={styles.header} testID="auth-header">
-          <Text variant="headlineMedium" role="heading" aria-level={1} style={{ fontWeight: 'bold', color: theme.colors.primary }}>
-            P-Search
-          </Text>
-          <Text variant="bodyMedium" style={styles.tagline} testID="auth-tagline">
-            {AUTH_TAGLINE}
-          </Text>
-        </View>
-
-        <AuthIntro />
-
-        {/* vc23 (Lumen L8): what the app does, before the e-mail field. Only what it really does today. */}
-        <View style={styles.promise} testID="auth-promise">
-          {AUTH_PROMISE_LINES.map(({ icon, title, text }) => (
-            <View key={icon} style={styles.promiseRow}>
-              <MaterialCommunityIcons name={icon} size={20} color={tokens.accentInk} />
-              <Text variant="bodyMedium" style={styles.promiseText}>
-                <Text style={styles.promiseTitle}>{title}</Text>
-                {` ${text}`}
-              </Text>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, wide && styles.scrollContentWide]}
+        keyboardShouldPersistTaps="handled"
+        testID="auth-scroll"
+      >
+      <AuthHero wide={wide} insets={insets} />
+      <View style={[styles.panel, wide && styles.panelWide, { paddingBottom: insets.bottom + (wide ? 32 : 12) }]} testID="auth-panel">
+        <View style={[styles.form, wide && styles.formWide]} testID="auth-form">
+          <AuthModeTabs mode={isLogin ? 'signin' : 'signup'} onChange={changeMode} />
+          {!isLogin && (
+            <View style={styles.free} testID="auth-free-line">
+              <Icon source="gift-outline" size={20} color={tokens.good} />
+              <Text style={styles.freeText}>{AUTH_FREE_LINE}</Text>
             </View>
-          ))}
-        </View>
-
-        <View style={styles.form} testID="auth-form">
+          )}
           <TextInput
             label="E-mail cím"
-            left={<TextInput.Icon icon={(props) => <MaterialCommunityIcons name="email" {...props} />} {...DECORATIVE_ICON_PROPS} testID="auth-email-icon" />}
             onChangeText={(text) => {
               setEmail(text);
               if (emailError) setEmailError(null);
@@ -304,6 +260,7 @@ export function AuthScreen() {
             autoCorrect={false}
             mode="outlined"
             style={styles.input}
+            outlineStyle={styles.inputOutline}
             testID="auth-email"
           />
           {emailError ? (
@@ -313,7 +270,6 @@ export function AuthScreen() {
           ) : null}
           <TextInput
             label="Jelszó"
-            left={<TextInput.Icon icon={(props) => <MaterialCommunityIcons name="lock" {...props} />} {...DECORATIVE_ICON_PROPS} testID="auth-password-icon" />}
             onChangeText={(text) => {
               setPassword(text);
               if (passwordError) setPasswordError(null);
@@ -342,6 +298,7 @@ export function AuthScreen() {
             }
             mode="outlined"
             style={styles.input}
+            outlineStyle={styles.inputOutline}
             testID="auth-password"
           />
           {passwordError ? (
@@ -361,9 +318,11 @@ export function AuthScreen() {
             disabled={loading}
             onPress={isLogin ? signInWithEmail : signUpWithEmail}
             style={styles.button}
-            contentStyle={{ paddingVertical: 8 }}
+            contentStyle={styles.buttonContent}
+            labelStyle={styles.buttonLabel}
+            testID="auth-submit"
           >
-            {isLogin ? 'Bejelentkezés' : 'Regisztráció'}
+            {isLogin ? SIGN_IN_BUTTON : SIGN_UP_BUTTON}
           </Button>
 
           {isLogin && unconfirmed && (
@@ -377,6 +336,7 @@ export function AuthScreen() {
                 onPress={resendConfirmation}
                 disabled={loading}
                 style={styles.resendButton}
+                contentStyle={styles.resendContent}
                 testID="auth-resend"
               >
                 {RESEND_BUTTON}
@@ -399,23 +359,13 @@ export function AuthScreen() {
             // Round 3 (Lumen P1): the sign-up names the terms and the privacy notice, with links.
             <Text variant="bodySmall" style={styles.consent} testID="auth-consent">
               {'A regisztrációval elfogadod az '}
-              <Text
-                style={styles.link}
-                accessibilityRole="link"
-                onPress={() => openLegal(TERMS_URL)}
-                testID="auth-terms-link"
-              >
+              <LegalLink url={TERMS_URL} style={styles.link} testID="auth-terms-link">
                 ÁSZF
-              </Text>
+              </LegalLink>
               {'-et és az '}
-              <Text
-                style={styles.link}
-                accessibilityRole="link"
-                onPress={() => openLegal(PRIVACY_POLICY_URL)}
-                testID="auth-privacy-link"
-              >
+              <LegalLink url={PRIVACY_POLICY_URL} style={styles.link} testID="auth-privacy-link">
                 Adatkezelési tájékoztatót
-              </Text>
+              </LegalLink>
               {'.'}
             </Text>
           )}
@@ -443,30 +393,12 @@ export function AuthScreen() {
               {`\n${RESET_SENT_MESSAGE}`}
             </Text>
           )}
-
-          {/* Wraps instead of being cut at a large font (Marveen 10693): AuthTextButton. */}
-          <AuthTextButton
-            onPress={() => {
-              setIsLogin(!isLogin);
-              setEmailError(null);
-              setPasswordError(null);
-              setUnconfirmed(false);
-              setResendStatus(null);
-            }}
-            testID="auth-mode-switch"
-          >
-            {isLogin ? 'Nincs még fiókod? Regisztrálj!' : 'Már van fiókod? Lépj be!'}
-          </AuthTextButton>
         </View>
-      </Surface>
-      <AuthTrustFooter />
+        <AuthTrustFooter />
+      </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-function openLegal(url: string) {
-  Linking.openURL(url).catch((err) => logger.error('A jogi oldal nem nyílt meg:', err));
 }
 
 const styles = StyleSheet.create({
@@ -513,6 +445,9 @@ const styles = StyleSheet.create({
   resendButton: {
     marginTop: 10,
   },
+  resendContent: {
+    minHeight: 44,
+  },
   resendOk: {
     marginTop: 8,
     color: tokens.good,
@@ -529,63 +464,69 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.bg,
   },
-  // Marveen 10699 (12-05): at 360x780 the sign-in button ended at 792 px, 12 px under the first screen (measured, live
-  // too). The space comes out of the gaps above it (26 px); the side paddings stay, so no text wraps differently.
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
   },
-  surface: {
-    // On a laptop the card filled the window (a 1192 px wide button at 1280, 2026-11-13).
+  // Side by side; each panel is as tall as the window, or as the taller one.
+  scrollContentWide: {
+    flexDirection: 'row',
+  },
+  panel: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  panelWide: {
+    flex: 1,
+    paddingHorizontal: 56,
+    paddingTop: 32,
+  },
+  free: {
+    flexDirection: 'row',
+    gap: 10,
+    marginVertical: 2,
+  },
+  freeText: {
+    flex: 1,
+    fontFamily: FONT.semibold,
+    fontWeight: 'normal',
+    fontSize: 14,
+    lineHeight: 20,
+    color: tokens.good,
+  },
+  // On a laptop the fields filled the window (a 1192 px wide button at 1280, 2026-11-13), so the form has a width.
+  form: {
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    // 20, not 24 (round 12-03), and 16 on top (12-05): the sign-in button has to stay in the first screen at 360x780.
-    padding: 20,
-    paddingTop: 16,
-    borderRadius: 16,
-    backgroundColor: tokens.surface,
-  },
-  promise: {
-    marginBottom: 10,
-    gap: 6,
-  },
-  promiseRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  // #424242 on white is 10.4:1.
-  promiseText: {
-    flex: 1,
-    color: tokens.ink2,
-  },
-  // #263238 on white is 15.4:1.
-  promiseTitle: {
-    color: tokens.ink,
-    fontWeight: 'bold',
-  },
-  // #37474F on white is 9.9:1 (the old subtitle used the theme's secondary).
-  tagline: {
-    color: tokens.ink,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  header: {
-    alignItems: 'center',
-    // 10, not 32: with the intro (round 12-03) the sign-in button has to stay in the first screen at 360x780.
-    marginBottom: 10,
-  },
-  form: {
     gap: 12,
   },
+  // Centred by the height of sign-up with both field errors, so the tabs stay in place between the two forms and
+  // when an error line appears.
+  formWide: {
+    maxWidth: 408,
+    minHeight: 470,
+    marginVertical: 'auto',
+    gap: 16,
+  },
   input: {
-    backgroundColor: tokens.surface,
+    backgroundColor: tokens.bg,
+  },
+  inputOutline: {
+    borderRadius: 10,
   },
   button: {
-    marginTop: 8,
-    borderRadius: 8,
+    marginTop: 4,
+    borderRadius: 14,
+  },
+  buttonContent: {
+    minHeight: 56,
+  },
+  buttonLabel: {
+    fontFamily: FONT.semibold,
+    fontSize: 17,
+    lineHeight: 24,
   },
 });

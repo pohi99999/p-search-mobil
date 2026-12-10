@@ -22,6 +22,8 @@ import { StatementReview } from '../components/StatementReview';
 import { formatWhole, hasFinancials, statementFromProfile, type ReviewUpdates, type Statement, type StatementWarning } from '../lib/statementReview';
 import type { DocumentUploadScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
+import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { useLayoutMode } from '../lib/layoutMode';
 
 // The process-master-document cap (supabase/functions/_shared/input-limits.ts MAX_DOCUMENT_BYTES):
 // a bigger file is refused with 413 anyway, so say why before uploading it (SECURITY_AUDIT.md H1).
@@ -82,6 +84,8 @@ const inferMimeType = (fileName: string) => {
 
 export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) {
   const { profile, loading: profileLoading, setProfile } = useProfile();
+  // Beside the side menu of a wide window: no back arrow, and the title in line with the cards (round 12-10).
+  const besideMenu = useLayoutMode() === 'wide';
   const [uploading, setUploading] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
@@ -231,7 +235,8 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, besideMenu && MENU_PAGE_HEADER]}>
+        {besideMenu ? null : (
         <IconButton
           icon="arrow-left"
           size={24}
@@ -240,6 +245,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
           style={styles.iconTarget44}
           accessibilityLabel="Vissza a főoldalra"
         />
+        )}
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
           Dokumentum feltöltése
         </Text>
@@ -281,6 +287,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                 <Card.Title title="Amit a cégedről tudunk" />
                 <Card.Content>
                   <ResultRow label="Nettó árbevétel" value={figure(known.net_revenue, 'Ft')} />
+                  {typeof known.operating_result === 'number' ? <ResultRow label="Üzemi eredmény" value={figure(known.operating_result, 'Ft')} /> : null}
                   <ResultRow label="EBITDA" value={figure(known.ebitda, 'Ft')} />
                   <ResultRow label="Saját tőke" value={figure(known.equity, 'Ft')} />
                   <ResultRow label="Létszám" value={figure(known.employee_count, 'fő')} />

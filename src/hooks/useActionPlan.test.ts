@@ -2,6 +2,7 @@ import { waitFor } from '@testing-library/react-native';
 import { renderHook, act } from '../test-utils/renderHook';
 import { useActionPlan } from './useActionPlan';
 import { supabase } from '../lib/supabase';
+import { trackCalls } from '../test-utils/events';
 
 jest.mock('../lib/supabase', () => ({
   supabase: {
@@ -343,6 +344,112 @@ describe('useActionPlan', () => {
       ]);
       expect(result.current.tasks).toEqual({
         'plan-99': [{ id: 'task-99', status: 'TODO' }]
+      });
+      expect(result.current.error).toBeNull();
+    });
+  });
+
+  // Round 12-10 (Ellenőr 11389): leaving the screen while the plan is made, coming back and asking again made two plans.
+  describe('one generation at a time for a grant', () => {
+    const answers: ((value: unknown) => void)[] = [];
+    let reads = 0;
+    const open = () => renderHook(() => useActionPlan('b1'));
+    beforeEach(() => {
+      answers.length = 0;
+      reads = 0;
+      const plans = { select: () => plans, eq: () => plans, order: () => plans, then: (resolve: (v: unknown) => void) => { reads += 1; resolve({ data: [], error: null }); } };
+      (supabase.from as jest.Mock).mockReturnValue(plans);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    });
+
+    it('the one who comes back joins the running request, and reads the plan when it is done', async () => {
+      const first = open();
+      let left: Promise<unknown>;
+      await act(async () => { left = first.result.current.generatePlanForMatch('b1', 'm1'); });
+      await act(async () => { first.unmount(); });
+
+      const second = open();
+      await act(async () => {});
+      const before = reads;
+      let back: Promise<unknown>;
+      await act(async () => { back = second.result.current.generatePlanForMatch('b1', 'm1'); });
+      expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
+      await act(async () => { answers[0]({ data: { tasks: [1, 2] }, error: null }); await Promise.all([left, back]); });
+      expect(await back!).toEqual({ tasks: [1, 2] });
+      expect(reads).toBe(before + 2);
+      // one plan is one event
+      expect(trackCalls('plan_created')).toEqual([['plan_created', { match_id: 'm1', n_tasks: 2 }]]);
+    });
+
+    // Ellenőr 11521: the one who comes back has to see it without pressing anything.
+    it('tells whether the plan of a grant is being made, also after the one who asked has left', async () => {
+      const first = open();
+      let left: Promise<unknown>;
+      await act(async () => { left = first.result.current.generatePlanForMatch('b1', 'm1'); });
+      await act(async () => { first.unmount(); });
+      const { result } = open();
+      await act(async () => {});
+      const asked = () => [['b1', 'm1'], ['b1', 'm2'], ['b2', 'm1']].map(([b, m]) => result.current.isPlanRunning(b, m));
+      expect(asked()).toEqual([true, false, false]);
+      await act(async () => { answers[0]({ data: {}, error: null }); await left; });
+      expect(asked()).toEqual([false, false, false]);
+    });
+
+    it.each([['an empty list', { data: [], error: null }], ['an error', { data: null, error: new Error('late') }], ['no connection', null]])(
+      'a read sent before the plan was saved, answering after it with %s, does not hide the plan', async (_what, late) => {
+        const reading: ((v: unknown) => void)[] = [];
+        const answer = (resolve: (v: unknown) => void, reject: (e: unknown) => void) => { reading.push((v) => (v ? resolve(v) : reject(new Error('offline')))); };
+        const table = { select: () => table, eq: () => table, order: () => table, then: answer };
+        (supabase.from as jest.Mock).mockReturnValue(table);
+        const { result } = open();
+        await act(async () => {});
+        await act(async () => { result.current.generatePlanForMatch('b1', 'm1'); answers[0]({ data: {}, error: null }); });
+        expect(reading).toHaveLength(2);
+        await act(async () => { reading[1]({ data: [{ id: 'p1', action_tasks: [] }], error: null }); });
+        await act(async () => { reading[0](late); });
+        expect(result.current.plans).toEqual([{ id: 'p1' }]);
+        expect(result.current.error).toBeNull();
+        expect(result.current.loading).toBe(false);
+      });
+
+    it('the spinner stays until the last read answers', async () => {
+      const reading: ((v: unknown) => void)[] = [];
+      const table = { select: () => table, eq: () => table, order: () => table, then: (resolve: (v: unknown) => void) => { reading.push(resolve); } };
+      (supabase.from as jest.Mock).mockReturnValue(table);
+      const { result } = open();
+      await act(async () => {});
+      await act(async () => { result.current.refetch(); });
+      await act(async () => { reading[0]({ data: [], error: null }); });
+      expect(result.current.loading).toBe(true);
+      await act(async () => { reading[1]({ data: [], error: null }); });
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('another grant, and another company, has its own request', async () => {
+      const { result } = open();
+      await act(async () => {
+        const all = [['b1', 'm1'], ['b1', 'm2'], ['b2', 'm1']].map(([b, m]) => result.current.generatePlanForMatch(b, m));
+        expect(supabase.functions.invoke).toHaveBeenCalledTimes(3);
+        answers.forEach((answer) => answer({ data: {}, error: null }));
+        await Promise.all(all);
+      });
+    });
+
+    it('a failure reaches both with the server\'s text, and the next press asks again', async () => {
+      const { result } = open();
+      // the body of a real response can be read only once
+      const json = jest.fn().mockResolvedValueOnce({ error: 'A Pro csomag része.' }).mockRejectedValue(new Error('body used already'));
+      await act(async () => {
+        const both = [1, 2].map(() => result.current.generatePlanForMatch('b1', 'm1').catch((e: unknown) => e));
+        answers[0]({ data: null, error: { context: { status: 403, json } } });
+        for (const e of await Promise.all(both)) expect(e).toMatchObject({ message: 'A Pro csomag része.', proRequired: true });
+      });
+      expect(result.current.error).toBe('A Pro csomag része.');
+      await act(async () => {
+        const again = result.current.generatePlanForMatch('b1', 'm1');
+        expect(supabase.functions.invoke).toHaveBeenCalledTimes(2);
+        answers[1]({ data: {}, error: null });
+        await again;
       });
       expect(result.current.error).toBeNull();
     });

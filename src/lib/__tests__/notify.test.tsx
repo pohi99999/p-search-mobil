@@ -7,10 +7,13 @@ import { Button, Modal, Provider as PaperProvider } from 'react-native-paper';
 import { notify, resetNoticesForTest, subscribeNotices } from '../notify';
 import { NOTICE_BACKDROP_LABEL, NOTICE_DIALOG_ID, NOTICE_MESSAGE_ID, NOTICE_TITLE_ID, WebNotifier, trapTab } from '../../components/WebNotifier';
 import { AuthScreen } from '../../screens/AuthScreen';
+import { AuthModeTabs } from '../../components/auth/AuthModeTabs';
 
 jest.mock('../supabase', () => ({
   supabase: { auth: { signInWithPassword: jest.fn(), signUp: jest.fn(), resetPasswordForEmail: jest.fn() } },
 }));
+
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 // react-native-web's Alert.alert shows nothing: in these tests it is a silent spy, like on the web.
 const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -326,6 +329,7 @@ describe('notify', () => {
         </PaperProvider>,
       );
     });
+    act(() => c.root.findByType(AuthModeTabs).props.onChange('signin'));
     const login = c.root.findAllByType(Button).find((b) => text(b.props.children) === 'Bejelentkezés')!;
     await act(async () => { await login.props.onPress(); });
     // Round 6 (P1-4): on the screen, under each field; no dialog stands over the form any more.
