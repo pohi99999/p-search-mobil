@@ -485,10 +485,11 @@ describe('AuthScreen', () => {
       const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as any);
       const c = render();
       toSignUp(c);
-      act(() => { c.root.findAllByProps({ testID: 'auth-terms-link' })[0].props.onPress(); });
-      act(() => { c.root.findAllByProps({ testID: 'auth-privacy-link' })[0].props.onPress(); });
+      const link = (id: string) => c.root.findAll((n: any) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+      act(() => { link('auth-terms-link').props.onPress(); });
+      act(() => { link('auth-privacy-link').props.onPress(); });
       expect(open.mock.calls.map((x) => x[0])).toEqual([TERMS_URL, PRIVACY_POLICY_URL]);
-      expect(c.root.findAllByProps({ testID: 'auth-terms-link' })[0].props.accessibilityRole).toBe('link');
+      expect(link('auth-terms-link').props.accessibilityRole).toBe('link');
       open.mockRestore();
     });
   });
