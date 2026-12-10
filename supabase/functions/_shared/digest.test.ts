@@ -92,6 +92,20 @@ const match = (id: string, score: number, created: string, g: DigestGrant, statu
   id, match_score: score, status, created_at: created, grants: g,
 });
 
+Deno.test("a match the user marked not relevant is not in the e-mail; a useful or unanswered one is", () => {
+  const recent = "2026-11-28T08:00:00Z";
+  const soon = grant("r1", { deadline: day(5) });
+  const items = (feedback: string | null) =>
+    selectDigestItems({ matches: [{ ...match("m1", 80, recent, soon), feedback }], followed: [], since: new Date("2026-11-27T08:00:00Z"), now: NOW });
+  assertEquals(isEmptyDigest(items("not_relevant")), true);
+  for (const kept of ["useful", null]) {
+    assertEquals([items(kept).newMatches.length, items(kept).deadlines.length], [1, 1], String(kept));
+  }
+  // Following is a separate decision: a followed grant's deadline is sent whatever the answer on the match.
+  const followed = selectDigestItems({ matches: [{ ...match("m1", 80, recent, soon), feedback: "not_relevant" }], followed: [soon], since: NOW, now: NOW });
+  assertEquals(followed.deadlines.map((g) => g.id), ["r1"]);
+});
+
 Deno.test("new matches: only since the last digest, visible ones only, best first, at most five", () => {
   const recent = "2026-11-28T10:00:00Z";
   const old = "2026-11-20T10:00:00Z";
