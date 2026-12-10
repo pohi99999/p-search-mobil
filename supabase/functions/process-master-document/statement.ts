@@ -25,7 +25,7 @@ KINYERENDŐ ADATOK:
 - employee_count : Átlagos statisztikai állományi létszám / foglalkoztatottak száma (lehet tört szám)
 - document_year : A tárgyév (pl. 2025)
 - extraction_confidence : Az adatkinyerés megbízhatósága: "high" | "medium" | "low"
-- notes         : Egy rövid magyar mondat arról, honnan vannak az adatok, vagy mi hiányzik
+- notes         : Egy rövid magyar mondat arról, honnan vannak az adatok, vagy mi hiányzik. Az EBITDA-ról ne írj bele, azt a program számolja.
 
 KÖTELEZŐ SZABÁLYOK:
 1. Ha egy adat NEM TALÁLHATÓ a dokumentumban, az értéke legyen null (soha ne találj ki adatot!).
@@ -83,6 +83,8 @@ function readDocumentType(value: unknown): DocumentType {
 export interface Statement {
   net_revenue: number | null;
   ebitda: number | null;
+  /** The EBITDA is not printed on the document: it is the operating result plus the depreciation. */
+  ebitda_computed: boolean;
   equity: number | null;
   employee_count: number | null;
   document_year: number | null;
@@ -96,6 +98,21 @@ export interface Statement {
   employee_count_printed: number | null;
 }
 
+export const COMPUTED_EBITDA_NOTE = 'Az EBITDA számolt érték: üzemi eredmény + értékcsökkenés.';
+
+/**
+ * The model's note next to a figure we computed. It only knows that no EBITDA is printed, and says so ("az EBITDA nem
+ * szerepel a dokumentumon"), which contradicts the figure shown above it (measured live 2026-12-10). Its sentences
+ * about the EBITDA go, ours comes.
+ */
+function readNotes(value: unknown, computed: boolean): string | null {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!computed) return text ? text.slice(0, 500) : null;
+  // A sentence ends at . ! or ? before a space and a capital letter, so "a 2025. évi" stays whole.
+  const kept = text.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((sentence) => sentence && !/ebitda/i.test(sentence)).join(' ');
+  return [kept.slice(0, 400), COMPUTED_EBITDA_NOTE].filter(Boolean).join(' ');
+}
+
 export function normaliseStatement(raw: Record<string, unknown>, now: Date): Statement {
   const { factor, known } = unitFactor(raw.unit);
   const money = (v: unknown): number | null => {
@@ -106,18 +123,21 @@ export function normaliseStatement(raw: Record<string, unknown>, now: Date): Sta
   const depreciation = money(raw.depreciation);
   // A statement may list depreciation as a cost with a minus sign; EBITDA adds it back either way.
   const computed = operating !== null && depreciation !== null ? operating + Math.abs(depreciation) : null;
+  const printed = money(raw.ebitda);
+  const ebitdaComputed = printed === null && computed !== null;
   const heads = readNumber(raw.employee_count);
   const validHeads = heads !== null && heads >= 0 ? heads : null;
   const year = readNumber(raw.document_year);
   const confidence = raw.extraction_confidence;
   return {
     net_revenue: money(raw.net_revenue),
-    ebitda: money(raw.ebitda) ?? computed,
+    ebitda: printed ?? computed,
+    ebitda_computed: ebitdaComputed,
     equity: money(raw.equity),
     employee_count: validHeads === null ? null : Math.round(validHeads),
     document_year: year !== null && Number.isInteger(year) && year >= 1990 && year <= now.getUTCFullYear() + 1 ? year : null,
     extraction_confidence: confidence === 'high' || confidence === 'medium' || confidence === 'low' ? confidence : null,
-    notes: typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim().slice(0, 500) : null,
+    notes: readNotes(raw.notes, ebitdaComputed),
     document_type: readDocumentType(raw.document_type),
     unit_factor: factor,
     unit_known: known,
