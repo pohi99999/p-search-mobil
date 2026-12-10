@@ -13,9 +13,9 @@ export function splitFreshAndStale<T extends { status: string }>(rows: T[]): { f
   };
 }
 
-/** A new scan marks its older, not re-scored matches 'stale'; they go after the fresh ones, score order kept inside each group. */
-export function sortFreshFirst<T extends { status: string; match_score: number }>(rows: T[]): T[] {
-  const rank = (r: T) => (r.status === STALE_MATCH_STATUS ? 1 : 0);
+/** A new scan marks its older, not re-scored matches 'stale'; they go after the fresh ones, score order kept inside each group. A surely excluded one (C3) is last in its group. */
+export function sortFreshFirst<T extends { status: string; match_score: number; exclusion_reason?: string | null }>(rows: T[]): T[] {
+  const rank = (r: T) => (r.status === STALE_MATCH_STATUS ? 2 : 0) + (r.exclusion_reason ? 1 : 0);
   return [...rows].sort((a, b) => rank(a) - rank(b) || b.match_score - a.match_score);
 }
 
