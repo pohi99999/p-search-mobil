@@ -1,0 +1,55 @@
+-- The submission windows read from the nine calls' own text on 2026-12-10 (Stratéga, szakaszok.csv; round 12-10, C1).
+-- Kept by hand: to correct or add a window, put the row into a new migration of this form. A row that is already there
+-- takes the new values. Rollback: DELETE FROM public.grant_windows WHERE checked_on = '2026-12-10';
+
+INSERT INTO public.grant_windows
+  (call_code, label, opens_at, closes_at, amount_min, amount_max, quote, quote_page, document_url, checked_on)
+VALUES
+  ('2025-1.1.1-BAY_VOUCHER', '1. értékelési határnap', NULL, '2026-12-02 23:59:59 Europe/Budapest', 50000000, 100000000,
+   'Első értékelési határnap: 2026. december 2., második értékelési határnap: 2027. március 11.', 28,
+   'https://www.palyazat.gov.hu/api/download/6b0ff840f16fc08a5e0f31a9', '2026-12-10'),
+  ('2025-1.1.1-BAY_VOUCHER', '2. értékelési határnap', NULL, '2027-03-11 16:00 Europe/Budapest', 50000000, 100000000,
+   'legkésőbb 2027. március 11. 16:00-ig lehetséges, két értékelési szakaszban.', 28,
+   'https://www.palyazat.gov.hu/api/download/6b0ff840f16fc08a5e0f31a9', '2026-12-10'),
+  ('GINOP_PLUSZ-2.1.3-24', '1. szakasz', '2024-11-04 17:00 Europe/Budapest', '2024-11-12 12:00 Europe/Budapest', 20000000, 50000000,
+   '1. szakasz: 2024. november 04. 17 óra 00 perctől - 2024. november 12. 12 óra 00 percig', 9,
+   'https://www.palyazat.gov.hu/api/download/6af6eb3af16fc08a5e0d9e07', '2026-12-10'),
+  ('GINOP_PLUSZ-2.1.3-24', '2. szakasz', '2025-03-25 09:00 Europe/Budapest', '2025-05-08 12:00 Europe/Budapest', 20000000, 50000000,
+   '2. szakasz: 2025. március 25. 09 óra 00 perctől - 2025. május 8. 12 óra 00 percig', 9,
+   'https://www.palyazat.gov.hu/api/download/6af6eb3af16fc08a5e0d9e07', '2026-12-10'),
+  ('GINOP_PLUSZ-2.1.3-24', '3. szakasz', '2025-09-09 09:00 Europe/Budapest', '2025-09-23 12:00 Europe/Budapest', 20000000, 50000000,
+   '3. szakasz: 2025. szeptember 09. 09 óra 00 perctől - 2025. szeptember 23. 12 óra 00 percig', 9,
+   'https://www.palyazat.gov.hu/api/download/6af6eb3af16fc08a5e0d9e07', '2026-12-10'),
+  ('GINOP_PLUSZ-2.1.3-24', '4. szakasz', '2026-12-01 09:00 Europe/Budapest', '2027-02-02 12:00 Europe/Budapest', 30000000, 100000000,
+   '4. szakasz: 2026. december 01. 09 óra 00 perctől – 2027. február 02. 12 óra 00 percig', 9,
+   'https://www.palyazat.gov.hu/api/download/6af6eb3af16fc08a5e0d9e07', '2026-12-10'),
+  ('GINOP_PLUSZ-2.1.3-24', '5. szakasz', '2027-04-02 09:00 Europe/Budapest', '2027-05-04 12:00 Europe/Budapest', 30000000, 100000000,
+   '5. szakasz: 2027. április 02. 09 óra 00 perctől – 2027. május 04. 12 óra 00 percig', 9,
+   'https://www.palyazat.gov.hu/api/download/6af6eb3af16fc08a5e0d9e07', '2026-12-10'),
+  ('GINOP_PLUSZ-1.4.3-24', '"A" beruházási hitelcél', '2024-04-30 00:00 Europe/Budapest', '2027-06-30 23:59:59 Europe/Budapest', 5000000, 250000000,
+   'A Hitelprogram „A” beruházási hitelcélja keretében 2024. április 30-tól, 2027. június 30-ig lehet kölcsönkérelmet benyújtani', 5,
+   'https://www.palyazat.gov.hu/api/download/6acf6dbc98a36bf3cec5e62f', '2026-12-10'),
+  ('GINOP_PLUSZ-1.4.3-24', '"B" forgóeszköz hitelcél', '2025-07-15 00:00 Europe/Budapest', '2026-03-31 23:59:59 Europe/Budapest', 1000000, 50000000,
+   'A „B” forgóeszköz hitelcél keretében 2025. július 15-től 2026. március 31-ig lehet kölcsönkérelmet benyújtani', 28,
+   'https://www.palyazat.gov.hu/api/download/6acf6dbc98a36bf3cec5e62f', '2026-12-10'),
+  ('GINOP_PLUSZ-1.4.4-24', 'folyamatos', NULL, '2027-06-30 23:59:59 Europe/Budapest', 5000000, 250000000,
+   'A Hitelprogram keretében a Verzió 1. Termékdokumentációra vonatkozó közlemény megjelenését követő 30. naptári naptól - 2027. június 30-ig lehet kölcsönkérelmet benyújtani.', 2,
+   'https://www.palyazat.gov.hu/api/download/6afac4d9a119fc786303830b', '2026-12-10'),
+  ('GINOP_PLUSZ-1.4.5-25', 'folyamatos', '2025-06-23 00:00 Europe/Budapest', '2027-06-30 23:59:59 Europe/Budapest', 150000000, 1000000000,
+   'A Hitelprogram keretében 2025. június 23-tól 2027. június 30-ig lehet kölcsönkérelmet', 2,
+   'https://www.palyazat.gov.hu/api/download/6af2f13d07bee1479ee6477a', '2026-12-10'),
+  ('DIMOP_PLUSZ-1.2.3/A-24', 'folyamatos', '2024-12-05 00:00 Europe/Budapest', '2027-06-30 23:59:59 Europe/Budapest', 3000000, 20000000,
+   'A Hitelprogram keretében 2024. december 05-től 2027. június 30-ig lehet kölcsönkérelmet benyújtani.', 2,
+   'https://www.palyazat.gov.hu/api/download/675ae373150a9817966bc359', '2026-12-10'),
+  ('DIMOP_PLUSZ-1.2.3/B-24', 'folyamatos', '2024-12-05 00:00 Europe/Budapest', '2027-06-30 23:59:59 Europe/Budapest', 20000000, 200000000,
+   'A Hitelprogram keretében 2024. december 05-től 2027. június 30-ig lehet kölcsönkérelmet benyújtani.', 2,
+   'https://www.palyazat.gov.hu/api/download/675ae373150a9817966bc356', '2026-12-10'),
+  ('KEHOP_PLUSZ-4.1.6-25', 'folyamatos', '2026-02-02 00:00 Europe/Budapest', '2027-05-31 23:59:59 Europe/Budapest', 10000000, 500000000,
+   'A Hitelprogram keretében 2026. február 2-től 2027 május 31-ig lehet Kölcsönkérelmet benyújtani, illetve keretkimerülésig.', 4,
+   'https://www.palyazat.gov.hu/api/download/693a67f1e1926939db370d0d', '2026-12-10'),
+  ('KEHOP_PLUSZ-5.1.0-26', 'folyamatos', '2027-02-01 00:00 Europe/Budapest', '2027-10-31 23:59:59 Europe/Budapest', 5000000, 500000000,
+   'A Hitelprogram keretében 2027. február 1-jétől 2027. október 31-ig lehet kölcsönkérelmet benyújtani, vagy keretkimerülésig.', 6,
+   'https://www.palyazat.gov.hu/api/download/6ae0b738e882f637d22ea4e4', '2026-12-10')
+ON CONFLICT (call_code, label) DO UPDATE SET
+  opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, amount_min = EXCLUDED.amount_min, amount_max = EXCLUDED.amount_max,
+  quote = EXCLUDED.quote, quote_page = EXCLUDED.quote_page, document_url = EXCLUDED.document_url, checked_on = EXCLUDED.checked_on;
