@@ -1,7 +1,7 @@
 // The match ownership check of the Copilot chat. The match is read with the service role, so without the check a
 // foreign match_id put another company's matched grant into the prompt. The handler runs here with fake clients.
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { handler, type Deps } from './index.ts';
+import { CHAT_FAILED_TEXT, handler, type Deps } from './index.ts';
 
 const CALLER = 'u-1';
 const OWN_PROFILE = 'bp-own';
@@ -96,4 +96,38 @@ Deno.test('an unknown match_id: no 403, the chat goes on without reading a grant
   assert(res.status !== 403, `status ${res.status}`);
   assertEquals(calls.rpc, ['consume_daily_chat']);
   assert(!calls.reads.includes('grant_matches:*, grants(*)'), calls.reads.join(', '));
+});
+
+// The provider answers without a network: `answer` says what each model endpoint returns.
+async function withModel(answer: (url: string) => Response, run: () => Promise<Response>): Promise<Response> {
+  const real = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request) => Promise.resolve(answer(input instanceof Request ? input.url : String(input)))) as typeof fetch;
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+const QUOTED = 'Invalid value: TITKOS-KERDES';
+const refuse = () => new Response(JSON.stringify({ error: { code: 400, message: QUOTED, status: 'INVALID_ARGUMENT' } }), { status: 400 });
+const withKey = (deps: Deps): Deps => ({ ...deps, env: (n) => (n === 'GEMINI_API_KEY' ? 'k' : deps.env(n)) });
+
+Deno.test("a failed run answers in our own words, not with the provider's error text", async () => {
+  const { deps } = setup({ matchBusinessId: OWN_PROFILE });
+  const res = await withModel(refuse, () => handler(req({ message: 'TITKOS-KERDES', match_id: 'm-own' }), withKey(deps)));
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { error: CHAT_FAILED_TEXT });
+});
+
+Deno.test('a failed knowledge search does not put the error text next to a good reply', async () => {
+  const reply = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ reply: 'Szia!' }) }] }, finishReason: 'STOP' }] };
+  const { deps } = setup({ matchBusinessId: null });
+  const res = await withModel(
+    (url) => (url.includes('embed') ? refuse() : new Response(JSON.stringify(reply), { headers: { 'Content-Type': 'application/json' } })),
+    () => handler(req({ message: 'Szia' }), withKey(deps)),
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals([body.reply, body.debug.embed_error], ['Szia!', 'failed']);
+  assert(!JSON.stringify(body).includes('TITKOS'), JSON.stringify(body));
 });
