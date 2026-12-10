@@ -35,6 +35,9 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS, PUT, DELETE',
 };
 
+/** What the caller gets when the run fails, whatever the cause. */
+export const CHAT_FAILED_TEXT = 'A chat most nem tudott válaszolni. Próbáld újra egy kicsit később.';
+
 // The handler takes its Supabase clients and env as deps, so the ownership checks are tested without a network
 // (the pattern of match-grants, vies-check, delete-account).
 export interface Deps {
@@ -313,7 +316,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
         }
       } catch (embedErr: any) {
         console.error('Hiba az embedding generálása során:', embedErr);
-        debugInfo.embed_error = embedErr.message || String(embedErr);
+        debugInfo.embed_error = 'failed';
       }
     }
 
@@ -347,14 +350,14 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
         );
         if (rpcError) {
           console.error('Hiba a match_grant_chunks RPC futtatásakor:', rpcError);
-          debugInfo.rpc_error = rpcError.message || JSON.stringify(rpcError);
+          debugInfo.rpc_error = 'failed';
         } else {
           hits = (matchedChunks ?? []) as RagChunk[];
           debugInfo.matched_chunks_count = hits.length;
         }
       } catch (rpcErr: any) {
         console.error('Hiba történt a vektoros adatbázis-lekérdezés során:', rpcErr);
-        debugInfo.rpc_exception = rpcErr.message || String(rpcErr);
+        debugInfo.rpc_exception = 'failed';
       }
     }
 
@@ -532,7 +535,8 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     }
     return new Response(
       JSON.stringify({
-        error: err.message || 'Ismeretlen hiba történt a szerveren.',
+        // Never err.message: a provider's error quotes our request, a database's the value it refused. It is in the log.
+        error: CHAT_FAILED_TEXT,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

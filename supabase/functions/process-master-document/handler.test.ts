@@ -15,7 +15,7 @@ const LEDGER = {
 };
 const PROFILE: ProfileRow = {
   id: "bp-1", user_id: "user-1", company_name: "Minta Műhely Kft.", tax_number: "12345678-2-13",
-  yearly_revenue: 7000000, net_revenue: null, raw_ocr_json: null,
+  yearly_revenue: 7000000, net_revenue: null, ebitda: null, equity: null, employee_count: null, raw_ocr_json: null,
 };
 const b64 = (s: string) => btoa(s);
 const PDF = b64("%PDF-1.7\n1 0 obj <</Type /Pages /Count 4>> endobj trailer <</Root 1 0 R>>");
@@ -29,7 +29,7 @@ function world(answer: unknown, over: Partial<DocumentDeps> & { profile?: Profil
   const w = {
     profileWrites: [] as Record<string, unknown>[],
     docs: [] as Record<string, unknown>[],
-    consumed: 0, refunded: 0, lines: [] as string[], sent: [] as { mimeType: string; base64: string }[],
+    consumed: 0, refunded: 0, refundedTo: [] as string[], lines: [] as string[], sent: [] as { mimeType: string; base64: string }[],
   };
   const { profile = PROFILE, attempts = 0, ...rest } = over;
   const deps: DocumentDeps = {
@@ -39,7 +39,7 @@ function world(answer: unknown, over: Partial<DocumentDeps> & { profile?: Profil
     getProfile: (id) => Promise.resolve(profile && profile.id === id ? profile : null),
     countAttempts: () => Promise.resolve(attempts),
     consumeOcr: () => { w.consumed++; return Promise.resolve({ allowed: true }); },
-    refundOcr: () => { w.refunded++; return Promise.resolve(); },
+    refundOcr: (id) => { w.refunded++; w.refundedTo.push(id); return Promise.resolve(); },
     insertDocument: (row) => { w.docs.push({ ...row }); return Promise.resolve("doc-1"); },
     updateDocument: (_id, patch) => { Object.assign(w.docs[0], patch); return Promise.resolve(); },
     updateProfile: (_id, patch) => { w.profileWrites.push(patch); return Promise.resolve(); },
@@ -122,6 +122,30 @@ Deno.test("another company's statement, an older year and a ledger over an annua
   assertEquals(same.body.warnings, ["unit_converted"]);
 });
 
+Deno.test("build 26: a ledger uploaded after the annual report of the same year does not overwrite it", async () => {
+  const report = { document_year: 2025, document_type: "balance_sheet" };
+  const saved: ProfileRow = { ...PROFILE, yearly_revenue: null, net_revenue: 7341000, ebitda: 905000, equity: 5127000, employee_count: 0, raw_ocr_json: report };
+  const ledger = { ...LEDGER, operating_result: 800000, employee_count: 2 };
+  const kept = world(ledger, { profile: saved });
+  const r = await kept.call();
+  assertEquals([r.status, r.body.success, r.body.saved], [200, true, true]);
+  assertEquals(Object.keys(kept.w.profileWrites[0]), ["updated_at"], "no figure, and the saved report stays the saved document");
+  assert(r.body.message.includes("megtartottuk"), r.body.message);
+  // What the report left empty is filled in; a typed revenue counts as known.
+  const gap = world(ledger, { profile: { ...saved, yearly_revenue: 7000000, net_revenue: null, equity: null } });
+  await gap.call();
+  assertEquals(gap.w.profileWrites[0].equity, 4315000);
+  assertEquals(Object.keys(gap.w.profileWrites[0]).sort(), ["equity", "updated_at"]);
+  // The other way round, and for a newer year, the upload is written as before.
+  const report2 = world(REPORT, { profile: { ...saved, raw_ocr_json: { document_year: 2025, document_type: "general_ledger" } } });
+  const r2 = await report2.call();
+  assertEquals([report2.w.profileWrites[0].equity, r2.body.message.includes("megtartottuk")], [5127000, false]);
+  assert("raw_ocr_json" in report2.w.profileWrites[0]);
+  const newer = world({ ...ledger, document_year: 2026 }, { profile: saved });
+  await newer.call();
+  assertEquals(newer.w.profileWrites[0].equity, 4315000);
+});
+
 Deno.test("the other company's name and tax number are not stored", async () => {
   const { w, call } = world({ ...REPORT, company_name: "Idegen Titkos Zrt.", tax_number: "87654321-2-41" });
   await call({ review: true });
@@ -151,6 +175,7 @@ Deno.test("each cause has its own answer, and a reading that gave nothing is giv
     assertEquals([r.status, r.body.code, r.body.success], [http, code, false], code);
     assertEquals(r.body.error, UPLOAD_ERROR_TEXT[code as keyof typeof UPLOAD_ERROR_TEXT]);
     assertEquals([w.consumed, w.refunded, w.profileWrites.length], [1, 1, 0], code);
+    assertEquals(w.refundedTo, ["user-1"], "the caller's own reading, nobody else's");
     assertEquals(w.docs[0].processing_status, "failed", code);
   }
 });
@@ -183,6 +208,7 @@ Deno.test("build 26: an unreadable file keeps its own banner (200, low), writes 
   const r = await call();
   assertEquals([r.status, r.body.success, r.body.extracted_data.extraction_confidence], [200, true, "low"]);
   assertEquals([w.profileWrites.length, w.refunded], [0, 1]);
+  assertEquals(w.refundedTo, ["user-1"]);
 });
 
 Deno.test("a profile write that fails is an error, and the reading is given back", async () => {

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Card, HelperText, Icon, Text, TextInput } from 'react-native-paper';
 import type { BusinessProfile } from '../types/database';
 import { tokens } from '../config/tokens';
+import { profileRevenue } from '../lib/profileCompleteness';
 import {
   formatWhole,
   formFromStatement,
@@ -17,6 +18,8 @@ import {
 } from '../lib/statementReview';
 
 interface Props {
+  /** 'edit': the figures are the profile's own (statementFromProfile), not a freshly read document's. */
+  mode?: 'review' | 'edit';
   statement: Statement;
   documentCompany: string | null;
   warnings: StatementWarning[];
@@ -27,14 +30,16 @@ interface Props {
   onCancel: () => void;
 }
 
-// "Is this right?": the figures read from a statement, editable, next to what the profile holds now (B1).
-export function StatementReview({ statement, documentCompany, warnings, profile, saving, saveError, onSave, onCancel }: Props) {
+// "Is this right?": the figures read from a statement, editable, next to what the profile holds now (B1). The same
+// form edits the profile's own figures later (B2).
+export function StatementReview({ mode = 'review', statement, documentCompany, warnings, profile, saving, saveError, onSave, onCancel }: Props) {
   const [form, setForm] = useState(() => formFromStatement(statement));
   const [errors, setErrors] = useState<ReviewErrors>({});
   const read = formFromStatement(statement);
+  const editing = mode === 'edit';
 
   const fields: { key: ReviewField; label: string; now: number | null | undefined; unit: string }[] = [
-    { key: 'revenue', label: 'Nettó árbevétel (Ft)', now: profile.yearly_revenue ?? profile.net_revenue, unit: ' Ft' },
+    { key: 'revenue', label: 'Nettó árbevétel (Ft)', now: profileRevenue(profile), unit: ' Ft' },
     { key: 'ebitda', label: 'EBITDA (Ft)', now: profile.ebitda, unit: ' Ft' },
     { key: 'equity', label: 'Saját tőke (Ft)', now: profile.equity, unit: ' Ft' },
     { key: 'employees', label: 'Létszám (fő)', now: profile.employee_count, unit: ' fő' },
@@ -42,7 +47,7 @@ export function StatementReview({ statement, documentCompany, warnings, profile,
   ];
 
   const save = () => {
-    const result = reviewUpdates(form, statement, new Date());
+    const result = reviewUpdates(form, statement, new Date(), { clearEmpty: editing });
     if ('errors' in result) {
       setErrors(result.errors);
       return;
@@ -60,13 +65,17 @@ export function StatementReview({ statement, documentCompany, warnings, profile,
     <Card style={styles.card} mode="elevated" testID="statement-review">
       <Card.Content>
         <Text role="heading" aria-level={2} variant="titleLarge" style={styles.title}>
-          Ezeket olvastuk ki. Jó így?
+          {editing ? 'Pénzügyi adatok javítása' : 'Ezeket olvastuk ki. Jó így?'}
         </Text>
-        <Text variant="bodyMedium" style={styles.document} testID="statement-review-document">
-          {statementTitle(statement, documentCompany)}
-        </Text>
+        {editing ? null : (
+          <Text variant="bodyMedium" style={styles.document} testID="statement-review-document">
+            {statementTitle(statement, documentCompany)}
+          </Text>
+        )}
         <Text variant="bodyMedium" style={styles.lead}>
-          Ha valami nem stimmel, javítsd. Csak a Mentés után kerül a cégprofilodba.
+          {editing
+            ? 'Forintban írd be az összegeket. Amit üresen hagysz, azt kivesszük a cégprofilodból.'
+            : 'Ha valami nem stimmel, javítsd. Csak a Mentés után kerül a cégprofilodba.'}
         </Text>
 
         {notes.map((w) => (
@@ -79,7 +88,10 @@ export function StatementReview({ statement, documentCompany, warnings, profile,
         ))}
 
         {fields.map((f) => {
-          const hint = [
+          const hint = editing ? '' : [
+            f.key === 'ebitda' && statement.ebitda_computed && form.ebitda === read.ebitda
+              ? 'Üzemi eredmény + értékcsökkenés, számolt érték.'
+              : '',
             f.key !== 'year' && read[f.key] === '' ? 'Ebben az iratban nem találtuk. Ha üresen hagyod, nem változik.' : '',
             typeof f.now === 'number' ? `Most a profilodban: ${formatWhole(f.now)}${f.unit}` : '',
           ].filter(Boolean).join(' ');
@@ -119,7 +131,7 @@ export function StatementReview({ statement, documentCompany, warnings, profile,
           {warnings.includes('other_company') ? 'Mégis mentem' : 'Mentés'}
         </Button>
         <Button mode="text" onPress={onCancel} disabled={saving} contentStyle={styles.target44} testID="statement-cancel">
-          Nem mentem
+          {editing ? 'Mégsem' : 'Nem mentem'}
         </Button>
       </Card.Content>
     </Card>

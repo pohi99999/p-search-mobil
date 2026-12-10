@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { Platform, View, StyleSheet } from 'react-native';
 import { Card, Text, Button } from 'react-native-paper';
 import { PurchasesPackage } from 'react-native-purchases';
 import { formatIntroOffer } from '../../lib/introOffer';
@@ -14,6 +14,22 @@ interface PaywallPackagesProps {
   showIntroOffer?: boolean;
 }
 
+/**
+ * The card without store packages. On the web that is the normal state (nothing is sold there), and "jelenleg nem
+ * elérhető" read as a fault (round 12-10, A2). The purchase shows on the web through the server's mirror of it.
+ */
+export function noPackagesText(platform: string = Platform.OS): { title: string; text: string } {
+  return platform === 'web'
+    ? {
+        title: 'Előfizetni a mobilappban tudsz',
+        text: 'Ha ott ugyanezzel a fiókkal előfizetsz, a Pro itt, a weben is bekapcsol.',
+      }
+    : {
+        title: 'Az előfizetés jelenleg nem elérhető',
+        text: 'A Pro csomag megvásárlása egyelőre nincs bekapcsolva ebben a verzióban. Amint elérhetővé válik, itt fogod látni a részleteket.',
+      };
+}
+
 export const PaywallPackages = ({ packages, purchasing, handlePurchase, showIntroOffer = true }: PaywallPackagesProps) => {
   return (
     <View style={styles.packagesContainer}>
@@ -25,11 +41,10 @@ export const PaywallPackages = ({ packages, purchasing, handlePurchase, showIntr
         <Card style={styles.packageCard} mode="elevated">
           <Card.Content style={styles.packageContent}>
             <Text variant="titleMedium" style={styles.unavailableTitle}>
-              Az előfizetés jelenleg nem elérhető
+              {noPackagesText().title}
             </Text>
             <Text variant="bodyMedium" style={styles.unavailableDesc}>
-              A Pro csomag megvásárlása egyelőre nincs bekapcsolva ebben a verzióban.
-              Amint elérhetővé válik, itt fogod látni a részleteket.
+              {noPackagesText().text}
             </Text>
           </Card.Content>
         </Card>
