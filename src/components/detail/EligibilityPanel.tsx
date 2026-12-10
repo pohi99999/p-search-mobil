@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 import type { ConditionResult, EligibilityAnswer, EligibilityCondition } from '../../lib/eligibility';
 import { callTextSource, ELIGIBILITY_QUESTIONS, type EligibilityQuestion } from '../../lib/eligibilityData';
@@ -23,6 +23,14 @@ const ANSWER_LOOK: Record<EligibilityAnswer, { icon: string; color: string }> = 
   unknown: { icon: 'help-circle-outline', color: tokens.accentInk },
   no_condition: { icon: 'minus', color: tokens.ink3 },
 };
+
+/**
+ * The panel's long buttons grow with the system font up to this: Paper keeps a button's text on one line, and at x2
+ * "Pontosítsd a cégprofilt" ran off a 360 px screen (Ellenőr 11489). The texts around them grow without a limit.
+ */
+export const MAX_ACTION_FONT_SCALE = 1.3;
+/** The row title's narrowest width at the normal font size; with less room its button goes under it. */
+const ROW_TITLE_WIDTH = 110;
 
 /** The question behind a condition; the revenue and the equity are in the company form, so they have none here. */
 const QUESTION_FIELD: Partial<Record<EligibilityCondition, EligibilityQuestion['field']>> = {
@@ -57,6 +65,7 @@ export function EligibilityPanel({ eligibility, profile, onProfile, onEditCompan
   // 'top': opened by "Pontosítsd a cégprofilt", so the question shows under that button, not below the screen.
   const [open, setOpen] = useState<{ condition: EligibilityCondition; at: 'top' | 'row' } | null>(null);
   const [quotes, setQuotes] = useState(false);
+  const { fontScale } = useWindowDimensions();
   const look = verdict === 'excluded' ? ANSWER_LOOK.fails : verdict === 'unknown' ? ANSWER_LOOK.unknown : { icon: 'information-outline', color: tokens.ink2 };
 
   // On the web the pressed option goes away with the form, and the keyboard focus with it: the row's button takes it.
@@ -117,6 +126,7 @@ export function EligibilityPanel({ eligibility, profile, onProfile, onEditCompan
               compact
               onPress={() => toggle(failed, 'top')}
               contentStyle={styles.target}
+              maxFontSizeMultiplier={MAX_ACTION_FONT_SCALE}
               textColor={tokens.accentInk}
               // No aria-expanded for the web: Paper puts it on the button's wrapper. The name says the state there.
               accessibilityState={questionOf(failed) ? { expanded: open?.at === 'top' } : undefined}
@@ -140,13 +150,14 @@ export function EligibilityPanel({ eligibility, profile, onProfile, onEditCompan
                 <View style={styles.rowIcon}>
                   <Icon source={row.icon} size={20} color={row.color} />
                 </View>
-                <Text variant="bodyLarge" style={styles.rowTitle} testID={`eligibility-answer-${c.condition}`}>
+                <Text variant="bodyLarge" style={[styles.rowTitle, { flexBasis: ROW_TITLE_WIDTH * fontScale }]} testID={`eligibility-answer-${c.condition}`}>
                   {`${capital(c.label)}: ${ANSWER_TEXT[c.answer]}`}
                 </Text>
                 <Button
                   mode="text"
                   compact
                   onPress={() => toggle(c, 'row')}
+                  style={styles.rowAction}
                   contentStyle={styles.target}
                   textColor={tokens.accentInk}
                   accessibilityLabel={`${action}: ${c.label}`}
@@ -223,6 +234,7 @@ export function EligibilityPanel({ eligibility, profile, onProfile, onEditCompan
           onPress={() => setQuotes(!quotes)}
           style={styles.left}
           contentStyle={styles.target}
+          maxFontSizeMultiplier={MAX_ACTION_FONT_SCALE}
           textColor={tokens.accentInk}
           accessibilityState={{ expanded: quotes }}          testID="eligibility-quotes"
         >
@@ -234,6 +246,7 @@ export function EligibilityPanel({ eligibility, profile, onProfile, onEditCompan
           icon="open-in-new"
           onPress={() => onOpenSource(call.document_url)}
           contentStyle={styles.target}
+          maxFontSizeMultiplier={MAX_ACTION_FONT_SCALE}
           textColor={tokens.accentInk}
           accessibilityLabel="A felhívás szövegének megnyitása a böngészőben"
           testID="eligibility-document"
@@ -278,9 +291,11 @@ const styles = StyleSheet.create({
   rows: { marginTop: 8 },
   row: { borderTopWidth: 1, borderTopColor: tokens.line, paddingTop: 2, paddingBottom: 10 },
   // The icon and the first line of the title stand level with the 44 px button.
-  rowHead: { flexDirection: 'row', gap: 10 },
+  // At a large font the button goes under the title, still on the right.
+  rowHead: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 },
   rowIcon: { paddingTop: 12 },
-  rowTitle: { flex: 1, color: tokens.ink, paddingVertical: 10 },
+  rowTitle: { flexGrow: 1, flexShrink: 1, color: tokens.ink, paddingVertical: 10 },
+  rowAction: { marginLeft: 'auto' },
   rowBody: { gap: 2, marginLeft: 30 },
   notAsked: { flex: 1, color: tokens.ink2, paddingVertical: 11 },
   detail: { color: tokens.ink2 },
@@ -289,6 +304,6 @@ const styles = StyleSheet.create({
   checks: { borderTopWidth: 1, borderTopColor: tokens.line, paddingTop: 12, gap: 6 },
   checksTitle: { color: tokens.ink },
   check: { flexDirection: 'row', gap: 8 },
-  checkText: { flex: 1, color: tokens.ink2 },
+  checkText: { flex: 1, minWidth: 0, color: tokens.ink2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, marginTop: 8 },
 });

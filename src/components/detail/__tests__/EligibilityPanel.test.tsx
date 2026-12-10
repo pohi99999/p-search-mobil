@@ -1,8 +1,9 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import React from 'react';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { ANSWER_TEXT, EligibilityPanel } from '../EligibilityPanel';
+import { ANSWER_TEXT, EligibilityPanel, MAX_ACTION_FONT_SCALE } from '../EligibilityPanel';
 import { SAVE_FAILED } from '../EligibilityQuestionForm';
 import type { CallText } from '../../../lib/eligibility';
 import { ELIGIBILITY_QUESTIONS, saveEligibilityAnswers } from '../../../lib/eligibilityData';
@@ -15,6 +16,7 @@ jest.mock('../../../lib/eligibilityData', () => ({
   ...jest.requireActual('../../../lib/eligibilityData'),
   saveEligibilityAnswers: jest.fn(),
 }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn(() => ({ width: 360, height: 780, scale: 2, fontScale: 1 })) }));
 const save = saveEligibilityAnswers as jest.Mock;
 
 const CALLS: CallText[] = JSON.parse(readFileSync(join(__dirname, '../../../lib/__tests__/fixtures/callTexts.json'), 'utf8'));
@@ -196,5 +198,32 @@ describe('the questions', () => {
     const low = panel('GINOP_PLUSZ-2.1.3-24', { ...FULL, yearly_revenue: 5_000_000 });
     await low.press('eligibility-fix');
     expect(low.onEditCompany).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ellenőr 11489: from x1.75 the buttons ran off a 360 px screen, with nothing to scroll.
+describe('large system font', () => {
+  it('a row gives its button a line of its own when the title has no room beside it, and the button stays on the right', () => {
+    const basisAt = (fontScale: number) => {
+      (useWindowDimensions as jest.Mock).mockReturnValue({ width: 360, height: 780, scale: 2, fontScale });
+      const p = panel('KEHOP_PLUSZ-5.1.0-26', ZALA);
+      const title = p.host('eligibility-answer-location')[0];
+      expect(StyleSheet.flatten(p.button('eligibility-edit-location').props.style).marginLeft).toBe('auto');
+      const heads = p.host('eligibility-row-location')[0].findAll((n) => typeof n.type === 'string' && StyleSheet.flatten(n.props.style)?.flexWrap === 'wrap');
+      expect(heads).toHaveLength(1);
+      return StyleSheet.flatten(title.props.style).flexBasis as number;
+    };
+    const normal = basisAt(1);
+    expect(basisAt(2)).toBe(2 * normal);
+    // 360 px: 272 px are left for the title and the button; "Módosítom" is about 93 px wide at the normal size.
+    expect(normal + 93).toBeLessThan(272);
+    expect(1.75 * (normal + 93)).toBeGreaterThan(272);
+  });
+
+  it('the long buttons, which Paper keeps on one line, stop growing while they still fit', () => {
+    const p = panel('KEHOP_PLUSZ-5.1.0-26', ZALA);
+    for (const id of ['eligibility-fix', 'eligibility-quotes', 'eligibility-document']) {
+      expect(p.button(id).props.maxFontSizeMultiplier).toBe(MAX_ACTION_FONT_SCALE);
+    }
   });
 });

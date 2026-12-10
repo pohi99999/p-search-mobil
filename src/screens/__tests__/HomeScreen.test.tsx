@@ -815,9 +815,9 @@ describe('round 11-21: new since the previous visit', () => {
     match('2', '2026-11-10T09:00:00Z'),
     match('3', '2026-11-20T09:00:00Z', 'stale'),
   ];
-  const render = () => {
+  const render = (rows: object[] = matches) => {
     (useHomeData as jest.Mock).mockReturnValue({
-      loading: false, loadError: null, profile: { company_name: 'Teszt Kft.', user_id: 'u1' }, matches, isPro: false,
+      loading: false, loadError: null, profile: { company_name: 'Teszt Kft.', user_id: 'u1' }, matches: rows, isPro: false,
       fetchData: jest.fn(), retryLoad: jest.fn(), handleNewSearch: jest.fn(), hasSearched: true, searching: false,
     });
     let root: any;
@@ -857,6 +857,15 @@ describe('round 11-21: new since the previous visit', () => {
     expect(h.props.newCount).toBe(1);
     expect(h.props.freshness).toEqual({ updatedAt: '2026-11-21T09:07:00Z', openCount: 52 });
     expect(useHomeStatus).toHaveBeenCalledWith('u1', matches);
+  });
+
+  // Ellenőr 11489 (D3): an excluded grant is on the list, but it is not a new match to look at.
+  it('a match created since then whose call rules the company out is not counted as new', () => {
+    mockHomeStatus.previousVisit = '2026-11-15T00:00:00Z';
+    const excluded = { ...match('4', '2026-11-21T09:00:00Z'), exclusion_reason: 'Kizáró ok: cégméret' };
+    const root = render([...matches, excluded]);
+    expect(root.root.findByType('FlatList').props.data).toContain(excluded);
+    expect(header(root).props.newCount).toBe(1);
   });
 
   // Ellenőr #267 (2): the stale section is collapsed while fresh matches exist; a new stale match was counted in the
