@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger';
 import { errorCode, track } from '../../services/events';
 import { TaskItem } from './TaskItem';
 import { useProfileGate } from '../../hooks/useProfileGate';
+import { exclusionReasonOfMatch } from '../../lib/matchExclusionReason';
 import { notify } from '../../lib/notify';
 import { formatDeadline, heroDays } from '../../lib/deadline';
 import { stepStates } from '../../lib/planSteps';
@@ -29,6 +30,8 @@ interface ActionPlanCardProps {
   showAdIfAvailable: (callback: () => Promise<void>) => void;
   refetch: () => void;
   onProRequired?: () => void;
+  /** Above the steps: the reason the call rules the company out, when there is one. */
+  notice?: React.ReactNode;
 }
 
 export function ActionPlanCard({
@@ -43,7 +46,8 @@ export function ActionPlanCard({
   setPdfLoading,
   showAdIfAvailable,
   refetch,
-  onProRequired
+  onProRequired,
+  notice
 }: ActionPlanCardProps) {
   const { totalTasks, completedTasks } = planStats[plan.id] || { totalTasks: 0, completedTasks: 0 };
   const states = stepStates(planTasks);
@@ -51,6 +55,22 @@ export function ActionPlanCard({
   const days = heroDays(formatDeadline(deadline));
   // An empty company profile: ask for the key fields first, skippable (card 431a496e).
   const { gate, dialog } = useProfileGate(profile);
+
+  // Round 12-10 (C3, Marveen 11387): the finished document looks ready to submit, so for a call that surely rules the
+  // company out the reason comes first, and the user decides.
+  const askIfExcluded = async (matchId: string, company: BusinessProfile, make: () => void) => {
+    setPdfLoading(true);
+    const reason = await exclusionReasonOfMatch(matchId, company);
+    setPdfLoading(false);
+    if (!reason) {
+      make();
+      return;
+    }
+    notify('Kizáró okot találtunk', `${reason}\n\nA kész dokumentum beadhatónak látszhat, de a kizáró ok attól még megmarad.`, [
+      { text: 'Mégsem', style: 'cancel' },
+      { text: 'Mégis elkészítem', onPress: make },
+    ]);
+  };
 
   return (
     <View style={styles.plan} testID={`action-plan-${plan.id}`}>
@@ -71,6 +91,8 @@ export function ActionPlanCard({
           ) : null}
         </View>
       </View>
+
+      {notice}
 
       <View style={styles.steps} testID="action-plan-steps">
         {planTasks.map((task, index) => (
@@ -124,7 +146,7 @@ export function ActionPlanCard({
               notify('Hiba', 'Nem generálható dokumentum: hiányzó cégprofil vagy pályázati azonosító.');
               return;
             }
-            gate(() => showAdIfAvailable(async () => {
+            const make = () => gate(() => showAdIfAvailable(async () => {
               setPdfLoading(true);
               try {
                 const { data, error: generateError } = await supabase.functions.invoke('generate-document', {
@@ -172,6 +194,7 @@ export function ActionPlanCard({
                 setPdfLoading(false);
               }
             }));
+            return askIfExcluded(plan.match_id, profile, make);
           }}
           style={styles.pdfButton}
           contentStyle={styles.target44}

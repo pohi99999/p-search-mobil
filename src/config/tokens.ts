@@ -52,6 +52,8 @@ export interface ColorTokens {
   onFill: string;
   /** The night-blue summary block on the home screen ("55 -> 5"); `accent` (saffron) numbers sit on it too. */
   hero: string;
+  /** The funnel's lighter band on `hero` (round 12-10, A4); the same texts sit on it. */
+  heroShape: string;
   /** Main text on `hero`. */
   onHero: string;
   /** Secondary text on `hero`. */
@@ -86,6 +88,7 @@ const current: ColorTokens = {
   fill: '#1565C0',
   onFill: '#FFFFFF',
   hero: '#1A237E',
+  heroShape: '#283593',
   onHero: '#FFFFFF',
   onHero2: '#C5CAE9',
 };
@@ -119,6 +122,7 @@ const iranytuLight: ColorTokens = {
   fill: '#1F3A5F',
   onFill: '#FFFFFF',
   hero: '#1F3A5F',
+  heroShape: '#28476F',
   onHero: '#FFFCF6',
   onHero2: '#C9D3E0',
 };
@@ -153,6 +157,7 @@ const iranytuDark: ColorTokens = {
   fill: '#E8A33D',
   onFill: '#1B2433',
   hero: '#1F3A5F',
+  heroShape: '#28476F',
   onHero: '#F3EEE4',
   onHero2: '#C9D3E0',
 };

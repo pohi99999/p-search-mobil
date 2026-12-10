@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.112.3";
 import { getSubscriptionTier, isPro } from "../_shared/entitlement.ts";
 import { companyContext as buildCompanyContext, grantContext as buildGrantContext } from "../_shared/company-context.ts";
+import { documentNotice, grantAnswer, loadCallTexts } from "../_shared/eligibility-answer.ts";
+import { loadGrantWindows, withGrantWindow } from "../_shared/grant-windows.ts";
 import { grantKind } from "../_shared/grant-kind.ts";
 import { documentBrief, documentErrorResponse, documentSystemPrompt, generateSections } from "./generation.ts";
 import { huThousands } from "../_shared/hu-numbers.ts";
@@ -25,7 +27,7 @@ function escapeHtml(unsafe: string): string {
     .replace(/'/g, "&#039;");
 }
 
-serve(async (req) => {
+export async function handler(req: Request): Promise<Response> {
   // CORS preflight kérések kezelése
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -115,7 +117,9 @@ serve(async (req) => {
     const companyName = profile.company_name;
     const grantTitle = match.grants?.title || "Kiválasztott Pályázat";
     const companyContext = buildCompanyContext(profile);
-    const grantContext = buildGrantContext(match.grants);
+    const [windows, calls] = await Promise.all([loadGrantWindows(supabaseClient), loadCallTexts(supabaseClient)]);
+    const grantContext = buildGrantContext(match.grants && withGrantWindow(match.grants, windows));
+    const notice = match.grants ? documentNotice(grantAnswer(match.grants, calls, profile)) : null;
 
     // 3. Gemini Prompt összeállítása a tartalmi blokkokhoz: a program típusa szerint (card e388efe1),
     // hitelnél hitelkérelem-anyag, hibridnél mindkettő, támogatásnál a korábbi pályázati anyag.
@@ -194,6 +198,12 @@ serve(async (req) => {
       font-size: 14px;
       text-align: justify;
     }
+    .notice {
+      border-left: 4px solid #B71C1C;
+      padding: 8px 12px;
+      font-weight: 600;
+      text-align: left;
+    }
     .footer {
       margin-top: 60px;
       padding-top: 15px;
@@ -224,7 +234,9 @@ serve(async (req) => {
       <td>${escapeHtml(String(new Date().toLocaleDateString("hu-HU")))}</td>
     </tr>
   </table>
-
+${notice ? `
+  <p class="notice">${escapeHtml(notice)}</p>
+` : ""}
   <h2>${escapeHtml(brief.headings[0])}</h2>
   <p>${escapeHtml(executiveSummary)}</p>
 
@@ -284,4 +296,8 @@ serve(async (req) => {
     // Gemini quota/busy/cut-off answers get their code and Hungarian text, anything else stays generic.
     return documentErrorResponse(err, corsHeaders);
   }
-});
+}
+
+if (import.meta.main) {
+  serve((req) => handler(req));
+}

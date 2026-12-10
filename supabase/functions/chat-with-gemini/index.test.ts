@@ -1,13 +1,15 @@
 // The match ownership check of the Copilot chat. The match is read with the service role, so without the check a
 // foreign match_id put another company's matched grant into the prompt. The handler runs here with fake clients.
-import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assert, assertEquals, assertMatch, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import CALLS from '../../../src/lib/__tests__/fixtures/callTexts.json' with { type: 'json' };
 import { CHAT_FAILED_TEXT, handler, type Deps } from './index.ts';
 
 const CALLER = 'u-1';
 const OWN_PROFILE = 'bp-own';
 const OTHER_PROFILE = 'bp-other';
 
-type World = { matchBusinessId: string | null };
+// deno-lint-ignore no-explicit-any
+type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }> };
 
 function setup(w: World) {
   const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[] };
@@ -18,17 +20,18 @@ function setup(w: World) {
     if (table === 'grant_matches' && select === 'business_id') {
       return w.matchBusinessId === null ? null : { business_id: w.matchBusinessId };
     }
-    if (table === 'grant_matches') return { id: f.id, business_id: w.matchBusinessId, grants: { id: 'g-1', title: 'Pályázat' } };
+    if (table === 'grant_matches') return { id: f.id, business_id: w.matchBusinessId, grants: w.grant ?? { id: 'g-1', title: 'Pályázat' } };
     if (table === 'business_profiles') {
       const owned = f.id === OWN_PROFILE;
       if (f.user_id !== undefined) return owned && f.user_id === CALLER ? { id: f.id } : null;
-      return { id: f.id, user_id: owned ? CALLER : 'u-2', company_name: 'Teszt Kft' };
+      return { id: f.id, user_id: owned ? CALLER : 'u-2', company_name: 'Teszt Kft', ...w.profile };
     }
     if (table === 'profiles') return { daily_chat_count: 1, daily_chat_date: new Date().toISOString().slice(0, 10) };
-    return [];
+    const rows = w.tables?.[table] ?? [];
+    return table === 'grants' && select.includes('title') ? rows.map((r) => Object.fromEntries(select.split(', ').map((c) => [c, r[c] ?? null]))) : rows;
   };
   const serviceClient = {
-    rpc: (name: string) => { calls.rpc.push(name); return Promise.resolve({ data: [{ allowed: true }], error: null }); },
+    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
     from: (table: string) => {
       let select = '';
       const f: Record<string, string> = {};
@@ -37,6 +40,7 @@ function setup(w: World) {
         select: (s: string) => { select = s; return b; },
         eq: (c: string, v: string) => { f[c] = v; return b; },
         in: () => b,
+        gt: () => b,
         order: () => b,
         limit: () => b,
         maybeSingle: done,
@@ -130,4 +134,122 @@ Deno.test('a failed knowledge search does not put the error text next to a good 
   const body = await res.json();
   assertEquals([body.reply, body.debug.embed_error], ['Szia!', 'failed']);
   assert(!JSON.stringify(body).includes('TITKOS'), JSON.stringify(body));
+});
+
+// Marveen 11376: the chat must not contradict the eligibility check, and names the closing that counts now.
+const G213 = {
+  id: 'g-1', title: 'GINOP Plusz 2.1.3', deadline: '2099-05-03T22:00:00Z',
+  source_url: 'https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=GINOP_PLUSZ-2.1.3-24',
+};
+const WINDOWS = [{ call_code: 'GINOP_PLUSZ-2.1.3-24', label: '4', opens_at: null, closes_at: '2098-02-02T11:00:00Z', amount_min: null, amount_max: null, checked_on: '2026-12-10' }];
+
+async function chat(w: Partial<World>, replies: (string | null)[], body: Record<string, unknown> = { match_id: 'm-own' }) {
+  const { deps } = setup({ matchBusinessId: OWN_PROFILE, grant: G213, profile: { yearly_revenue: 5_000_000 }, tables: { grant_call_texts: CALLS, grant_windows: WINDOWS }, ...w });
+  const prompts: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const sent = JSON.parse(init?.body ? String(init.body) : await (input as Request).text());
+    if (sent.content) return new Response(JSON.stringify({ embedding: { values: Array(768).fill(0.1) } }));
+    prompts.push(sent.systemInstruction.parts[0].text);
+    const reply = replies[prompts.length - 1];
+    if (reply === null || reply === undefined) return refuse();
+    const answer = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }] };
+    return new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const res = await handler(req({ message: 'Elég az árbevételem és a létszámom?', ...body }), withKey(deps));
+    return { status: res.status, reply: (await res.json()).reply as string, prompts };
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+const says = (reply: string) => JSON.stringify({ reply });
+const EXCLUDED = /^Kizáró ok: éves árbevétel \(a kiírásban: legalább 42.857.143 Ft, a profilodban: 5.000.000 Ft\) \(a felhívás 2026\. 11\. 13-i szövege alapján\)\./;
+
+Deno.test('the model gets the check of the discussed grant for this company, and the closing that counts', async () => {
+  const r = await chat({}, [says('Kizáró ok: éves árbevétel.')]);
+  assertEquals([r.status, r.prompts.length], [200, 1]);
+  assertMatch(r.reply, EXCLUDED);
+  assertMatch(r.prompts[0], /\nEredmény: Kizáró ok: éves árbevétel \(a kiírásban: legalább 42.857.143 Ft, a profilodban: 5.000.000 Ft\)\n/);
+  assertStringIncludes(r.prompts[0], 'Beadási határidő: 2098. 02. 02. 12:00');
+  const unknown = await chat({ profile: {} }, [says('Nem tudjuk.')]);
+  assertStringIncludes(unknown.prompts[0], 'Eredmény: Nem tudjuk, hiányzik: ');
+});
+
+Deno.test('a database before the migrations: the chat answers, and says that nothing was checked', async () => {
+  const r = await chat({ tables: {} }, [says('Szia!')]);
+  assert(/^Ennek a kiírásnak a jogosultsági feltételeit nem ellenőriztük, .*\n\nSzia!$/.test(r.reply), r.reply);
+  assertStringIncludes(r.prompts[0], 'Eredmény: ennek a kiírásnak a feltételeit nem ellenőriztük');
+  assertStringIncludes(r.prompts[0], 'Beadási határidő: 2099. 05. 04.');
+});
+
+Deno.test('a reply that claims eligibility is asked again once, with a reminder', async () => {
+  const r = await chat({}, [says('A létszámnál megfelelsz.'), says('A kiírás legalább 3 főt kér.')]);
+  assertEquals(r.prompts.length, 2);
+  assertMatch(r.reply, EXCLUDED);
+  assert(r.reply.endsWith('\n\nA kiírás legalább 3 főt kér.'), r.reply);
+  assert(r.prompts[1].startsWith(r.prompts[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
+});
+
+Deno.test("claimed twice, or the second call fails: the check's own words go out", async () => {
+  for (const second of [says('A céged jogosult.'), null, 'Nem JSON: megfelelsz.']) {
+    const r = await chat({}, [says('Megfelelsz.'), second]);
+    assertEquals(r.status, 200);
+    assertMatch(r.reply, EXCLUDED);
+  }
+  const general = await chat({ matchBusinessId: null }, [says('Megfelelsz.'), says('Megfelelsz.')], {});
+  assertEquals(general.reply.startsWith('Azt, hogy a céged indulhat-e egy pályázaton, itt nem tudom megmondani.'), true, general.reply);
+});
+
+Deno.test('the live sentence of 12-10: asked again, and when it stays, it is taken out and the rest goes out', async () => {
+  const rest = 'A beadási határidő 2098. 02. 02. 12:00, a támogatás aránya pedig legfeljebb 70% lehet a projekt költségéből.';
+  const live = says(`Nincs árbevételi küszöb. ${rest}`);
+  const r = await chat({}, [live, live]);
+  assertEquals(r.prompts.length, 2);
+  assertMatch(r.reply, EXCLUDED);
+  assert(r.reply.endsWith(`\n\n${rest}`) && !r.reply.includes('Nincs árbevételi'), r.reply);
+});
+
+Deno.test("the check's sentence stands in front by the question or by the answer, and once in a conversation", async () => {
+  const closing = 'A határidő 2098. 02. 02. 12:00.';
+  assertEquals((await chat({}, [says(closing)], { match_id: 'm-own', message: 'Mennyi a határidő?' })).reply, closing);
+  const byAnswer = await chat({}, [says('A kiírás legalább 3 fős létszámot kér.')], { match_id: 'm-own', message: 'És az én esetemben?' });
+  assertMatch(byAnswer.reply, EXCLUDED);
+  const history = [{ id: '1', sender: 'user', text: 'Elég?' }, { id: '2', sender: 'ai', text: byAnswer.reply }];
+  const again = await chat({}, [says('Nézd meg a felhívást.')], { match_id: 'm-own', history });
+  assertEquals(again.reply, 'A kizáró ok továbbra is fennáll: éves árbevétel.\n\nNézd meg a felhívást.');
+});
+
+Deno.test('a figure given now: the answer goes out with the result for that one', async () => {
+  const reply = JSON.stringify({ reply: 'Rögzítettem az árbevételt.', profile_updates: { revenue: 90_000_000 } });
+  const r = await chat({}, [reply], { match_id: 'm-own', message: 'Az árbevételünk 90 millió.' });
+  assertStringIncludes(r.prompts[0], 'Eredmény: Kizáró ok: éves árbevétel');
+  assert(r.reply.startsWith('Nem tudjuk, hiányzik: ') && r.reply.endsWith('\n\nRögzítettem az árbevételt.'), r.reply);
+  const other = await chat({ profile: { yearly_revenue: 5_000_000, avg_headcount: 1 } }, [reply], { match_id: 'm-own', message: 'Az árbevételünk 90 millió.' });
+  assert(other.reply.startsWith('Kizáró ok: létszám (a kiírásban: legalább 3 fő, a profilodban: 1 fő) ('), other.reply);
+});
+
+Deno.test('without a match, the similar grants have the closing that counts too', async () => {
+  const tables = { grant_windows: WINDOWS, grants: [G213] };
+  const r = await chat({ matchBusinessId: null, tables, hits: [{ grant_id: 'g-1', content: 'Részlet.', similarity: 0.7 }] }, [says('Szia!')], {});
+  assertStringIncludes(r.prompts[0], '- Pályázat címe: GINOP Plusz 2.1.3 (beadási határidő: 2098. 02. 02. 12:00)\n  Tartalom: Részlet.');
+});
+
+// Ellenőr 11364 (E16, E17): Postgres quotes the refused value too.
+Deno.test('a knowledge search that fails in the database, or throws, does not put its text next to a good reply', async () => {
+  const reply = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ reply: 'Szia!' }) }] }, finishReason: 'STOP' }] };
+  const cases: [string, NonNullable<World['search']>][] = [
+    ['rpc_error', () => Promise.resolve({ data: null, error: { code: '22P02', message: QUOTED } })],
+    ['rpc_exception', () => Promise.reject(new TypeError(QUOTED))],
+  ];
+  for (const [field, search] of cases) {
+    const { deps } = setup({ matchBusinessId: null, search });
+    const res = await withModel(
+      (url) => new Response(JSON.stringify(url.includes('embed') ? { embedding: { values: Array(768).fill(0.1) } } : reply), { headers: { 'Content-Type': 'application/json' } }),
+      () => handler(req({ message: 'Szia' }), withKey(deps)),
+    );
+    const body = await res.json();
+    assertEquals([res.status, body.reply, body.debug[field]], [200, 'Szia!', 'failed']);
+    assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
+  }
 });

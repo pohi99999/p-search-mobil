@@ -1,0 +1,1297 @@
+[
+ {
+  "call_code": "2025-1.1.1-BAY_VOUCHER",
+  "document_url": "https://www.palyazat.gov.hu/api/download/6b0ff840f16fc08a5e0f31a9",
+  "document_date": "2026-12-02",
+  "rules": [
+   {
+    "quote": "minimum 2 teljes (365 nap), lezárt üzleti évre vonatkozó, jóváhagyott és közzétett beszámolóval rendelkeznek.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 2,
+    "quote_page": 7,
+    "requirement": "legalább 2 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A vállalkozásnak a 2025. évi teljes (365 nap) üzleti évre vonatkozó, közzétett éves beszámolója szerinti saját tőkéje nem lehet negatív.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": 0,
+    "quote_page": 7,
+    "requirement": "nem lehet negatív",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A vállalkozásnak a 2025. évi teljes (365 nap) üzleti évre vonatkozó, közzétett éves beszámolója szerinti átlagos statisztikai állományi létszáma nem lehet kevesebb 2 főnél.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": 2,
+    "quote_page": 7,
+    "requirement": "legalább 2 fő",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "Jogi személyiségű- és jogi személyiség nélküli vállalkozások, amelyek • KKV-nak minősülnek, valamint 113, 114, 116, 117 vagy 141 GFO kóddal rendelkeznek,",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "accepted": [
+     "company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": "gazdasági társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A projekt megvalósítási helyszíne a Támogatást igénylőnek az Igazságügyi Minisztérium Céginformációs és az Elektronikus Cégeljárásban Közreműködő Szolgálat honlapján elérhető, tárolt cégkivonatában bejegyzett magyarországi székhelye, telephelye vagy fióktelepe lehet.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 10,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A vállalkozás jelen projektjének összköltsége nem haladhatja meg 2025. évi teljes (365 nap) üzleti évre vonatkozó, közzétett éves beszámolója szerinti nettó árbevételének összegét.",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": null,
+    "quote_page": 8,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A vállalkozás jelen projektjének összköltsége nem haladhatja meg 2025. évi teljes (365 nap) üzleti évre vonatkozó, közzétett éves beszámolója szerinti nettó árbevételének összegét.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": 66666667,
+    "quote_page": 8,
+    "requirement": "legalább 66 666 667 Ft",
+    "derived_note": "Számított küszöb: legalább 50 M Ft támogatás, legfeljebb 75%-os arány, és a projekt költsége nem lehet több az éves árbevételnél. Nagyobb projekthez arányosan több árbevétel kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "KKV-nak minősülnek, valamint 113, 114, 116, 117 vagy 141 GFO kóddal rendelkeznek,",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": "mikro-, kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "A cég 2025. évi saját tőkéje nem lehet negatív.",
+    "condition": "equity"
+   },
+   {
+    "position": 2,
+    "sentence": "A támogatást nem pénzben kapod meg: a Bay Kutatóközpont végzi el a fejlesztést a cégednek.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "A költség legalább 25%-át és ennek áfáját a kezdés előtt, egy összegben be kell fizetned.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "Csak tudományos vagy műszaki újdonságra jár: új termék, prototípus, technológia vagy szolgáltatás fejlesztésére.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "DIMOP_PLUSZ-1.2.3/A-24",
+  "document_url": "https://www.palyazat.gov.hu/api/download/675ae373150a9817966bc359",
+  "document_date": "2024-12-06",
+  "rules": [
+   {
+    "quote": "rendelkeznek legalább egy lezárt (beszámolóval alátámasztott), teljes (365 napot jelentő) üzleti évvel, az előtársaságként való működés időszaka ebbe nem számít bele,",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 1,
+    "quote_page": 4,
+    "requirement": "legalább 1 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "(4a) bekezdése szerint nehéz helyzetben lévő vállalkozás;",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 14,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A Kölcsönt olyan vállalkozások igényelhetik, amelyek – akár külföldön lévő – Kapcsolt- és Partnervállalkozásaival összevont (konszolidált) éves beszámolója, annak hiányában a vállalkozás, valamint Kapcsolt- és Partnervállalkozásai beszámolói és nyilvántartásai alapján mikro-, kis- és középvállalkozásnak minősülnek",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "• 231 Egyéni vállalkozó",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "nonprofit_company"
+    ],
+    "accepted": [
+     "company",
+     "sole_company",
+     "sole_trader"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "gazdasági társaság, egyéni cég vagy egyéni vállalkozó",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A Végső Kedvezményezett Magyarországon (a keretösszegnél meghatározott forrásmegosztással összhangban) bejegyzett székhelye, telephelye vagy fióktelepe.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 5,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "Az igényelhető finanszírozási összeg nem haladhatja meg a kérelem bírálatának időpontját megelőző teljes lezárt üzleti év üzemi eredményének tízszeresét,",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 300000,
+    "quote_page": 2,
+    "requirement": "legalább 300 000 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 3 M Ft, és legfeljebb az üzemi eredmény 10-szerese lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "valamint a finanszírozási összeg nem haladhatja meg az igénylő cég kérelem bírálatának időpontját megelőző teljes lezárt üzleti év árbevételét.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": 3000000,
+    "quote_page": 2,
+    "requirement": "legalább 3 000 000 Ft",
+    "derived_note": "Számított küszöb: a finanszírozás legalább 3 M Ft, és nem lehet több az éves árbevételnél.",
+    "undecided_note": null
+   },
+   {
+    "quote": "kis- és középvállalkozásnak minősülnek, majd 2025.02.01-től mikrovállalkozások is,",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "mikro-, kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "Az összeg legfeljebb az utolsó lezárt év üzemi eredményének 10-szerese: a legkisebbhez is legalább 300 000 Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "Digitális felmérést kell kitöltened, és csak nagyon alacsony vagy alacsony eredménnyel pályázhatsz.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "A fejlesztés helyszínének legalább egy éve bejegyzettnek kell lennie.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "Ha ebből a programból vagy a B változatából már kaptál támogatást, újra nem kaphatsz.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "DIMOP_PLUSZ-1.2.3/B-24",
+  "document_url": "https://www.palyazat.gov.hu/api/download/675ae373150a9817966bc356",
+  "document_date": "2024-12-06",
+  "rules": [
+   {
+    "quote": "rendelkeznek legalább két lezárt (beszámolóval alátámasztott), teljes (365 napot jelentő) üzleti évvel, az előtársaságként való működés időszaka ebbe nem számít bele,",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 2,
+    "quote_page": 4,
+    "requirement": "legalább 2 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "szerinti nehéz helyzetben lévő vállalkozás,",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 12,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A Kölcsönt olyan vállalkozások igényelhetik, amelyek – akár külföldön lévő – Kapcsolt- és Partnervállalkozásaival összevont (konszolidált) éves beszámolója, annak hiányában a vállalkozás, valamint Kapcsolt- és Partnervállalkozásai beszámolói és nyilvántartásai alapján középvállalkozásnak és kisvállalkozásnak minősülnek",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "Gazdálkodási formakód szerint: • 113 Korlátolt felelősségű társaság • 114 Részvénytársaság • 116 Közkereseti társaság • 117 Betéti társaság • 141 Európai részvénytársaság (SE) • 226 Külföldi vállalkozás magyarországi fióktelepe A Hitelprogramban konzorciumok nem igényelhetnek támogatást.",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "accepted": [
+     "company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "gazdasági társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A Végső Kedvezményezett Magyarországon (a keretösszegnél meghatározott forrásmegosztással összhangban) bejegyzett székhelye, telephelye vagy fióktelepe.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "Az igényelhető kölcsönösszeg nem haladhatja meg a kölcsönkérelem bírálatának időpontját megelőző teljes lezárt üzleti év üzemi eredményének tizenötszörösét.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 1333334,
+    "quote_page": 2,
+    "requirement": "legalább 1 333 334 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 20 M Ft, és legfeljebb az üzemi eredmény 15-szöröse lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "Az igényelhető kölcsönösszeg nem haladhatja meg a kölcsönkérelem bírálatának időpontját megelőző teljes lezárt üzleti év üzemi eredményének tizenötszörösét.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": null,
+    "quote_page": 2,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "középvállalkozások, majd a 2025. február 1-től kisvállalkozások is,",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "A hitel legfeljebb az utolsó lezárt év üzemi eredményének 15-szöröse: a legkisebbhez is legalább 1 333 334 Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "Digitális felmérést kell kitöltened, és legalább alapszintet kell elérned.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "A fejlesztés helyszínének legalább egy éve bejegyzettnek kell lennie.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "Ha ebből a programból vagy az A változatából már kaptál támogatást, újra nem kaphatsz.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "GINOP_PLUSZ-1.4.3-24",
+  "document_url": "https://www.palyazat.gov.hu/api/download/6acf6dbc98a36bf3cec5e62f",
+  "document_date": "2026-10-14",
+  "rules": [
+   {
+    "quote": "A Hitelprogram „A” beruházási hitelcélja keretében kezdő3 vállalkozások által igényelhető kölcsön maximum 50 millió forint lehet.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "b) nehéz helyzetben lévő vállalkozás16 részére,",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 16,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A Kölcsönt olyan vállalkozások igényelhetik, amelyek – akár külföldön lévő – Kapcsolt- és Partnervállalkozásaival összevont (konszolidált) éves beszámolója, annak hiányában a vállalkozás, valamint Kapcsolt- és Partnervállalkozásai beszámolói és nyilvántartásai alapján mikro, kis vagy középvállalkozásnak minősülnek",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "• 231 Egyéni vállalkozó",
+    "active": true,
+    "applies": true,
+    "refused": [],
+    "accepted": [
+     "company",
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": "gazdasági társaság, egyéni cég, egyéni vállalkozó vagy nonprofit társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A Végső Kedvezményezett Magyarországon, Budapesten kívül, bejegyzett székhelye, telephelye vagy fióktelepe.",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "Budapest"
+    ],
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": "csak Budapesten kívül",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A jelen hitelcélra igényelhető kölcsönösszegek együttesen, ügyfelenként nem haladhatják meg az igénylő kölcsönkérelmének bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 333334,
+    "quote_page": 4,
+    "requirement": "legalább 333 334 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 5 M Ft, és legfeljebb az üzemi eredmény 15-szöröse lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "A jelen hitelcélra igényelhető kölcsönösszegek együttesen, ügyfelenként nem haladhatják meg az igénylő kölcsönkérelmének bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "azonban finanszírozási forrásokhoz nem, vagy nem megfelelő mértékében hozzájutó mikro-, kis- és középvállalkozások.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": "mikro-, kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "A hitel legfeljebb az utolsó lezárt év üzemi eredményének 15-szöröse: a legkisebbhez is legalább 333 334 Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "A költségek legalább 10%-át, egyes tételeknél 25%-át saját pénzből kell állnod.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "A fejlesztés helyszínének a beadáskor már szerepelnie kell a cégkivonatban.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "Ha az árbevétel legalább 40%-a mezőgazdaságból jön, a cég nem kaphat hitelt.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "GINOP_PLUSZ-1.4.4-24",
+  "document_url": "https://www.palyazat.gov.hu/api/download/6afac4d9a119fc786303830b",
+  "document_date": "2026-11-16",
+  "rules": [
+   {
+    "quote": "A hitelprogramban kezdő2 vállalkozások által igényelhető kölcsön maximum 50 millió Forint lehet.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": null,
+    "quote_page": 1,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "b) nehéz helyzetben lévő vállalkozás részére,",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 13,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A Kölcsönt olyan vállalkozások igényelhetik, amelyek – akár külföldön lévő – Kapcsolt- és Partnervállalkozásaival összevont (konszolidált) éves beszámolója, annak hiányában a vállalkozás, valamint Kapcsolt- és Partnervállalkozásai beszámolói és nyilvántartásai alapján mikro, kis vagy középvállalkozásnak minősülnek",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "• 231 Egyéni vállalkozó",
+    "active": true,
+    "applies": true,
+    "refused": [],
+    "accepted": [
+     "company",
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "gazdasági társaság, egyéni cég, egyéni vállalkozó vagy nonprofit társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A Végső Kedvezményezett Budapesten bejegyzett székhelye, telephelye vagy fióktelepe.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "Budapest"
+    ],
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "csak Budapest",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A jelen hitelcélra igényelhető kölcsönösszegek együttesen, ügyfelenként nem haladhatják meg az igénylő kölcsönkérelmének bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 333334,
+    "quote_page": 1,
+    "requirement": "legalább 333 334 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 5 M Ft, és legfeljebb az üzemi eredmény 15-szöröse lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "A jelen hitelcélra igényelhető kölcsönösszegek együttesen, ügyfelenként nem haladhatják meg az igénylő kölcsönkérelmének bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": null,
+    "quote_page": 1,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "azonban finanszírozási forrásokhoz nem, vagy nem megfelelő mértékében hozzájutó mikro-, kis- és középvállalkozások.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "mikro-, kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "A hitel legfeljebb az utolsó lezárt év üzemi eredményének 15-szöröse: a legkisebbhez is legalább 333 334 Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "A költségek legalább 10%-át saját pénzből kell állnod.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "A fejlesztés budapesti helyszínének a beadáskor már szerepelnie kell a cégkivonatban.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "Ha az árbevétel legalább 40%-a mezőgazdaságból jön, a cég nem kaphat hitelt.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "GINOP_PLUSZ-1.4.5-25",
+  "document_url": "https://www.palyazat.gov.hu/api/download/6af2f13d07bee1479ee6477a",
+  "document_date": "2026-11-10",
+  "rules": [
+   {
+    "quote": "melyek legalább 5 főt foglalkoztatnak6, és amelyek legalább három teljes, lezárt üzleti évvel rendelkeznek.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 3,
+    "quote_page": 4,
+    "requirement": "legalább 3 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "amely az uniós állami támogatási szabályok szerint nehéz helyzetben lévő vállalkozás;",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 17,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "melyek legalább 5 főt foglalkoztatnak6, és amelyek legalább három teljes, lezárt üzleti évvel rendelkeznek.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": 5,
+    "quote_page": 4,
+    "requirement": "legalább 5 fő",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "Gazdálkodási formakód szerint: • 113 Korlátolt felelősségű társaság • 114 Részvénytársaság • 116 Közkereseti társaság • 117 Betéti társaság • 121 Szociális szövetkezet • 129 Egyéb szövetkezet • 141 Európai részvénytársaság (SE) • 142 Európai szövetkezet (SCE) • 226 Külföldi vállalkozás magyarországi fióktelepe • 228 Egyéni cég További feltételek",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "accepted": [
+     "company",
+     "sole_company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "gazdasági társaság vagy egyéni cég",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A Kölcsönigénylő Magyarországon, Budapesten kívül bejegyzett székhelye, telephelye vagy fióktelepe.",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "Budapest"
+    ],
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 5,
+    "requirement": "csak Budapesten kívül",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A jelen hitelcélra igényelhető finanszírozási összegek együttesen nem haladhatják meg az igénylő kölcsönkérelmének bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 10000000,
+    "quote_page": 1,
+    "requirement": "legalább 10 000 000 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 150 M Ft, és legfeljebb az üzemi eredmény 15-szöröse lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "amelynek értékesítés nettó árbevétele a kölcsönkérelem bírálatát megelőző lezárt, teljes üzleti évben legalább 100 millió forint volt,",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": 100000000,
+    "quote_page": 4,
+    "requirement": "legalább 100 000 000 Ft",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "mikro-, kis- vagy középvállalkozásnak minősülnek a Bizottság 651/2014/EU rendelet I. melléklete alapján.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 4,
+    "requirement": "mikro-, kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "Az összeg legfeljebb az utolsó lezárt év üzemi eredményének 15-szöröse: a legkisebbhez is legalább 10 millió Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "A cégnek beszállítónak, exportálónak vagy igazoltan növekvőnek kell lennie.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "Regisztrálnod kell a nemzetibajnokok.hu oldalon, az igazolás a szerződéshez kell.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "A költségek legalább 10%-át, egyes tételeknél 25%-át saját pénzből kell állnod.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "GINOP_PLUSZ-2.1.3-24",
+  "document_url": "https://www.palyazat.gov.hu/api/download/6af6eb3af16fc08a5e0d9e07",
+  "document_date": "2026-11-13",
+  "rules": [
+   {
+    "quote": "rendelkeznek legalább egy lezárt (beszámoló alátámasztott), teljes (365 napot jelentő) üzleti évvel (az előtársaságként való működés időszaka ebbe nem számít bele)",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 1,
+    "quote_page": 6,
+    "requirement": "legalább 1 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "amely vállalkozásnak jelen projektjének az igényelt támogatása meghaladja a támogatási kérelem benyújtását megelőző jóváhagyott (közgyűlés, taggyűlés, illetve a tulajdonosok által jóváhagyott), lezárt, teljes, üzleti év éves beszámoló szerinti saját tőkéjének összegét;",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": 30000000,
+    "quote_page": 7,
+    "requirement": "legalább 30 000 000 Ft",
+    "derived_note": "Számított küszöb: legalább 30 M Ft támogatás, és a támogatás nem lehet több a saját tőkénél.",
+    "undecided_note": null
+   },
+   {
+    "quote": "amelyek, éves átlagos statisztikai állományi létszáma a támogatási kérelmek benyújtását megelőző lezárt, teljes, üzleti évben minimum 3 fő volt;",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": 3,
+    "quote_page": 6,
+    "requirement": "legalább 3 fő",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "3. Gazdálkodási formakód szerint támogatási kérelmet nyújthatnak be: • 113 Korlátolt felelősségű társaság • 114 Részvénytársaság • 116 Közkereseti társaság • 117 Betéti társaság 1.2. Ki nem nyújthat be támogatási kérelmet?",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "accepted": [
+     "company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 6,
+    "requirement": "gazdasági társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A fejlesztés megvalósulásának helyszíne a felhívás 4. és 5. értékelési szakaszában kizárólag Magyarország kevésbé fejlett régióiban lehet.",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "Budapest"
+    ],
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 43,
+    "requirement": "csak Budapesten kívül",
+    "derived_note": "A felhívás „kevésbé fejlett régiót” ír, és nem sorolja fel őket. A GINOP Plusz testvérfelhívások lábjegyzete szerint ezek Magyarország Budapesten kívüli régiói.",
+    "undecided_note": null
+   },
+   {
+    "quote": "amely vállalkozásnak jelen projektjének az igényelt támogatása meghaladja a támogatási kérelem benyújtását megelőző jóváhagyott (közgyűlés, taggyűlés, illetve a tulajdonosok által jóváhagyott), lezárt, teljes, üzleti év éves beszámoló szerinti saját tőkéjének összegét;",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": null,
+    "quote_page": 7,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "amely vállalkozásnak a projekt összköltsége az 1.-3. értékelési szakaszok esetében meghaladja a támogatási kérelem benyújtását megelőző (közgyűlés, taggyűlés, illetve a tulajdonosok által jóváhagyott) lezárt, teljes üzleti év éves beszámoló szerinti árbevételének 50 %-át, a 4.-5. értékelési szakaszok esetében meghaladja a támogatási kérelem benyújtását megelőző (közgyűlés, taggyűlés, illetve a tulajdonosok által jóváhagyott) lezárt, teljes üzleti év éves beszámoló szerinti árbevételének 100%-át;",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": 42857143,
+    "quote_page": 7,
+    "requirement": "legalább 42 857 143 Ft",
+    "derived_note": "Számított küszöb: legalább 30 M Ft támogatás, legfeljebb 70%-os arány, és a projekt költsége nem lehet több az éves árbevételnél. Nagyobb projekthez arányosan több árbevétel kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "A 651/2014/EU rendelet 1. sz. melléklete szerinti mikro-, és kisvállalkozások",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 6,
+    "requirement": "mikro- vagy kisvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "A kért támogatás nem lehet több a cég saját tőkéjénél: a 4. és 5. szakaszban ehhez legalább 30 millió Ft saját tőke kell.",
+    "condition": "equity"
+   },
+   {
+    "position": 2,
+    "sentence": "A fejlesztés helyszínét legalább 60 nappal a beadás előtt be kell jegyeztetni, és csak egy helyszínt adhatsz meg.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "A cég működésének megújítására jár, új termék fejlesztésére nem.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "Ne kezdd el a beadás előtt, mert a már megkezdett projektre nem jár támogatás; az előkészítés még nem számít kezdésnek.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "KEHOP_PLUSZ-4.1.6-25",
+  "document_url": "https://www.palyazat.gov.hu/api/download/693a67f1e1926939db370d0d",
+  "document_date": "2025-12-11",
+  "rules": [
+   {
+    "quote": "melyek rendelkeznek legalább egy teljes lezárt üzleti évvel.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 1,
+    "quote_page": 6,
+    "requirement": "legalább 1 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "2. nehéz helyzetben lévő vállalkozás részére,",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 14,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "mikro-, kis és középvállalkozások, valamint víziközmű szolgáltató vállalkozások, melyek rendelkeznek legalább egy teljes lezárt üzleti évvel.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": null,
+    "quote_page": 6,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "231 egyéni vállalkozó és 228 egyéni cég",
+    "active": true,
+    "applies": true,
+    "refused": [],
+    "accepted": [
+     "company",
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 6,
+    "requirement": "gazdasági társaság, egyéni cég, egyéni vállalkozó vagy nonprofit társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "Azok a Projektek támogathatók, amelyek megvalósítására, azaz a Kölcsön felhasználására Magyarország területén, Budapesten kívül kerül sor.",
+    "active": true,
+    "applies": true,
+    "refused": [
+     "Budapest"
+    ],
+    "accepted": null,
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 6,
+    "requirement": "csak Budapesten kívül",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "Az igényelhető Kölcsönösszeg nem haladhatja meg a Kölcsönkérelem bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 666667,
+    "quote_page": 3,
+    "requirement": "legalább 666 667 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 10 M Ft, és legfeljebb az üzemi eredmény 15-szöröse lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "Az igényelhető Kölcsönösszeg nem haladhatja meg a Kölcsönkérelem bírálatát megelőző lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": null,
+    "quote_page": 3,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "mikro-, kis és középvállalkozások, valamint víziközmű szolgáltató vállalkozások, melyek rendelkeznek legalább egy teljes lezárt üzleti évvel.",
+    "active": true,
+    "applies": true,
+    "refused": [],
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 6,
+    "requirement": "mikro-, kis- vagy középvállalkozás, vagy víziközmű-szolgáltató",
+    "derived_note": null,
+    "undecided_note": "hogy a cég víziközmű-szolgáltató-e"
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "A hitel legfeljebb az utolsó lezárt év üzemi eredményének 15-szöröse: a legkisebbhez is legalább 666 667 Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "A fejlesztéssel legalább 30% energiát kell megtakarítanod, ezt szakértőnek kell igazolnia.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "Gáz-, szén- vagy vegyes tüzelésű fűtésre, hűtésre, melegvízre nem jár, hőszivattyúra pedig csak más fejlesztéssel együtt.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "A költségek legalább 10%-át saját pénzből kell állnod.",
+    "condition": null
+   }
+  ]
+ },
+ {
+  "call_code": "KEHOP_PLUSZ-5.1.0-26",
+  "document_url": "https://www.palyazat.gov.hu/api/download/6ae0b738e882f637d22ea4e4",
+  "document_date": "2026-10-27",
+  "rules": [
+   {
+    "quote": "mikro-, kis- és középvállalkozások, amelyek legalább 1 teljes lezárt üzleti évvel (beszámolóval alátámasztottan) rendelkeznek (melybe az előtársaságként való működés időszaka nem számít bele).",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "closed_years",
+    "min_value": 1,
+    "quote_page": 9,
+    "requirement": "legalább 1 teljes év",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "amely az uniós állami támogatási szabályok szerint nehéz helyzetben lévő vállalkozás;",
+    "active": false,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "equity",
+    "min_value": null,
+    "quote_page": 27,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "mikro-, kis- és középvállalkozások, amelyek legalább 1 teljes lezárt üzleti évvel (beszámolóval alátámasztottan) rendelkeznek (melybe az előtársaságként való működés időszaka nem számít bele).",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "headcount",
+    "min_value": null,
+    "quote_page": 9,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "• 231 Egyéni vállalkozó",
+    "active": true,
+    "applies": true,
+    "refused": [],
+    "accepted": [
+     "company",
+     "sole_company",
+     "sole_trader",
+     "nonprofit_company"
+    ],
+    "condition": "legal_form",
+    "min_value": null,
+    "quote_page": 9,
+    "requirement": "gazdasági társaság, egyéni cég, egyéni vállalkozó vagy nonprofit társaság",
+    "derived_note": null,
+    "undecided_note": "a pontos gazdálkodási forma"
+   },
+   {
+    "quote": "A Projekt megvalósítás helyének (helyeinek) Baranya, Borsod-Abaúj-Zemplén, vagy Heves megye területén kell lennie.",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "Baranya",
+     "Borsod-Abaúj-Zemplén",
+     "Heves"
+    ],
+    "condition": "location",
+    "min_value": null,
+    "quote_page": 9,
+    "requirement": "csak Baranya, Borsod-Abaúj-Zemplén vagy Heves",
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "A Hitelprogram keretében mindösszesen igényelhető Finanszírozási összeg nem haladhatja meg a Kölcsönkérelem bírálatát megelőző teljes lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": false,
+    "applies": true,
+    "refused": null,
+    "accepted": null,
+    "condition": "operating_result",
+    "min_value": 333334,
+    "quote_page": 5,
+    "requirement": "legalább 333 334 Ft",
+    "derived_note": "Számított küszöb: a kérhető összeg legalább 5 M Ft, és legfeljebb az üzemi eredmény 15-szöröse lehet. Nagyobb összeghez arányosan nagyobb eredmény kell.",
+    "undecided_note": null
+   },
+   {
+    "quote": "A Hitelprogram keretében mindösszesen igényelhető Finanszírozási összeg nem haladhatja meg a Kölcsönkérelem bírálatát megelőző teljes lezárt pénzügyi év üzemi eredményének tizenötszörösét.",
+    "active": true,
+    "applies": false,
+    "refused": null,
+    "accepted": null,
+    "condition": "revenue",
+    "min_value": null,
+    "quote_page": 5,
+    "requirement": null,
+    "derived_note": null,
+    "undecided_note": null
+   },
+   {
+    "quote": "mikro-, kis- és középvállalkozások, amelyek legalább 1 teljes lezárt üzleti évvel (beszámolóval alátámasztottan) rendelkeznek (melybe az előtársaságként való működés időszaka nem számít bele).",
+    "active": true,
+    "applies": true,
+    "refused": null,
+    "accepted": [
+     "micro",
+     "small",
+     "medium"
+    ],
+    "condition": "size",
+    "min_value": null,
+    "quote_page": 9,
+    "requirement": "mikro-, kis- vagy középvállalkozás",
+    "derived_note": null,
+    "undecided_note": null
+   }
+  ],
+  "checks": [
+   {
+    "position": 1,
+    "sentence": "Az összeg legfeljebb az utolsó lezárt év üzemi eredményének 15-szöröse: a legkisebbhez is legalább 333 334 Ft eredmény kell.",
+    "condition": "operating_result"
+   },
+   {
+    "position": 2,
+    "sentence": "Technológiaváltásnál kevesebb üvegházgáz, energiahatékonyságnál legalább 30% megtakarítás, zöld bővítésnél a munkahelyek megtartása kell.",
+    "condition": null
+   },
+   {
+    "position": 3,
+    "sentence": "Gázzal, olajjal vagy szénnel működő berendezés vételére nem jár.",
+    "condition": null
+   },
+   {
+    "position": 4,
+    "sentence": "A költségek legalább 10%-át saját pénzből kell állnod.",
+    "condition": null
+   }
+  ]
+ }
+]

@@ -8,6 +8,8 @@ import { Button } from 'react-native-paper';
 import { ActionPlanScreen } from '../ActionPlanScreen';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 
+jest.mock('../../hooks/usePlanEligibility', () => ({ usePlanEligibility: () => () => null }));
+jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 const mockGenerate = jest.fn();
 const mockRunning = jest.fn();
 let mockPlan: { plans: unknown[]; loading: boolean; error: string | null };

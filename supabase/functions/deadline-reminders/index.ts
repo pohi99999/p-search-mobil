@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { handleReminders } from '../_shared/reminders-handler.ts';
 import type { DigestGrant } from '../_shared/digest.ts';
+import { type GrantWindow, loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 import type { ReminderItem } from '../_shared/reminders.ts';
 
 /**
@@ -15,14 +16,17 @@ import type { ReminderItem } from '../_shared/reminders.ts';
  * Deploy with verify_jwt = false (no user JWT in a cron call; the scheduler secret is checked inside).
  */
 
-const GRANT_COLUMNS = 'id, title, provider, grant_type, amount_min, amount_max, deadline, source_closed_at';
+const GRANT_COLUMNS = 'id, title, provider, grant_type, amount_min, amount_max, deadline, source_closed_at, source_url';
 const MAX_RECIPIENTS_PER_RUN = 500;
 
-serve((req) => {
+export function handler(req: Request): Promise<Response> {
   const env = (name: string) => Deno.env.get(name);
   const admin = createClient(env('SUPABASE_URL') ?? '', env('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // Read once per run, at the first recipient.
+  let windows: Promise<GrantWindow[]> | null = null;
+  const onWindow = async (g: DigestGrant): Promise<DigestGrant> => withGrantWindow(g, await (windows ??= loadGrantWindows(admin)));
 
   return handleReminders(req, {
     env,
@@ -39,7 +43,7 @@ serve((req) => {
     getFollowed: async (userId) => {
       const { data, error } = await admin.from('followed_grants').select(`grants(${GRANT_COLUMNS})`).eq('user_id', userId);
       if (error) throw new Error(error.message);
-      return ((data ?? []) as unknown as { grants: DigestGrant | null }[]).map((r) => r.grants).filter((g): g is DigestGrant => !!g);
+      return await Promise.all(((data ?? []) as unknown as { grants: DigestGrant | null }[]).map((r) => r.grants).filter((g): g is DigestGrant => !!g).map(onWindow));
     },
     getSent: async (userId) => {
       const { data, error } = await admin.from('email_reminders_sent').select('kind, ref').eq('user_id', userId);
@@ -75,4 +79,8 @@ serve((req) => {
       if (!res.ok) throw new Error(`resend ${res.status}`);
     },
   });
-});
+}
+
+if (import.meta.main) {
+  serve((req) => handler(req));
+}

@@ -14,6 +14,11 @@ import { refundDailyChat } from '../_shared/daily-search-refund.ts';
 import { openGrantCutoffIso } from '../_shared/matching.ts';
 import { companyContext as buildCompanyContext, type CompanyFields } from '../_shared/company-context.ts';
 import { chatProfileDecision, chatProfileId } from '../_shared/chat-profile.ts';
+import { answerPrompt, type GrantAnswer, grantAnswer, loadCallTexts } from '../_shared/eligibility-answer.ts';
+import { CLAIM_REMINDER, claimsEligibility } from '../_shared/eligibility-claims.ts';
+import { chatReply } from '../_shared/chat-reply.ts';
+import type { CallText, EligibilityProfile } from '../_shared/eligibility.ts';
+import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 import { matchOwnership } from '../_shared/match-ownership.ts';
 import { generateEmbedding } from '../_shared/gemini.ts';
 import {
@@ -43,6 +48,15 @@ export const CHAT_FAILED_TEXT = 'A chat most nem tudott válaszolni. Próbáld �
 export interface Deps {
   createClient: (url: string, key: string, options?: Record<string, unknown>) => SupabaseClient;
   env: (name: string) => string | undefined;
+}
+
+/** The reply in the model's JSON; the whole text when it is not JSON. */
+function replyOf(json: string): string {
+  try {
+    return String(JSON.parse(json.trim()).reply ?? '');
+  } catch {
+    return json;
+  }
 }
 
 const defaultDeps: Deps = {
@@ -220,6 +234,8 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     // 2. Pályázat adatainak lekérdezése (ha van ID)
     let grantContext = '';
     let discussedGrant: ChatGrant | null = null;
+    let eligibility: GrantAnswer | null = null;
+    let callTexts: CallText[] | null = null;
     if (match_id) {
       console.log(`Pályázati egyezés lekérdezése az adatbázisból: ${match_id}...`);
       const { data: match, error: matchDbError } = await supabaseClient
@@ -233,7 +249,10 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       }
 
       if (match?.grants) {
-        discussedGrant = match.grants as ChatGrant;
+        const [windows, calls] = await Promise.all([loadGrantWindows(supabaseClient), loadCallTexts(supabaseClient)]);
+        callTexts = calls;
+        discussedGrant = withGrantWindow(match.grants as ChatGrant, windows);
+        eligibility = grantAnswer(discussedGrant, calls, companyProfile as EligibilityProfile | null);
         grantContext = chatGrantContext(discussedGrant);
         console.log('Pályázat kontextus sikeresen felépítve.');
       }
@@ -367,10 +386,11 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     if (hitIds.length > 0) {
       const { data: grantsList, error: grantsError } = await supabaseClient
         .from('grants')
-        .select('id, title, deadline, source_closed_at')
+        .select('id, title, deadline, source_closed_at, source_url')
         .in('id', hitIds);
       if (grantsError) console.error('Hiba a pályázatok lekérdezésekor:', grantsError);
-      for (const g of grantsList ?? []) grantsById.set(g.id, g as ChatGrant);
+      const windows = grantsList ? await loadGrantWindows(supabaseClient) : [];
+      for (const g of grantsList ?? []) grantsById.set(g.id, withGrantWindow(g as ChatGrant, windows));
     }
 
     const rag = buildRagContext({
@@ -391,6 +411,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       grant: grantContext,
       rag: ragContext,
       tasks: tasksContext,
+      eligibility: eligibility ? answerPrompt(eligibility) : '',
       profile: companyProfile,
     });
 
@@ -414,9 +435,9 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
     console.log('Gemini SDK model és config beállítása és hívás indítása...');
     // 8. Gemini API hívása a hivatalos GoogleGenerativeAI SDK-val
-    const model = genAI.getGenerativeModel({
+    const geminiModel = (systemInstruction: string) => genAI.getGenerativeModel({
       model: 'gemini-2.5-flash',
-      systemInstruction: systemPrompt,
+      systemInstruction,
       generationConfig: {
         temperature: 0.2,
         maxOutputTokens: 1000,
@@ -429,13 +450,19 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       role: c.role === 'user' ? 'user' as const : 'assistant' as const,
       text: c.parts.map((p) => p.text).join(''),
     }));
-    const replyJSONText = (await chatJson(systemPrompt, claudeTurns, async () => {
-      const result = await model.generateContent({
+    const ask = (system: string) => chatJson(system, claudeTurns, async () => {
+      const result = await geminiModel(system).generateContent({
         contents: geminiContents,
       });
       return result.response.text();
-    }, 1000)) || '{}';
+    }, 1000);
+    let replyJSONText = (await ask(systemPrompt)) || '{}';
     aiAnswered = true;
+    // One more try for a reply that claims eligibility; a failed one keeps the first.
+    if (claimsEligibility(replyOf(replyJSONText), eligibility)) {
+      console.warn('A válasz jogosultságot állított, újrakérdezés emlékeztetővel.');
+      replyJSONText = (await ask(`${systemPrompt}\n\n${CLAIM_REMINDER}`).catch(() => '')) || replyJSONText;
+    }
     console.log('Modell-hívás sikeresen lefutott.');
     console.log('Gemini nyers JSON válasz:', describeJsonText(replyJSONText));
 
@@ -470,6 +497,10 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
           if (!profileError) {
             databaseUpdated = true;
+            // The answer goes out with the result for the figures just saved, not for the old ones.
+            if (eligibility && discussedGrant) {
+              eligibility = grantAnswer(discussedGrant, callTexts, { ...companyProfile, ...updates } as EligibilityProfile);
+            }
             console.log('Cégprofil sikeresen frissítve az adatbázisban.');
           } else {
             console.error('Hiba a cégprofil frissítésekor az Edge Functionben:', profileError);
@@ -513,6 +544,8 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       // Fallback: Ha mégsem JSON jött vissza, a teljes szöveget küldjük el válaszként
       reply = replyJSONText;
     }
+
+    reply = chatReply(String(reply), message, eligibility, history);
 
     console.log('Kérés kiszolgálása sikeres. Küldött válasz:', describeText(reply));
     return new Response(

@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Banner, Button } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -325,6 +326,50 @@ describe('DocumentUploadScreen', () => {
     expect(bare.text()).toContain('Mára elérted a dokumentumfeltöltések keretét.');
   });
 
+  // Ellenőr 11294 (S11-S20): right on the screen, but no test held them.
+  describe('every refusal stays in the banner, where a screen reader hears it', () => {
+    const banner = (c: renderer.ReactTestRenderer) => c.root.findAll((n) => n.props.testID === 'document-upload-error')[0];
+    const inBanner = (c: renderer.ReactTestRenderer) => JSON.stringify(banner(c)?.findByType(Banner).props.children ?? null);
+    const pick = (asset: object) =>
+      (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file://a', base64: 'x', ...asset }] });
+
+    it('announced as an alert, with buttons of 44 px', async () => {
+      const { component } = await upload();
+      // Only the two values: a failed assertion on the whole props would print the native tree and crash jest.
+      const { accessibilityRole, accessibilityLiveRegion } = banner(component).props;
+      expect([accessibilityRole, accessibilityLiveRegion]).toEqual(['alert', 'assertive']);
+      const actions = component.root.findByType(Banner).props.actions as { contentStyle: object }[];
+      expect(actions.map((a) => StyleSheet.flatten(a.contentStyle))).toEqual([{ minHeight: 44 }, { minHeight: 44 }]);
+    });
+
+    it('a 200 answer that says it failed', async () => {
+      const { component } = await upload({ answer: { data: { success: false, error: 'belső szöveg' }, error: null } });
+      expect(inBanner(component)).toContain('Nem sikerült feldolgozni a dokumentumot');
+      expect(inBanner(component)).not.toContain('belső szöveg');
+    });
+
+    it.each([
+      ['an unsupported type', { name: 'a.txt', mimeType: 'text/plain' }, 'Nem támogatott fájltípus.'],
+      ['a file over the cap', { name: 'a.pdf', mimeType: 'application/pdf', size: MAX_DOCUMENT_BYTES + 1 }, DOCUMENT_TOO_LARGE_MESSAGE],
+    ])('%s', async (_name, asset, expected) => {
+      pick(asset);
+      const { component } = await upload();
+      expect(inBanner(component)).toContain(expected);
+    });
+
+    it('a missing company profile', async () => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: false });
+      const { component } = await upload();
+      expect(inBanner(component)).toContain('először töltsd ki a cégprofilt');
+    });
+
+    it('a 429 whose body is not JSON still names the daily cap', async () => {
+      const error = Object.assign(new Error('x'), { context: { status: 429, json: () => Promise.reject(new SyntaxError('Unexpected token')) } });
+      const { component } = await upload({ answer: { data: null, error } });
+      expect(inBanner(component)).toContain('Mára elérted a dokumentumfeltöltések keretét.');
+    });
+  });
+
   // Round 12-10, B1: the figures are shown first, and only the user's Save writes the profile.
   describe('review before saving', () => {
     const extracted = {
@@ -344,7 +389,11 @@ describe('DocumentUploadScreen', () => {
     beforeEach(() => {
       const stored = { ...profile, yearly_revenue: 7500001, ebitda: 905000, raw_ocr_json: { document_year: 2025 } };
       written = { data: [stored], error: null };
-      eq = jest.fn(() => ({ select: () => Promise.resolve(written) }));
+      // Like PostgREST: without a list the whole row comes back, with one only its columns.
+      const asked = (columns?: string) => Array.isArray(written.data) && columns && columns !== '*'
+        ? { ...written, data: written.data.map((row: object) => Object.fromEntries(Object.entries(row).filter(([k]) => columns.split(',').includes(k)))) }
+        : written;
+      eq = jest.fn(() => ({ select: (columns?: string) => Promise.resolve(asked(columns)) }));
       update = jest.fn(() => ({ eq }));
       (supabase.from as jest.Mock).mockReturnValue({ update });
       // Like the real context: what the save puts in is what the screen reads next.
@@ -374,6 +423,12 @@ describe('DocumentUploadScreen', () => {
       expect(trackCalls('document_uploaded')).toEqual([['document_uploaded', { ok: true }]]);
     });
 
+    it('the revenue of a profile that only a statement filled is shown as the current one', async () => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: { ...profile, yearly_revenue: null, net_revenue: 7777000 }, loading: false, setProfile });
+      const { text } = await upload({ answer: answer() });
+      expect(text()).toContain(`Most a profilodban: ${(7777000).toLocaleString('hu-HU')} Ft`);
+    });
+
     it('Save writes the corrected figures to the own profile, and the screen shows the stored row', async () => {
       const { component, text } = await upload({ answer: answer() });
       await type(component, 'revenue', '7 500 000');
@@ -393,6 +448,21 @@ describe('DocumentUploadScreen', () => {
       expect(text()).not.toContain('merleg.pdf');
       expect(trackCalls('profile_updated')).toEqual([['profile_updated', expect.objectContaining({ has_revenue: true, has_goals: true })]]);
       expect(metasOutsideWhitelist()).toEqual([]);
+    });
+
+    it('the operating result read from the statement can be corrected, once the profile has the column', async () => {
+      const withResult = answer({ extracted_data: { ...extracted, operating_result: 400000 } });
+      const before = await upload({ answer: withResult });
+      expect(byId(before.component, 'statement-field-operating')).toBeUndefined();
+      await tap(before.component, 'statement-save');
+      expect(update.mock.calls[0][0]).not.toHaveProperty('operating_result');
+
+      (useProfile as jest.Mock).mockReturnValue({ profile: { ...profile, operating_result: null }, loading: false, setProfile });
+      const after = await upload({ answer: withResult });
+      expect(byId(after.component, 'statement-field-operating').props.value).toBe((400000).toLocaleString('hu-HU'));
+      await type(after.component, 'operating', '-50 000');
+      await tap(after.component, 'statement-save');
+      expect(update.mock.calls[1][0]).toMatchObject({ operating_result: -50000, ebitda: 905000 });
     });
 
     it('a computed EBITDA says what it was made of, until the user writes their own', async () => {
@@ -444,6 +514,28 @@ describe('DocumentUploadScreen', () => {
       written = { data: [profile], error: null };
       await tap(component, 'statement-save');
       expect(text()).toContain('Amit a cégedről tudunk');
+    });
+
+    // Ellenőr 11349 (R19-R21): "Nem mentem" during a slow save would close the review while the write still lands.
+    it('while saving, neither a second Save nor "Nem mentem" can be pressed', async () => {
+      let finish!: (v: unknown) => void;
+      eq.mockReturnValue({ select: () => new Promise((resolve) => { finish = resolve; }) });
+      const { component, text } = await upload({ answer: answer() });
+      const disabled = () => ['statement-save', 'statement-cancel', 'statement-field-revenue'].map((id) => byId(component, id).props.disabled);
+      expect(disabled()).toEqual([false, false, false]);
+      await act(async () => { byId(component, 'statement-save').props.onPress(); });
+      expect(disabled()).toEqual([true, true, true]);
+      await act(async () => { finish(written); });
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(text()).toContain('Amit a cégedről tudunk');
+    });
+
+    it('a failed save is announced as an alert', async () => {
+      written = { data: [], error: null };
+      const { component } = await upload({ answer: answer() });
+      await tap(component, 'statement-save');
+      const alerts = component.root.findAll((n) => n.props.accessibilityRole === 'alert' && n.props.accessibilityLiveRegion === 'assertive');
+      expect(alerts.some((n) => n.findAll((c) => c.props.testID === 'statement-save-error').length > 0)).toBe(true);
     });
 
     it('"Nem mentem" writes nothing and brings the upload back', async () => {
@@ -510,6 +602,18 @@ describe('DocumentUploadScreen', () => {
       expect(text()).toContain('2024');
       expect(text()).toContain('Frissítem új beszámolóval');
       expect(text()).not.toContain('Tovább a kereséshez');
+    });
+
+    it('the operating result is among the figures only when the profile holds one, and it can be removed', async () => {
+      const without = await open({ ...profile, operating_result: null });
+      expect(without.text()).not.toContain('Üzemi eredmény');
+      const { component, text } = await open({ ...profile, operating_result: -70000 });
+      expect(text()).toContain('Üzemi eredmény');
+      expect(text()).toContain(`${(-70000).toLocaleString('hu-HU')} Ft`);
+      await tap(component, 'edit-figures');
+      await type(component, 'operating', '');
+      await tap(component, 'statement-save');
+      expect(update.mock.calls[0][0]).toHaveProperty('operating_result', null);
     });
 
     it('a profile without figures gets only the upload', async () => {

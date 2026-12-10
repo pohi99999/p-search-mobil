@@ -1,11 +1,14 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Text, TouchableRipple } from 'react-native-paper';
+import { Icon, Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { grantKindLabel } from '../lib/grantKind';
+import { AWAITS_SCORE } from '../lib/awaitingScore';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
-import { formatDeadline, type DeadlineInfo } from '../lib/deadline';
+import type { DeadlineInfo } from '../lib/deadline';
+import { grantDeadline } from '../lib/grantSchedule';
 import { shortAmount } from '../lib/timeline';
+import { unbreakableAmount } from './detail/GrantHero';
 import { GrantKindBadge } from './GrantKindBadge';
 import { scorePillColors } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
@@ -37,6 +40,8 @@ interface MatchCardProps {
 /** The day box's look by how close the deadline is: under 14 days warm red, within 30 saffron, else quiet. */
 export function dayBoxColors(info: DeadlineInfo, stale = false): { bg: string; fg: string } {
   if (info.tone === 'expired') return { bg: tokens.badSoft, fg: tokens.bad };
+  // Not open yet: there is nothing to hurry for, whatever its closing day is.
+  if (info.opens) return { bg: stale ? tokens.surface : tokens.surface2, fg: tokens.ink };
   if (info.tone === 'soon') return { bg: tokens.warnSoft, fg: tokens.warn };
   if (info.daysLeft !== undefined && info.daysLeft <= 30) return { bg: tokens.accentSoft, fg: tokens.accent };
   return { bg: stale ? tokens.surface : tokens.surface2, fg: tokens.ink };
@@ -45,6 +50,7 @@ export function dayBoxColors(info: DeadlineInfo, stale = false): { bg: string; f
 /** What the day box says, big and small, and how it is read out. */
 export function dayBoxText(info: DeadlineInfo): { big: string; small: string; spoken: string } {
   if (info.tone === 'expired') return { big: 'Lejárt', small: info.date ?? '', spoken: info.label };
+  if (info.opens) return { big: info.opens.short, small: 'nyílik', spoken: `Nyílik: ${info.opens.date}, beadási határidő: ${info.date ?? 'nincs megadva'}` };
   if (info.daysLeft === undefined) return { big: 'nincs', small: 'határidő', spoken: 'Nincs megadott határidő' };
   if (info.daysLeft === 0) return { big: 'ma', small: 'jár le', spoken: `Ma jár le, ${info.date}` };
   return { big: String(info.daysLeft), small: 'nap', spoken: `Még ${info.daysLeft} nap a beadásig, ${info.date}` };
@@ -60,20 +66,26 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
   const title = item.grants?.title || 'Ismeretlen pályázat';
   // Card 2428c38f: a match the latest scan did not re-score says so; its old score is not drawn as a bar.
   const stale = item.status === STALE_MATCH_STATUS;
-  const deadline = formatDeadline(item.grants?.deadline);
+  const deadline = grantDeadline(item.grants);
   const day = dayBoxText(deadline);
   const dayColors = dayBoxColors(deadline, stale);
   const amount = shortAmount(item.grants?.amount_min, item.grants?.amount_max);
   const kind = grantKindLabel(item.grants?.grant_type);
   const score = scorePillColors(item.match_score);
-  const staleLine = `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
+  // Round 12-10 (C3): a surely excluded grant says why instead of a percentage: the two together would contradict.
+  const excluded = item.exclusion_reason ?? null;
+  const waits = !excluded && item.awaits_score === true;
+  const unscored = !!excluded || waits;
+  const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
   // One name for the whole open area: what it shows, in reading order.
   const spoken = [
     isNew ? 'Új' : null,
     title,
     day.spoken,
     kind?.label,
-    stale ? staleLine : `Egyezés ${item.match_score}%`,
+    excluded,
+    stale ? staleLine : unscored ? null : `Egyezés ${item.match_score}%`,
+    waits ? AWAITS_SCORE : null,
     amount ? `Összeg: ${amount.spoken}` : null,
   ]
     .filter(Boolean)
@@ -120,7 +132,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
             </Text>
             <View style={styles.meta}>
               <GrantKindBadge grantType={item.grants?.grant_type} />
-              {stale ? null : (
+              {stale || unscored ? null : (
                 <View style={styles.score} testID="match-score">
                   <Text variant="labelLarge" style={[styles.scoreText, { color: score.fg }]}>
                     {item.match_score}%
@@ -136,6 +148,19 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
                 </Text>
               ) : null}
             </View>
+            {excluded ? (
+              <View style={styles.excluded} testID="match-excluded">
+                <Icon source="alert-circle-outline" size={18} color={tokens.warn} />
+                <Text variant="bodyMedium" style={styles.excludedText}>
+                  {unbreakableAmount(excluded)}
+                </Text>
+              </View>
+            ) : null}
+            {waits ? (
+              <Text variant="bodyMedium" style={styles.staleLine} testID="match-awaits-score">
+                {AWAITS_SCORE}
+              </Text>
+            ) : null}
             {stale ? (
               <Text variant="bodySmall" style={styles.staleLine} testID="match-stale-line">
                 {staleLine}
@@ -264,6 +289,14 @@ const styles = StyleSheet.create({
   },
   staleLine: {
     color: tokens.ink2,
+  },
+  excluded: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  excludedText: {
+    flex: 1,
+    color: tokens.ink,
   },
   // The two 44 px icons at the card's bottom right, under the open area.
   feedback: {

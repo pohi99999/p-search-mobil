@@ -1,4 +1,4 @@
-import { fetchGrantFreshness } from '../grantFreshness';
+import { fetchGrantFreshness, fetchGrantsCheckedAt } from '../grantFreshness';
 import { freshnessLine, newMatchesLine } from '../homeStatusText';
 
 type Result = { data?: unknown; count?: number | null; error?: unknown };
@@ -6,6 +6,7 @@ type Result = { data?: unknown; count?: number | null; error?: unknown };
 const mockCalls: { kind: 'latest' | 'open'; args: unknown[][] }[] = [];
 let mockLatest: Result = {};
 let mockOpen: Result = {};
+const mockRpc = jest.fn();
 
 // A chain that records its mockCalls and resolves to the result of the read it builds.
 function mockChain(kind: 'latest' | 'open') {
@@ -25,6 +26,7 @@ function mockChain(kind: 'latest' | 'open') {
 
 jest.mock('../supabase', () => ({
   supabase: {
+    rpc: (...a: unknown[]) => mockRpc(...a),
     from: jest.fn(() => {
       // The first from() of a call is the latest-change read, the second the open count.
       return mockChain(mockCalls.length % 2 === 0 ? 'latest' : 'open');
@@ -60,6 +62,25 @@ describe('grantFreshness (round 11-21 #4)', () => {
   ])('%s: null, the line is not shown', async (_name, arrange) => {
     arrange();
     await expect(fetchGrantFreshness()).resolves.toBeNull();
+  });
+
+  it('the last successful check: the database time, and null for none, an error or a broken answer', async () => {
+    mockRpc.mockResolvedValueOnce({ data: '2026-12-10T05:24:00+00:00', error: null });
+    await expect(fetchGrantsCheckedAt()).resolves.toBe('2026-12-10T05:24:00+00:00');
+    expect(mockRpc).toHaveBeenCalledWith('grants_checked_at');
+    for (const answer of [{ data: null, error: null }, { data: 'nope', error: null }, { data: '2026-12-10T05:24:00Z', error: { code: 'PGRST202' } }]) {
+      mockRpc.mockResolvedValueOnce(answer);
+      await expect(fetchGrantsCheckedAt()).resolves.toBeNull();
+    }
+    mockRpc.mockRejectedValueOnce(new Error('network'));
+    await expect(fetchGrantsCheckedAt()).resolves.toBeNull();
+  });
+
+  it('the line shows the last check, and the latest change only when the check is unknown', async () => {
+    mockRpc.mockResolvedValueOnce({ data: '2026-12-10T05:24:00Z', error: null });
+    await expect(fetchGrantFreshness()).resolves.toEqual({ updatedAt: '2026-12-10T05:24:00Z', openCount: 52 });
+    mockRpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } });
+    await expect(fetchGrantFreshness()).resolves.toEqual({ updatedAt: '2026-11-21T09:07:00Z', openCount: 52 });
   });
 
   it('the texts', () => {

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { track } from '../services/events';
 import { ActionPlan, ActionTask, ActionTaskStatus } from '../types/database';
 import { getErrorMessage } from '../utils/error';
+import { sortTasksByDue } from '../lib/taskDue';
 
 /** Asks the server for the plan; throws the server's Hungarian text where it has one. */
 async function requestPlan(businessProfileId: string, matchId: string | string[]) {
@@ -99,7 +100,8 @@ export const useActionPlan = (businessProfileId?: string) => {
           (acc, planRow) => {
             const { action_tasks, ...plan } = planRow as ActionPlan & { action_tasks: ActionTask[] | null };
             acc.parsedPlans.push(plan);
-            acc.tasksMap[plan.id] = action_tasks || [];
+            // by due date when every step has one (round 12-09), else the plan's own order
+            acc.tasksMap[plan.id] = sortTasksByDue(action_tasks || []);
             return acc;
           },
           { parsedPlans: [] as ActionPlan[], tasksMap: {} as Record<string, ActionTask[]> }
