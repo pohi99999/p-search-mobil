@@ -130,7 +130,7 @@ describe('ActionPlanScreen', () => {
       error: null,
       refetch: jest.fn(),
       updateTaskStatus: mockUpdateTaskStatus,
-      generatePlanForMatch: jest.fn(),
+      generatePlanForMatch: jest.fn(), isPlanRunning: jest.fn(),
     });
 
     const { SafeAreaProvider } = require('react-native-safe-area-context');
@@ -168,7 +168,7 @@ describe('ActionPlanScreen', () => {
   // Card 269fdd5f: the Copilot chat entry point, bound to this screen's match.
   it('offers "Kérdezz a Copilottól" for a match and opens the chat with that matchId', async () => {
     (useActionPlan as jest.Mock).mockReturnValue({
-      plans: [], tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(),
+      plans: [], tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(), isPlanRunning: jest.fn(),
     });
     const mockNavigate = jest.fn();
     const { SafeAreaProvider } = require('react-native-safe-area-context');
@@ -194,7 +194,7 @@ describe('ActionPlanScreen', () => {
     (useActionPlan as jest.Mock).mockReturnValue({
       plans: [{ id: 'plan-1', match_id: 'match-1', title: 'Plan 1', created_at: new Date().toISOString() }],
       tasks: { 'plan-1': [{ id: 'task-1', plan_id: 'plan-1', status: 'in_progress', title: 'Task 1' }] },
-      loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(),
+      loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(), isPlanRunning: jest.fn(),
     });
     const mockNavigate = jest.fn();
     const { SafeAreaProvider } = require('react-native-safe-area-context');
@@ -219,7 +219,7 @@ describe('ActionPlanScreen', () => {
 
   it('shows no Copilot button without a match (the chat needs a grant to talk about)', async () => {
     (useActionPlan as jest.Mock).mockReturnValue({
-      plans: [], tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(),
+      plans: [], tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(), isPlanRunning: jest.fn(),
     });
     const { SafeAreaProvider } = require('react-native-safe-area-context');
     let component: renderer.ReactTestRenderer;
@@ -242,7 +242,7 @@ describe('ActionPlanScreen', () => {
       error: null,
       refetch: jest.fn(),
       updateTaskStatus: jest.fn(),
-      generatePlanForMatch: jest.fn(),
+      generatePlanForMatch: jest.fn(), isPlanRunning: jest.fn(),
     });
 
     const mockGoBack = jest.fn();
@@ -283,7 +283,7 @@ describe('ActionPlanScreen', () => {
       error: null,
       refetch: jest.fn(),
       updateTaskStatus: jest.fn(),
-      generatePlanForMatch: mockGeneratePlanForMatch,
+      generatePlanForMatch: mockGeneratePlanForMatch, isPlanRunning: jest.fn(),
     });
 
     const { SafeAreaProvider } = require('react-native-safe-area-context');

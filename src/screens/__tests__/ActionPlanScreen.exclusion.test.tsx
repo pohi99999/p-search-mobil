@@ -5,24 +5,29 @@ import React, { useState as mockUseState } from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActionPlanScreen } from '../ActionPlanScreen';
+import { MAX_ACTION_FONT_SCALE } from '../../components/detail/EligibilityPanel';
 import { saveEligibilityAnswers } from '../../lib/eligibilityData';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 import type { BusinessProfile } from '../../types/database';
 
 const link = (code: string) => ({ source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=${code}` });
 let mockCalls: unknown[];
+const mockReadMatches = jest.fn();
 const mockGrants = { m1: link('KEHOP_PLUSZ-5.1.0-26'), m2: link('GINOP_PLUSZ-2.1.3-24'), m3: link('NEM_OLVASTUK-1') };
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../utils/documentGenerator', () => ({ generateAndSharePDF: jest.fn() }));
 jest.mock('../../lib/eligibilityData', () => ({
   ...jest.requireActual('../../lib/eligibilityData'),
   fetchCallTexts: async () => mockCalls,
-  fetchMatchGrants: async () => mockGrants,
+  fetchMatchGrants: async (ids: string[]) => {
+    mockReadMatches(ids);
+    return mockGrants;
+  },
   saveEligibilityAnswers: jest.fn(),
 }));
 const mockPlans = ['m1', 'm2', 'm3'].map((m, i) => ({ id: `p${i + 1}`, match_id: m, title: `Terv ${m}`, ai_context: {}, created_at: '2026-12-01T00:00:00Z' }));
 jest.mock('../../hooks/useActionPlan', () => ({
-  useActionPlan: () => ({ plans: mockPlans, tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn() }),
+  useActionPlan: () => ({ plans: mockPlans, tasks: {}, loading: false, error: null, refetch: jest.fn(), updateTaskStatus: jest.fn(), generatePlanForMatch: jest.fn(), isPlanRunning: () => false }),
 }));
 let mockStart: BusinessProfile;
 jest.mock('../../context/ProfileContext', () => ({
@@ -60,6 +65,7 @@ describe('a saved plan of a call that rules the company out', () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: new Date(2026, 11, 10, 10) });
     mockCalls = CALLS;
+    mockReadMatches.mockReset();
     (saveEligibilityAnswers as jest.Mock).mockReset();
   });
   afterEach(() => { act(() => tree.unmount()); jest.useRealTimers(); });
@@ -86,6 +92,51 @@ describe('a saved plan of a call that rules the company out', () => {
     expect(saveEligibilityAnswers).toHaveBeenCalledWith('b1', { project_county: 'Heves' });
     expect(host('plan-exclusion')).toHaveLength(0);
     expect(strings(tree.root)).toContain('Mentettük a cégprofilodba.');
+  });
+
+  // Ellenőr 11500: four ways the band could go wrong that no test saw.
+  it('an answer that still rules the company out closes the question, and the new reason stands there', async () => {
+    (saveEligibilityAnswers as jest.Mock).mockResolvedValue(company({ project_county: 'Vas' }));
+    await open(ZALA, 'm1');
+    await press('plan-exclusion-fix');
+    const form = host('eligibility-question-project_county')[0];
+    await act(async () => { form.findAll((n) => n.props.testID === 'eligibility-option-Vas' && typeof n.props.onPress === 'function')[0].props.onPress(); });
+    expect(text('plan-exclusion-text')).toMatch(/Vas\)$/);
+    expect(host('eligibility-question-project_county')).toHaveLength(0);
+    expect(strings(host('plan-exclusion')[0])).toContain('Pontosítsd a cégprofilt');
+  });
+
+  it('the button says what it does next: correct, then cancel', async () => {
+    await open(ZALA, 'm1');
+    expect(strings(host('plan-exclusion')[0])).not.toContain('Mégse');
+    await press('plan-exclusion-fix');
+    expect(strings(host('plan-exclusion')[0])).toContain('Mégse');
+    expect(strings(host('plan-exclusion')[0])).not.toContain('Pontosítsd a cégprofilt');
+  });
+
+  it('an amount in the reason does not break between its digits, and the long button stops growing in time', async () => {
+    await open(company({ yearly_revenue: 5_000_000 }), 'm2');
+    const reason = host('plan-exclusion-text').map(strings).join('');
+    expect(reason).toMatch(/5\u00a0000\u00a0000\u00a0Ft/);
+    expect(reason).not.toMatch(/\d \d|\d Ft/);
+    const fix = tree.root.findAll((n) => n.props.testID === 'plan-exclusion-fix' && typeof n.props.onPress === 'function')[0];
+    expect(fix.props.maxFontSizeMultiplier).toBe(MAX_ACTION_FONT_SCALE);
+  });
+
+  it("the page title stops growing before it pushes the Copilot button off a 320 px screen", async () => {
+    await open(ZALA, 'm1');
+    const title = tree.root.findAll((n) => n.props.role === 'heading' && n.props['aria-level'] === 1 && n.props.maxFontSizeMultiplier)[0];
+    expect(strings(title)).toBe('Pályázati felkészülés');
+    expect(title.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.5);
+  });
+
+  it("only the shown plans' calls are read: one plan asks for one", async () => {
+    await open(ZALA, 'm1');
+    expect(mockReadMatches.mock.calls).toEqual([[['m1']]]);
+    act(() => tree.unmount());
+    mockReadMatches.mockReset();
+    await open(ZALA);
+    expect(mockReadMatches.mock.calls).toEqual([[['m1', 'm2', 'm3']]]);
   });
 
   it('a value of the company form opens that form', async () => {

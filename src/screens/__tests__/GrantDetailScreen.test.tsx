@@ -522,6 +522,43 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
     }
   });
 
+  // Round 12-10 (Marveen 11533)
+  describe('a call we have not read', () => {
+    const URL = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=NINCS-1.1.1-26';
+    const SENTENCE = 'Ennél a kiírásnál a feltételeket még nem ellenőriztük. A beadás előtt nézd meg a hivatalos kiírást.';
+    beforeEach(() => at('Zala'));
+
+    it('says so in the place of the check, and opens the official call', async () => {
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+      const { tree, text, byTestId } = await renderScreen(makeMatch({ source_url: URL }));
+      expect(text).toContain(SENTENCE);
+      expect(text).toContain(AI_TEXT);
+      expect(has(tree, 'eligibility-panel')).toBe(false);
+      await act(async () => { byTestId('grant-detail-unread-source').props.onPress(); });
+      expect(openURL).toHaveBeenCalledWith(URL);
+      openURL.mockRestore();
+    });
+
+    it('without a link there is the sentence, and no button', async () => {
+      const { tree, text } = await renderScreen(makeMatch({ source_url: null }));
+      expect(text).toContain(SENTENCE);
+      expect(has(tree, 'grant-detail-unread-source')).toBe(false);
+    });
+
+    it('says nothing when: the call is read, the calls could not be read, the grant is closed, the last search did check it, there is no profile', async () => {
+      const shows = async (m: ReturnType<typeof makeMatch>) => has((await renderScreen(m)).tree, 'grant-detail-unread');
+      expect(await shows(makeMatch(grant))).toBe(false);
+      expect(await shows(makeMatch({ source_url: URL, deadline: '2020-01-01T00:00:00Z' }))).toBe(false);
+      expect(await shows({ ...makeMatch({ source_url: URL }), match_score: 0, match_reasoning: STORED })).toBe(false);
+      (useProfile as jest.Mock).mockReturnValue({ setProfile, profile: null });
+      expect(await shows(makeMatch({ source_url: URL }))).toBe(false);
+      at('Zala');
+      (supabase as any).from = () => ({ select: async () => ({ data: null, error: { message: 'x' } }) });
+      resetCallTextsForTest();
+      expect(await shows(makeMatch({ source_url: URL }))).toBe(false);
+    });
+  });
+
   it('excluded, but a plan was made before: it still opens', async () => {
     at('Zala');
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });

@@ -66,6 +66,33 @@ Deno.test("the model's own copy of the result goes, ours stands", () => {
   assertEquals(chatReply('Kizáró ok: éves árbevétel', ASK, EXCLUDED, []), lead);
 });
 
+// The live answer of 2026-12-10: the result in front, then the same once more in the model's order of words.
+Deno.test("the model's near copy of the result goes too", () => {
+  const { clear, excluded, unknown, unread } = ALL;
+  const day = answerLead(clear).match(/\d{4}\. \d{2}\. \d{2}/)![0];
+  assertEquals(chatReply(`Az ellenőrzés a felhívás ${day}-i szövege alapján ezekben a feltételekben nem talált kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`);
+  assertEquals(chatReply(`Ezekben a feltételekben nem találtunk kizáró okot. A felhívás szövege alapján nem találtunk kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`, 'twice');
+  assertEquals(chatReply(`Az ellenőrzött feltételekben továbbra sem találtunk kizáró okot. ${REST}`, ASK, clear, [turn(answerLead(clear))]), `${shortLead(clear)}\n\n${REST}`);
+  for (const [a, t] of [
+    [clear, 'Nem találtunk kizáró okot, de a digitális felmérést ki kell töltened a beadás előtt.'],
+    [clear, 'Nem ellenőriztük a korábbi támogatásaidat.'],
+    [excluded, 'A kizáró ok megszűnik, ha a következő beszámolódban nagyobb lesz a bevétel.'],
+    [excluded, 'A kizáró ok az árbevétel, amelynek 99 000 000 Ft a küszöbe.'],
+    [excluded, 'Az éves árbevétel a felhívás szövegében is benne van.'],
+    [excluded, 'Éves árbevétel!'],
+    [unknown, 'Az hiányzik még, hogy a beszámolódat feltöltsd a profilodba.'],
+    [unread, 'A kizáró okok listája a felhívás 4. fejezetében van.'],
+  ] as const) assertEquals(chatReply(`${t} ${REST}`, ASK, a, []), `${answerLead(a)}\n\n${t} ${REST}`, 'says more than ours');
+});
+
+Deno.test('a table goes out as a list, with or without a result in front', () => {
+  const table = 'Így áll:\n\n| Önerő | Mérték |\n|---|---|\n| Legalább | 30% |\n\nEnnyi.';
+  const list = 'Így áll:\n\n- **Legalább:** 30%\n\nEnnyi.';
+  assertEquals(chatReply(table, 'Mikor zárul?', null, []), list);
+  assertEquals(chatReply(table, 'Mikor zárul?', ALL.clear, []), list);
+  assertEquals(chatReply(table, ASK, ALL.clear, []), `${answerLead(ALL.clear)}\n\n${list}`);
+});
+
 Deno.test('a claim goes out of the answer; when too little is left, our whole text is the answer', () => {
   assertEquals(chatReply(`A létszámod megfelelő. ${REST}`, 'Mikor zárul?', EXCLUDED, []), `${answerLead(EXCLUDED)}\n\n${REST}`);
   assertEquals(chatReply(`Részt vehetsz benne. ${REST}`, 'Mikor zárul?', EXCLUDED, []), `${answerLead(EXCLUDED)}\n\n${REST}`, 'a claim alone brings the lead');
@@ -76,4 +103,36 @@ Deno.test('a claim goes out of the answer; when too little is left, our whole te
   assertEquals(chatReply('Megfelelsz.', ASK, null, []), chatAnswerText(null));
   assertEquals(chatReply(`Megfelelsz. ${REST}`, ASK, null, []), `${chatAnswerText(null)}\n\n${REST}`);
   assert(!claimsEligibility(chatAnswerText(null)));
+});
+
+// The live answer of 2026-12-10 with made-up figures (Marveen 11545): its judging cells are right and in our words.
+Deno.test('the live table: told once, every right cell stays, no orphan point', () => {
+  const call = CALLS.find((c) => c.call_code === 'DIMOP_PLUSZ-1.2.3/A-24')!;
+  const a = grantAnswer(
+    { source_url: `https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=${encodeURIComponent(call.call_code)}` },
+    [{ ...call, rules: call.rules.map((r) => (r.condition === 'equity' ? { ...r, active: true } : r)) }], FULL, NOW,
+  )!;
+  assertEquals([a.verdict, a.results.find((r) => r.condition === 'equity')?.answer], ['nothing_found', 'no_condition']);
+  const none = 'Nincs ilyen feltétel';
+  const points = [
+    '- **Digitális érettségi felmérés:** csak nagyon alacsony vagy alacsony eredménnyel pályázhatsz. Ezt még nem ellenőriztük, a felmérést el kell végezned.',
+    '- **Megvalósítás helye:** a fejlesztés helyszínének legalább egy éve bejegyzettnek kell lennie. Ezt nem ellenőriztük, a bejegyzés dátumát még meg kell nézned.',
+  ].join('\n');
+  const reply = [
+    'Az ellenőrzés a felhívás 2024. 12. 06-i szövege alapján ezekben a feltételekben nem talált kizáró okot.', '',
+    '| Feltétel | Kiírás | Cég adata | Eredmény |', '|---|---|---|---|',
+    '| Éves árbevétel | Legalább 3 000 000 Ft | 90 000 000 Ft | Nem találtunk kizáró okot |',
+    `| Létszám | ${none} | 4 fő | ${none} a felhívásban |`, `| Saját tőke | ${none} | – | ${none} a felhívásban |`, '',
+    'Ezt még nézd meg (a táblán kívüli feltételek):', points,
+    '- Ha még nem kaptál ebből támogatást, pályázhatsz. Ezt nem ellenőriztük.', '',
+    'Ha új árbevételt vagy létszámot adsz meg, az ellenőrzést újraszámoljuk.',
+  ].join('\n');
+  assertEquals(chatReply(reply, 'Megfelel a cégem a feltételeknek?', a, []), [
+    answerLead(a), '',
+    '- **Éves árbevétel:** Kiírás: Legalább 3 000 000 Ft; Cég adata: 90 000 000 Ft; Eredmény: Nem találtunk kizáró okot',
+    `- **Létszám:** Kiírás: ${none}; Cég adata: 4 fő; Eredmény: ${none} a felhívásban`,
+    `- **Saját tőke:** Kiírás: ${none}; Cég adata: –; Eredmény: ${none} a felhívásban`, '',
+    'Ezt még nézd meg (a táblán kívüli feltételek):', points, '',
+    'Ha új árbevételt vagy létszámot adsz meg, az ellenőrzést újraszámoljuk.',
+  ].join('\n'));
 });

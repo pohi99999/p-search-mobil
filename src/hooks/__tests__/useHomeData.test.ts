@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import { waitFor } from '@testing-library/react-native';
 import { renderHook, act } from '../../test-utils/renderHook';
@@ -115,6 +116,110 @@ describe('useHomeData', () => {
 
     (supabase.from as jest.Mock).mockImplementation(mockFrom);
   };
+
+  // Round 12-10 (B2): the documents' "search with the new data" button opens the home with { search: true }.
+  describe('a search asked for by another screen', () => {
+    const searches = () => (supabase.functions.invoke as jest.Mock).mock.calls.filter(([fn]: [string]) => fn === 'match-grants');
+    const answer = () => Promise.resolve({ data: { matches_found: 1, candidates_considered: 12 }, error: null });
+    const searchedUser = { id: 'test-user-id', last_scan_at: '2026-12-01T00:00:00Z' };
+    // The route of a mounted home: setParams clears the request and renders again, as the navigator does.
+    const mountHome = (requested: boolean) => {
+      let set: (v: boolean) => void = () => {};
+      const navigation: any = {
+        replace: jest.fn(),
+        navigate: jest.fn(),
+        setParams: jest.fn((p: { search?: boolean }) => set(p.search === true)),
+      };
+      const { result } = renderHook(() => {
+        const [search, setSearch] = useState(requested);
+        set = setSearch;
+        return useHomeData(navigation, search);
+      });
+      return { navigation, result, ask: () => set(true) };
+    };
+    const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
+
+    it('starts one manual search once the data is loaded, clears the request, and a reload does not repeat it', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { navigation, result } = mountHome(true);
+      expect(searches()).toHaveLength(0);
+      await waitFor(() => expect(result.current.lastSearch).not.toBeNull());
+      expect(searches()).toEqual([['match-grants', { body: { business_profile_id: 'test-business-id' } }]]);
+      expect((track as jest.Mock).mock.calls.filter(([e]: [string]) => e === 'search_start')).toEqual([['search_start', { trigger: 'manual' }]]);
+      expect(navigation.setParams).toHaveBeenCalledTimes(1);
+      expect(navigation.setParams).toHaveBeenCalledWith({ search: undefined });
+      await act(async () => { await result.current.fetchData(); });
+      await settle();
+      expect(searches()).toHaveLength(1);
+    });
+
+    it('without a request a company already searched gets no search', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      const { navigation, result } = mountHome(false);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await settle();
+      expect(searches()).toHaveLength(0);
+      expect(navigation.setParams).not.toHaveBeenCalled();
+    });
+
+    it('a company never searched gets one search, not the first one and the asked one', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, { id: 'test-user-id', last_scan_at: null }, null, []);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { result } = mountHome(true);
+      await waitFor(() => expect(result.current.lastSearch).not.toBeNull());
+      await settle();
+      expect(searches()).toHaveLength(1);
+    });
+
+    // The usual way: the tab bar keeps the home under the documents, so it is mounted and idle when the request comes.
+    it('asked on a home already open: one search starts, and a second request starts another', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { result, ask } = mountHome(false);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await settle();
+      expect(searches()).toHaveLength(0);
+      await act(async () => { ask(); });
+      await waitFor(() => expect(result.current.lastSearch).not.toBeNull());
+      await settle();
+      expect(searches()).toHaveLength(1);
+      await act(async () => { ask(); });
+      await settle();
+      expect(searches()).toHaveLength(2);
+    });
+
+    it('asked during a running search: the second starts when the first has ended', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      const release: ((v: unknown) => void)[] = [];
+      (supabase.functions.invoke as jest.Mock).mockImplementation((fn: string) =>
+        fn === 'match-grants' ? new Promise((resolve) => { release.push(resolve); }) : Promise.resolve({ data: {}, error: null }));
+      const { result, ask } = mountHome(false);
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => { void result.current.handleNewSearch(); });
+      await act(async () => { ask(); });
+      await settle();
+      expect(searches()).toHaveLength(1);
+      await act(async () => { release[0]({ data: { matches_found: 1, candidates_considered: 12 }, error: null }); });
+      await waitFor(() => expect(searches()).toHaveLength(2));
+      await act(async () => { release[1]({ data: { matches_found: 2, candidates_considered: 12 }, error: null }); });
+      await settle();
+      expect(searches()).toHaveLength(2);
+    });
+
+    it('a list that failed to load starts no search; after the retry it does', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser, { message: 'offline' } as any, null);
+      (supabase.functions.invoke as jest.Mock).mockImplementation(answer);
+      const { navigation, result } = mountHome(true);
+      await waitFor(() => expect(result.current.loadError).toBe('matches'));
+      await settle();
+      expect(searches()).toHaveLength(0);
+      expect(navigation.setParams).not.toHaveBeenCalled();
+      setupSupabaseMocks(null, mockBusinessProfile, searchedUser);
+      await act(async () => { await result.current.retryLoad(); });
+      await waitFor(() => expect(searches()).toHaveLength(1));
+    });
+  });
 
   describe('usage events (card [G2])', () => {
     const calls = (name: string) => (track as jest.Mock).mock.calls.filter(([e]: [string]) => e === name);
@@ -718,7 +823,7 @@ describe('useHomeData', () => {
     const { result } = renderHook(() => useHomeData(mockNavigation));
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => { await result.current.handleNewSearch(); });
-    expect(announce).toHaveBeenCalledWith('A cégprofilodhoz legközelebb álló 54 kiírást értékeltük, most egyik sem illik a cégedhez.');
+    expect(announce).toHaveBeenCalledWith('A cégprofilodhoz legközelebb álló 54 kiírást értékeltük. Ez a keresés nem hozott új találatot.');
     announce.mockRestore();
   });
 
