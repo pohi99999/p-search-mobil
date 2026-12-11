@@ -134,12 +134,17 @@ const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*
 const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
 /** What a sentence says about "it": a verdict, or that the call has nothing about it. */
 const VERDICT = String.raw`(?:nem\s+(?:ellenőriz|vizsgál|néz|tudjuk|tudunk)|rendben\s+van|megfelelnek|teljesülnek)\p{L}*(?:\s+\p{L}+)?`;
-const NOT_IN_CALL = String.raw`(?:nem\s+(?:szól|vonatkoz|említ|tér\s+ki|ír\s+elő|kér(?!d))|nincs(?:en|enek)?\s+(?:\p{L}+\s+){0,3}?(?:szabály|${NOUN})|szabály\s+nincs)(?:\d\.|[^.!?,:;])*`;
+/** "nincs [külön önálló, részletes] szabály": a comma between adjectives, not one before a clause ("nincs idő, a szabály ..."). */
+const WORDS = String.raw`(?:\p{L}+(?:,(?!\s+(?:az?|de|és|mert|mivel|hogy|csak|ezért|így)\s))?\s+){0,4}?`;
+const NOT_IN_CALL = String.raw`(?:nem\s+(?:szól|vonatkoz|említ|tér\s+ki|ír\s+elő|kér(?!d))|nincs(?:en|enek)?\s+${WORDS}(?:szabály|${NOUN})|szabály\s+nincs)(?:\d\.|[^.!?,:;])*`;
 /** "Ezt nem ellenőriztük.", "Erre nincs szabály a kiírásban.": nothing but that. "Ezeket csatold: mérleg." is a task and stays. */
 const VERDICT_ON_IT = new RegExp(
   String.raw`^["„(*_]*(?:ezt|ezeket|ezek|erről|erre)(?!\p{L})(?:\d\.|[^.!?,:;])*(?<!\p{L})(?:${VERDICT}|${NOT_IN_CALL})(?:,\s+(?:mert|mivel)\s[^.!?]*)?[.!*_"”)]*$`,
   'iu',
 );
+/** Not a verdict of ours: "Ezt nem ellenőrizheted előre.", "Ezek nem teljesülnek automatikusan.", the de minimis rule by its name. */
+const GUIDANCE =
+  /(?<!\p{L})nem\s+(?:(?:ellenőriz|vizsgál|néz)(?:h[ae]t)?(?:[eo]d|itek|játok|sz|tok|tek)|teljesülnek\s+(?:automatikusan|maguktól|önmagukban)|vonatkoz\p{L}*\s+a\s+de\s+minimis)(?!\p{L})/iu;
 const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
 const MIN_LEFT = 60;
 
@@ -156,8 +161,8 @@ export function withoutClaims(text: string, a: GrantAnswer | null = null, before
   let claimed: number | null = null; // the indentation of the paragraph or list item that lost a claim
   const goes = (s: string, indent: number): boolean => {
     const claim = claims(s, a);
-    // a verdict on the claim goes also when advice stands between the two
-    cut = claim || (cut && LEANS.test(s)) || ((cut || claimed !== null) && VERDICT_ON_IT.test(s));
+    // a verdict on the claim goes also when advice stands between the two; guidance is then about the advice
+    cut = claim || (cut && LEANS.test(s)) || ((cut || (claimed !== null && !GUIDANCE.test(s))) && VERDICT_ON_IT.test(s));
     if (claim) claimed ??= indent;
     return cut;
   };

@@ -128,6 +128,7 @@ Deno.test('what is left of a point does not stand there without its subject', ()
   for (const t of [
     'Ezt nem ellenőriztük.', 'Ezt még nem ellenőriztük.', 'Ezeket nem néztük meg.', 'Ezek rendben vannak.', '**Ezt nem tudjuk.**', 'Ezt a feltételt nem vizsgáltuk, mert hiányzik hozzá adat.', 'Ezek teljesülnek.', 'Erről nem tudunk.',
     'Erre a feltételre nincs szabály.', 'Erre nincs szabály a kiírásban.', 'Erre szabály nincs.', 'Erre nincs szabály, mert kis összegű.', 'Erre nincs külön előírás.', 'Erről a kiírás nem szól.', 'Erről a felhívás 4. pontja nem szól.',
+    'Erre nincs külön önálló szabály.', 'Erre nincs külön önálló, részletes szabály.', 'Erre nincs külön önálló, részletes írott szabály.', 'Erre nincs külön, önálló előírás.',
     'Erre nem vonatkozik semmi.', 'Ezt a kiírás nem kéri.', 'Ezt nem kérik a felhívás 4. pontjában.', 'Erre a felhívás nem tér ki.', 'Ezt a kiírás nem említi.', 'Erre a kiírás nem ír elő semmit.',
   ]) {
     assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, keep, t);
@@ -139,6 +140,7 @@ Deno.test('what is left of a point does not stand there without its subject', ()
     'Ezeket kell beadnod május 3-ig.', 'Ezek közül a mérleg kötelező.', 'Erről a kiírás 4. pontja szól.', 'Erre a beadási határidő vonatkozik.', 'Ezt írd be az űrlap 3. mezőjébe.',
     'Ezt nem ellenőriztük, a felmérést el kell végezned.', 'Ezt küldd el, ha a könyvelőd nem nézte át.',
     'Erről kérdezd meg a könyvelődet.', 'Erre nincs külön űrlap.', 'Ezt a kiírás nem kéri, de érdemes csatolni.', 'Erre a 3. melléklet szabályai vonatkoznak.', 'Ezt nem kérdezi az űrlap.',
+    'Erre nincs idő, a szabályokat olvasd el.', 'Erre nincs mód, mert a szabály szigorú.', 'Erre nincs pénz, de van rá szabály.',
   ]) {
     assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, `${keep}\n- ${t}`, t);
   }
@@ -164,6 +166,24 @@ Deno.test('a verdict on a claim goes from the whole paragraph or item, and right
     assertEquals(text(`${t} Kérj igazolást.`, attach), `${t} Kérj igazolást.`, 'no claim in the title');
   }
   assertEquals(withoutClaims(attach, CLEAR, 'A létszámod megfelelő.'), { text: attach, usable: true }, 'the title does not count as taken out');
+});
+
+// Ellenőr 11644: what the user cannot do or wait for is about the advice before it, not a verdict of ours.
+Deno.test('guidance about the advice before it stays, right after a claim it has no subject', () => {
+  const ask = 'Kérd el a könyvelődtől a kimutatást.';
+  const text = (t: string) => withoutClaims(t, CLEAR).text;
+  for (const t of [
+    'Ezt nem ellenőrizheted előre.', 'Ezeket nem ellenőrizhetitek előre.', 'Ezt nem vizsgálhatod előre.', 'Ezt nem nézheted meg.', 'Ezt nem nézed meg.',
+    'Ezek nem teljesülnek automatikusan.', 'Ezek nem teljesülnek maguktól.', 'Erre nem vonatkozik a de minimis szabály.',
+  ]) {
+    assertEquals(text(`- A létszámod megfelelő. ${ask} ${t}`), `- ${ask} ${t}`, t);
+    assertEquals(text(`- A létszámod megfelelő. ${ask}\n  - ${t}`), `- ${ask}\n  - ${t}`, t);
+    assertEquals(text(`- ${ask}\n- A létszámod megfelelő. ${t}`), `- ${ask}`, t);
+  }
+  for (const t of [
+    'Ezt nem ellenőriztük előre.', 'Ezeket nem vizsgáltuk.', 'Ezt nem néztük meg.', 'Ezek teljesülnek.', 'Ezek nem teljesülnek.', 'Ezek nem teljesülnek nálad.', 'Erre nem vonatkozik a szabály.',
+    'Ezt a de minimis szabályt nem ellenőriztük.',
+  ]) assertEquals(text(`- A létszámod megfelelő. ${ask} ${t}`), `- ${ask}`, t);
 });
 
 Deno.test('a short rest, or one smaller than what was taken out, cannot stand alone', () => {
