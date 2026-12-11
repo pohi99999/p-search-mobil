@@ -57,7 +57,7 @@ const OWN =
 /** "A 4 fős létszám elegendő", "az árbevétel is elég": the word right before the judgement. */
 const BARE_OWN = /(?:létszám|árbevétel|tőke|eredmény|méret|forma|hely)\s+(?:is\s+|már\s+)*(?:megfelelő|megfelel|elegendő|elég|rendben|oké)(?!\p{L}|-e)/iu;
 /** "Létszám: ...", "**Éves árbevétel** - ..." */
-const LABEL = /^[^:–=-]{0,40}(?::|\s(?:[–-]|=>?)\s)/u;
+const LABEL = /^[^:–-]{0,40}(?::|\s(?:[–-]|=>?)\s)/u;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TICK = /[✅✔✓☑🟢👍]\uFE0F?/gu;
 /** A label that only names the condition, a figure after it or not: "Átlagos létszám", "Árbevétel (60 M Ft)"; not "Létszám igazolása". */
@@ -132,9 +132,12 @@ export const CLAIM_REMINDER =
 const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*)$/;
 /** A sentence that leans on the one before it. */
 const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
-/** "Ezt nem ellenőriztük.", "Ezek rendben vannak.": nothing but a verdict on it. "Ezeket csatold: mérleg." is a task and stays. */
+/** What a sentence says about "it": a verdict, or that the call has nothing about it. */
+const VERDICT = String.raw`(?:nem\s+(?:ellenőriz|vizsgál|néz|tudjuk|tudunk)|rendben\s+van|megfelelnek|teljesülnek)\p{L}*(?:\s+\p{L}+)?`;
+const NOT_IN_CALL = String.raw`(?:nem\s+(?:szól|vonatkoz|említ|tér\s+ki|ír\s+elő|kér(?!d))|nincs(?:en|enek)?\s+(?:\p{L}+\s+){0,3}?(?:szabály|${NOUN})|szabály\s+nincs)(?:\d\.|[^.!?,:;])*`;
+/** "Ezt nem ellenőriztük.", "Erre nincs szabály a kiírásban.": nothing but that. "Ezeket csatold: mérleg." is a task and stays. */
 const VERDICT_ON_IT = new RegExp(
-  String.raw`^["„(*_]*(?:ezt|ezeket|ezek|erről|erre)(?!\p{L})[^.!?,:;]*(?<!\p{L})(?:nem\s+(?:ellenőriz|vizsgál|néz|tudjuk|tudunk)|rendben\s+van|megfelelnek|teljesülnek)\p{L}*(?:\s+\p{L}+)?(?:,\s+(?:mert|mivel)\s[^.!?]*)?[.!*_"”)]*$`,
+  String.raw`^["„(*_]*(?:ezt|ezeket|ezek|erről|erre)(?!\p{L})(?:\d\.|[^.!?,:;])*(?<!\p{L})(?:${VERDICT}|${NOT_IN_CALL})(?:,\s+(?:mert|mivel)\s[^.!?]*)?[.!*_"”)]*$`,
   'iu',
 );
 const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
@@ -142,16 +145,27 @@ const MIN_LEFT = 60;
 
 /**
  * The text without its claiming sentences, and without the ones that only lean on them. `usable`: what is left can
- * stand as an answer; a short rest, or one smaller than what was taken out, cannot.
+ * stand as an answer; a short rest, or one smaller than what was taken out, cannot. `before`: what the text goes on
+ * from (the title of a step); it is not returned, but a sentence that leans on a claim in it goes.
  */
-export function withoutClaims(text: string, a: GrantAnswer | null = null): { text: string; usable: boolean } {
+export function withoutClaims(text: string, a: GrantAnswer | null = null, before = ''): { text: string; usable: boolean } {
   const out: string[] = [];
   let dropped = 0;
   let under: number | null = null; // the indentation of a list item that is gone: its sub-points go with it
   let cut = false; // the last sentence was taken out
+  let claimed: number | null = null; // the indentation of the paragraph or list item that lost a claim
+  const goes = (s: string, indent: number): boolean => {
+    const claim = claims(s, a);
+    // a verdict on the claim goes also when advice stands between the two
+    cut = claim || (cut && LEANS.test(s)) || ((cut || claimed !== null) && VERDICT_ON_IT.test(s));
+    if (claim) claimed ??= indent;
+    return cut;
+  };
+  for (const s of before.split(SENTENCE_END)) goes(s, -1);
   for (const line of text.split('\n')) {
     if (!line.trim()) {
       out.push('');
+      claimed = null;
       continue;
     }
     const indent = line.search(/\S/);
@@ -161,10 +175,11 @@ export function withoutClaims(text: string, a: GrantAnswer | null = null): { tex
     }
     under = null;
     const [, mark, body] = TABLE_ROW.test(line) ? ['', '', line] : line.match(LINE)!;
+    if (mark.trim() && claimed !== null && indent <= claimed) claimed = null; // the next item
     const kept = (TABLE_ROW.test(line) ? [body] : body.split(SENTENCE_END)).filter((s) => {
-      cut = claims(s, a) || (cut && (LEANS.test(s) || VERDICT_ON_IT.test(s)));
-      if (cut) dropped += letters(s);
-      return !cut;
+      if (!goes(s, indent)) return true;
+      dropped += letters(s);
+      return false;
     });
     if (kept.length === 0) {
       if (/^\s*(?:[-*+]|\d+[.)])\s/.test(mark)) under = indent;
