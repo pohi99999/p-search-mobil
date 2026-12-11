@@ -3,7 +3,7 @@
 // last_scan_at stamp on success.
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { handler, rearmedNextScanAt, type Deps } from "./index.ts";
-import { GeminiUnavailableError } from "../_shared/gemini.ts";
+import { AiUnavailableError } from "../_shared/llm.ts";
 
 type World = {
   user?: { id: string } | null;
@@ -131,29 +131,20 @@ Deno.test("the run fails after the cap was consumed: 500, the search is given ba
   assertEquals(calls.stamps.length, 0);
 });
 
-Deno.test("the AI quota is used up: the typed 429 with the Hungarian text, and the search is given back", async () => {
-  const { deps, calls } = setup({ ...ok, run: () => Promise.reject(new GeminiUnavailableError(429)) });
-  const res = await handler(req({ business_profile_id: "bp-1" }), deps);
-  assertEquals(res.status, 429);
-  const body = await res.json();
-  assertEquals(body.code, "gemini_quota");
-  assertEquals(body.search_refunded, true);
-  assertEquals(calls.refunds, 1);
+Deno.test("no answer from the model: 503 with the Hungarian text of the cause, and the search is given back", async () => {
+  for (const [reason, error] of [
+    ["claude_quota", "Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva."],
+    ["claude_credit", "Az AI-szolgáltatás most nem elérhető, a hiba nálunk van. Próbáld újra később."],
+  ] as const) {
+    const { deps, calls } = setup({ ...ok, run: () => Promise.reject(new AiUnavailableError(reason, 400)) });
+    const res = await handler(req({ business_profile_id: "bp-1" }), deps);
+    assertEquals(res.status, 503);
+    assertEquals(await res.json(), { code: "gemini_busy", error, search_refunded: true });
+    assertEquals([calls.refunds, calls.stamps.length], [1, 0]);
+  }
 });
 
-Deno.test("the AI service is overloaded: the typed 503 with the Hungarian text, and the search is given back", async () => {
-  const { deps, calls } = setup({ ...ok, run: () => Promise.reject(new GeminiUnavailableError(503)) });
-  const res = await handler(req({ business_profile_id: "bp-1" }), deps);
-  assertEquals(res.status, 503);
-  assertEquals(await res.json(), {
-    code: "gemini_busy",
-    error: "Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.",
-    search_refunded: true,
-  });
-  assertEquals(calls.refunds, 1);
-});
-
-Deno.test("a raw Google error from the run never reaches the client", async () => {
+Deno.test("a raw error from the run never reaches the client", async () => {
   const raw = "[GoogleGenerativeAI Error]: [500 Internal Server Error] upstream detail";
   const { deps } = setup({ ...ok, run: () => Promise.reject(new Error(raw)) });
   const text = await (await handler(req({ business_profile_id: "bp-1" }), deps)).text();

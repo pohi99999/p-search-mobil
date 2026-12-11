@@ -185,8 +185,9 @@ from the code.
 
 | Module | Exports / behaviour | Used by |
 |---|---|---|
-| `gemini.ts` | Constants: `gemini-embedding-001` (supabase/functions/_shared/gemini.ts:13), 768 dims (supabase/functions/_shared/gemini.ts:14), `gemini-2.5-flash` (supabase/functions/_shared/gemini.ts:15), v1beta REST base (supabase/functions/_shared/gemini.ts:17). `generateEmbedding` (supabase/functions/_shared/gemini.ts:28), `generateText` (supabase/functions/_shared/gemini.ts:68), `parseJsonFromModel` (supabase/functions/_shared/gemini.ts:104-120) | backfill-grant-chunks (supabase/functions/backfill-grant-chunks/index.ts:21), ingest-n8n-grants (supabase/functions/ingest-n8n-grants/index.ts:3), matching.ts (supabase/functions/_shared/matching.ts:23) |
-| `matching.ts` | `collectCandidateGrants`: embedding, then RPC `match_grant_chunks`, then a fallback to open `grants` (supabase/functions/_shared/matching.ts:101-164). `scoreCandidates`: one Gemini JSON call (supabase/functions/_shared/matching.ts:170-247). `runMatchingForProfile`: upserts `grant_matches` on `business_id,grant_id` for score ≥ 40 (supabase/functions/_shared/matching.ts:257-311). `computeNextScanAt` (supabase/functions/_shared/matching.ts:318-326) | match-grants (supabase/functions/match-grants/index.ts:3), scheduled-grant-scan (supabase/functions/scheduled-grant-scan/index.ts:3) |
+| `gemini.ts` | `generateEmbedding` (`gemini-embedding-001`, 768 dims) and `parseJsonFromModel`; see 4.4 | matching.ts, chat-with-gemini, ingest-n8n-grants, backfill-grant-chunks, llm.ts |
+| `llm.ts` | `generateText`, `generateJson`, `chatJson`, `extractJson`, `AiUnavailableError`; see 4.4 | matching.ts, chat-with-gemini, generate-action-plan, generate-document, process-master-document |
+| `matching.ts` | `collectCandidateGrants`: embedding, then RPC `match_grant_chunks`, then a fallback to open `grants` (supabase/functions/_shared/matching.ts:101-164). `scoreCandidates`: one model call for JSON (supabase/functions/_shared/matching.ts:170-247). `runMatchingForProfile`: upserts `grant_matches` on `business_id,grant_id` for score ≥ 40 (supabase/functions/_shared/matching.ts:257-311). `computeNextScanAt` (supabase/functions/_shared/matching.ts:318-326) | match-grants (supabase/functions/match-grants/index.ts:3), scheduled-grant-scan (supabase/functions/scheduled-grant-scan/index.ts:3) |
 | `entitlement.ts` | `PRO_TIER='pro'`, `FREE_DAILY_SEARCH_CAP=20` (supabase/functions/_shared/entitlement.ts:7-8). `getSubscriptionTier` reads `profiles.subscription_tier` and defaults to `'free'` (supabase/functions/_shared/entitlement.ts:16-24) | generate-action-plan (supabase/functions/generate-action-plan/index.ts:4), generate-document (supabase/functions/generate-document/index.ts:3), match-grants (supabase/functions/match-grants/index.ts:4) |
 | `daily-search-refund.ts` | `refundDailySearch` decrements today's `daily_search_count` (supabase/functions/_shared/daily-search-refund.ts:23-36) | match-grants (supabase/functions/match-grants/index.ts:124) |
 | `match-ownership.ts` | `foreignMatchIds` compares `business_id` (supabase/functions/_shared/match-ownership.ts:15-22) | generate-action-plan (supabase/functions/generate-action-plan/index.ts:117) |
@@ -536,25 +537,18 @@ from the code.
   (scripts/deploy-n8n-workflow.js:123-146).
 - The client never talks to n8n directly.
 
-### 4.4 Gemini (Google Generative Language API)
-All Gemini calls are server-side, in Edge Functions. `GEMINI_API_KEY` is read from the
-function environment.
+### 4.4 AI providers
+All model calls are server-side, in Edge Functions.
 
-| Where | How | Model(s) |
-|---|---|---|
-| supabase/functions/_shared/gemini.ts:28-40 | REST `embedContent` | `gemini-embedding-001`, 768 dims |
-| supabase/functions/_shared/gemini.ts:68-84 | REST `generateContent` | `gemini-2.5-flash` default |
-| supabase/functions/_shared/matching.ts:110, supabase/functions/_shared/matching.ts:224 | via gemini.ts | embedding + flash (called by match-grants and scheduled-grant-scan) |
-| supabase/functions/ingest-n8n-grants/index.ts:132 | via gemini.ts | embedding |
-| supabase/functions/backfill-grant-chunks/index.ts:74, :160 | via gemini.ts | embedding |
-| supabase/functions/chat-with-gemini/index.ts:3, supabase/functions/chat-with-gemini/index.ts:209-215, supabase/functions/chat-with-gemini/index.ts:350-358 | `npm:@google/generative-ai` | embedding + flash |
-| supabase/functions/process-master-document/index.ts:3, supabase/functions/process-master-document/index.ts:231-256 | `npm:@google/generative-ai` | flash (vision) |
-| supabase/functions/generate-action-plan/index.ts:3, supabase/functions/generate-action-plan/index.ts:138-139 | `esm.sh/@google/generative-ai@0.1.3` | flash |
-| supabase/functions/generate-document/index.ts:142-176 | raw REST `generateContent` | flash |
-
-- `@google/generative-ai` is also a dependency of the app (package.json:8). No file in `src/`
-  or `App.tsx` imports it.
-- Outside the functions, only the seeding script uses Gemini: scripts/seed-grants.js:4.
+- **Text: Claude (Anthropic Messages API), and nothing behind it** (decision of 2026-12-11, card 63a125ae).
+  `supabase/functions/_shared/llm.ts` is the only place that calls it, with `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`
+  (default `claude-haiku-5-5`). Used by matching.ts, chat-with-gemini, generate-action-plan, generate-document and
+  process-master-document. One more try for a 429, a 5xx, a lost connection and an empty, cut-off or unparsable answer;
+  then `AiUnavailableError`, sent as 503 `{code: 'gemini_...', error}` (the code names are the ones the installed apps know).
+  An exhausted Anthropic credit therefore stops these features: the log says `reason=claude_credit`.
+- **Embeddings: Gemini** (`gemini-embedding-001`, 768 dims, `GEMINI_API_KEY`), `_shared/gemini.ts` `generateEmbedding`. Used by
+  matching.ts, chat-with-gemini, ingest-n8n-grants and backfill-grant-chunks.
+- `@google/generative-ai` is a dependency of the app for the seeding script only (scripts/seed-grants.js:4).
 
 ### 4.5 Others (for completeness)
 - **Sentry:** `@sentry/react-native` (package.json:12). Initialised at App.tsx:27-31. Warnings

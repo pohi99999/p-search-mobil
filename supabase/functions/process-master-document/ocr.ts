@@ -11,17 +11,17 @@ export function parseOcrJson(raw: string): Record<string, unknown> {
   try {
     value = JSON.parse(String(raw ?? '').trim());
   } catch {
-    throw new Error(`A Gemini nem adott vissza érvényes JSON-t (${describeText(raw)}).`);
+    throw new Error(`A modell nem adott vissza érvényes JSON-t (${describeText(raw)}).`);
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`A Gemini válasza nem JSON-objektum (${describeText(raw)}).`);
+    throw new Error(`A modell válasza nem JSON-objektum (${describeText(raw)}).`);
   }
   return value as Record<string, unknown>;
 }
 
 /** The log line for the OCR answer: its size only. */
 export function ocrAnswerLog(raw: string): string {
-  return `Gemini OCR válasz megérkezett: ${describeText(raw)}`;
+  return `OCR válasz megérkezett: ${describeText(raw)}`;
 }
 
 /** The log line for the extracted figures: field names and kinds, no value. */
