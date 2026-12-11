@@ -48,6 +48,14 @@ describe('searchFunnel', () => {
     expect(f.spoken).not.toContain('illik');
   });
 
+  // Ellenőr 11597: the limit between an empty list and a list, which no test held
+  it('a search that found nothing over one earlier match: the same, in the singular', () => {
+    const f = searchFunnel({ ...base, matchCount: 1, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!;
+    expect([f.steps[2].label, f.steps[2].value]).toEqual(['új találat', 0]);
+    expect(f.note).toBe('Ez a keresés nem hozott új találatot. A korábbi találatod lent van.');
+    expect(f.spoken).toBe('A 12 legközelebbit az AI értékelte. Ez a keresés nem hozott új találatot. A korábbi találatod lent van.');
+  });
+
   it('a search that found nothing, and an empty list: none fits', () => {
     const empty = searchFunnel({ ...base, matchCount: 0, nearestDays: null, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!;
     expect([empty.steps[2].label, empty.note, empty.spoken]).toEqual(['illik hozzád', null, 'A 12 legközelebbit az AI értékelte, most egyik sem illik a cégedhez.']);

@@ -100,7 +100,10 @@ export function SideMenu({ current, navigation, isPro, searching = false, onSear
   );
 }
 
-/** The menu, and beside it the screen in the middle of the rest: the home's two columns, or the reading width. */
+/**
+ * The menu, and right beside it the screen: the home's two columns, or the reading width. Not in the middle of the rest:
+ * the widths differ, so its left edge would move on every change of screen (at 1920 px from 432 to 592 px).
+ */
 export function SideMenuLayout({ children, ...menu }: Props & { children: React.ReactNode }) {
   return (
     <View style={styles.row}>
@@ -120,7 +123,7 @@ export const MENU_PAGE_HEADER = { paddingHorizontal: 16, paddingTop: 20, padding
 
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', backgroundColor: tokens.bg },
-  page: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, maxWidth: WEB_MAX_CONTENT_WIDTH, marginHorizontal: 'auto' },
+  page: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, maxWidth: WEB_MAX_CONTENT_WIDTH },
   pageHome: { maxWidth: WIDE_MAX_WIDTH },
   menu: { flexShrink: 0, backgroundColor: tokens.surface, borderRightWidth: 1, borderRightColor: tokens.line },
   menuFull: { minWidth: SIDE_MENU_WIDTH },
