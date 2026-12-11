@@ -33,6 +33,16 @@ describe('a title with a word too wide for its line', () => {
     expect(hyphenateFrom('NÖVELÉS: KIS ÉS KÖZÉPVÁLLALKOZÁSOK', 320, 2)).toBe(7);
   });
 
+  // Ellenőr 11669: one limit serves the whole title, so a single too wide word in capitals sets it.
+  it('takes the limit of the capitals when only one of the too wide words is in capitals', () => {
+    const small = 'a'.repeat(16);
+    const capital = 'A'.repeat(12);
+    expect(hyphenateFrom(`${capital} ${small}`, 412, 1.5)).toBe(12);
+    expect(hyphenateFrom(`${small} ${capital}`, 412, 1.5)).toBe(12);
+    // a word in capitals that fits its line does not count
+    expect(hyphenateFrom(`KKV ${small}`, 412, 1.5)).toBe(16);
+  });
+
   it.each([
     ['android', LONG, 360, 1, 'none', undefined, undefined],
     ['android', LONG, 360, 1.5, 'full', undefined, undefined],
