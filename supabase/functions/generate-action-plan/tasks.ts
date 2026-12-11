@@ -24,7 +24,7 @@ const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
 const capitalise = (s: string): string =>
   /^[a-záéíóöőúüű]+(?:[,;:!?]?(?=\s|$))/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s;
 
-/** A model often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
+/** Gemini often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
 export function stripMarkdownFence(md: string): string {
   const m = md.trim().match(/^```[a-z]*\s*\n([\s\S]*?)\n?```$/i);
   return m ? m[1].trim() : md.trim();
