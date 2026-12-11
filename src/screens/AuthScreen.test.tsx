@@ -6,7 +6,7 @@ import {
 } from './AuthScreen';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
 import { supabase } from '../lib/supabase';
-import { Alert, Linking, Platform, TextInput as RNTextInput } from 'react-native';
+import { Alert, Linking, Platform, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { contrastRatio, textColor } from '../test-utils/contrast';
 import { Button, HelperText, TextInput } from 'react-native-paper';
 import { tokens } from '../config/tokens';
@@ -489,7 +489,10 @@ describe('AuthScreen', () => {
       act(() => { link('auth-terms-link').props.onPress(); });
       act(() => { link('auth-privacy-link').props.onPress(); });
       expect(open.mock.calls.map((x) => x[0])).toEqual([TERMS_URL, PRIVACY_POLICY_URL]);
-      expect(link('auth-terms-link').props.accessibilityRole).toBe('link');
+      for (const id of ['auth-terms-link', 'auth-privacy-link']) {
+        expect(link(id).props.accessibilityRole).toBe('link');
+        expect(StyleSheet.flatten(link(id).props.style).textDecorationLine).toBe('underline'); // not by colour alone (Ellenőr 11589)
+      }
       open.mockRestore();
     });
   });
