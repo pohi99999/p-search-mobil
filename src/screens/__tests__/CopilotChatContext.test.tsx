@@ -93,6 +93,17 @@ describe('the Copilot says what it is about (A5)', () => {
     expect(byId('copilot-starters')).toHaveLength(0);
   });
 
+  it('while the answer is on its way the line under the question names who answers (Ellenőr 11617)', async () => {
+    let reply!: (r: unknown) => void;
+    invoke.mockReturnValue(new Promise((resolve) => { reply = resolve; }));
+    const { texts, question } = await open();
+    expect(texts()).not.toContain('A Copilot válaszol...');
+    await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+    expect(texts()).toContain('A Copilot válaszol...');
+    await act(async () => { reply({ data: { reply: 'A kiírás szerint...' }, error: null }); });
+    expect(texts()).not.toContain('A Copilot válaszol...');
+  });
+
   it('a draft in the input survives the tap; sending the draft itself empties the input', async () => {
     const { tree, question } = await open();
     const input = () => tree.root.findByType(TextInput);
