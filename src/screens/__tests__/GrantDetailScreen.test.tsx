@@ -539,6 +539,23 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
       openURL.mockRestore();
     });
 
+    // Ellenőr 11575
+    it.each([[false, 2], [true, 3]])('embedded %s: its title is level %i like the other panels\', and the button is 44 px tall', async (embedded, level) => {
+      let tree!: renderer.ReactTestRenderer;
+      await act(async () => {
+        tree = renderer.create(
+          <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <GrantDetailView match={makeMatch({ source_url: URL })} navigation={createNavigation() as any} embedded={embedded} />
+          </SafeAreaProvider>,
+        );
+      });
+      const panel = tree.root.findAll((n) => n.props.testID === 'grant-detail-unread' && typeof n.type === 'string')[0];
+      expect(panel.findAll((n) => n.props.role === 'heading')[0].props['aria-level']).toBe(level);
+      const button = panel.findAll((n) => n.props.testID === 'grant-detail-unread-source' && n.props.contentStyle)[0];
+      expect(StyleSheet.flatten(button.props.contentStyle).minHeight).toBeGreaterThanOrEqual(44);
+      act(() => tree.unmount());
+    });
+
     it('without a link there is the sentence, and no button', async () => {
       const { tree, text } = await renderScreen(makeMatch({ source_url: null }));
       expect(text).toContain(SENTENCE);

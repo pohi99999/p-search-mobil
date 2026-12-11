@@ -225,5 +225,11 @@ describe('large system font', () => {
     for (const id of ['eligibility-fix', 'eligibility-quotes', 'eligibility-document']) {
       expect(p.button(id).props.maxFontSizeMultiplier).toBe(MAX_ACTION_FONT_SCALE);
     }
+    // Ellenőr 11561: the cap itself. Measured in the browser: the panel has 254 px inside on a 320 px screen; the texts
+    // are 153 and 147 px wide at the normal size, and the second has an icon beside it.
+    expect(153 * MAX_ACTION_FONT_SCALE + 16).toBeLessThanOrEqual(254);
+    expect(147 * MAX_ACTION_FONT_SCALE + 40).toBeLessThanOrEqual(254);
+    // and the text still grows visibly for who asked for a larger one
+    expect(MAX_ACTION_FONT_SCALE).toBeGreaterThanOrEqual(1.3);
   });
 });
