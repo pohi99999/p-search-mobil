@@ -5,6 +5,9 @@ import { join } from 'path';
 import renderer, { act } from 'react-test-renderer';
 import { Linking, Platform } from 'react-native';
 import { LegalLink } from '../LegalLink';
+import { logger } from '../../utils/logger';
+
+jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn() } }));
 
 const os = Platform.OS;
 afterEach(() => { Platform.OS = os; jest.restoreAllMocks(); });
@@ -29,6 +32,15 @@ it.each(['android', 'ios'] as const)('%s: named a link, and a press opens the pa
   expect(props.href).toBeUndefined();
   act(() => { props.onPress(); });
   expect(open).toHaveBeenCalledWith('https://example.test/aszf');
+});
+
+// Ellenőr 11589
+it('a phone that cannot open the page: it is logged, and nothing is thrown', async () => {
+  const refused = new Error('no browser');
+  jest.spyOn(Linking, 'openURL').mockRejectedValue(refused);
+  const props = render('android');
+  await act(async () => { props.onPress(); });
+  expect(logger.error).toHaveBeenCalledWith('A jogi oldal nem nyílt meg:', refused);
 });
 
 // A "link" role without an href does not open on Enter in a browser, and no render test shows that.
