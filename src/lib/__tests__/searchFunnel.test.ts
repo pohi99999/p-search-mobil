@@ -54,6 +54,9 @@ describe('searchFunnel', () => {
     expect([f.steps[2].label, f.steps[2].value]).toEqual(['új találat', 0]);
     expect(f.note).toBe('Ez a keresés nem hozott új találatot. A korábbi találatod lent van.');
     expect(f.spoken).toBe('A 12 legközelebbit az AI értékelte. Ez a keresés nem hozott új találatot. A korábbi találatod lent van.');
+    // Ellenőr 11647: two are already the plural
+    const two = searchFunnel({ ...base, matchCount: 2, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!;
+    expect(two.note).toBe('Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.');
   });
 
   it('a search that found nothing, and an empty list: none fits', () => {
