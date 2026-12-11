@@ -75,6 +75,7 @@ Deno.test("the model's near copy of the result goes too", () => {
   const again = 'A felhívás szövege alapján nem találtunk kizáró okot.';
   assertEquals(chatReply(`${again} ${again} ${again} ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${again} ${REST}`, 'two at most');
   assertEquals(chatReply(`Az elvégzett vizsgálat a felhívás szövege alapján ezekben a feltételekben nem talált kizáró okot. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`, 'a few words of its own');
+  assertEquals(chatReply(`Az elvégzett gondos vizsgálat nem talált kizáró okot ezekben a feltételekben. ${REST}`, ASK, clear, []), `${answerLead(clear)}\n\n${REST}`, 'three of nine');
   assertEquals(chatReply(`Az ellenőrzött feltételekben továbbra sem találtunk kizáró okot. ${REST}`, ASK, clear, [turn(answerLead(clear))]), `${shortLead(clear)}\n\n${REST}`);
   for (const [a, t] of [
     [clear, 'Nem találtunk kizáró okot, de a digitális felmérést ki kell töltened a beadás előtt.'],

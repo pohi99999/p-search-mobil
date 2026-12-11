@@ -514,3 +514,16 @@ Deno.test('clean: the rest of a title stays with its sub-points, a step with not
     { title: 'Gyűjtsd össze a mellékleteket a könyvelőddel, és kérd el a…', description: '' },
   ]);
 });
+
+Deno.test('clean: how short a rest can be, the cuts come after it, and the description goes on from the title', () => {
+  const clean = (s: string) => s.split(/(?<=\.)\s+/).filter((x) => !x.includes('ROSSZ')).join(' ');
+  const steps = (line: string, sub: string, c: (s: string, before?: string) => string = clean) => extractNextSteps(`## Következő lépések\n- ${line}\n  - ${sub}`, c);
+  assertEquals(steps('Ez ROSSZ. Kérd el ma.', 'a').map((t) => t.title), [], '11 characters');
+  assertEquals(steps('Ez ROSSZ. Kérd el már.', 'a').map((t) => t.title), ['Kérd el már.'], '12 characters');
+  const long = 'Gyűjtsd össze a mellékleteket a könyvelőddel, és kérd el a mérleget is.';
+  const fill = 'Kérj igazolást. '.repeat(31);
+  assertEquals(steps(`Ez ROSSZ. ${long}`, `${fill}Ez itt nagyon ROSSZ.`), [{ title: 'Gyűjtsd össze a mellékleteket a könyvelőddel, és kérd el a…', description: fill.trim() }]);
+  const seen: unknown[] = [];
+  steps(long, 'Kérj igazolást.', (s, before) => (seen.push([s, before]), s));
+  assertEquals(seen.at(-1), ['Kérj igazolást.', long], 'the whole title, not the cut one');
+});

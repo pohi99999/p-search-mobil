@@ -138,9 +138,9 @@ type Item = { head: string; sub: string[]; kind: "table" | "list" | "heading" };
  *
  * `clean` takes out what must not be shown (withoutClaims). It gets the whole title, before the cut, so "A létszámod
  * megfelelő. Ezeket csatold: mérleg, nyilatkozat." keeps its second sentence; a step with nothing left goes with its
- * sub-points.
+ * sub-points. The description goes on from the title (`before`): a verdict on a claim of the title goes too.
  */
-export function extractNextSteps(markdown: string, clean: (text: string) => string = (t) => t): PlanTask[] {
+export function extractNextSteps(markdown: string, clean: (text: string, before?: string) => string = (t) => t): PlanTask[] {
   const lines = closeTables(stripMarkdownFence(markdown).split("\n"));
   const start = lines.findIndex((l) => NEXT_STEPS.test(l));
   if (start < 0) return [];
@@ -252,6 +252,6 @@ export function extractNextSteps(markdown: string, clean: (text: string) => stri
     const rest = [first, ...sub].map(cleanInline).filter(Boolean);
     const cut = cutAtWord(title, TITLE_MAX);
     const left = clean(cut) === cut ? cut : cutAtWord(clean(title), TITLE_MAX);
-    return { title: left === cut || left.length >= MIN_TITLE ? left : "", description: cutAtWord(clean(rest.join("\n")), DESCRIPTION_MAX) };
+    return { title: left === cut || left.length >= MIN_TITLE ? left : "", description: cutAtWord(clean(rest.join("\n"), title), DESCRIPTION_MAX) };
   }).filter((t) => t.title);
 }
