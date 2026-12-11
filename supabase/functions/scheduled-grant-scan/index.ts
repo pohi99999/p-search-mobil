@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { computeNextScanAt, runMatchingForProfile } from '../_shared/matching.ts';
+import { wordSearchOn } from '../_shared/grant-search.ts';
 import { effectiveScanFrequency, effectiveTier } from '../_shared/entitlement.ts';
 
 /**
@@ -48,13 +49,22 @@ function secureCompare(a: string, b: string): boolean {
   return mismatch === 0;
 }
 
-serve(async (req) => {
+/** Handed in, so the function runs in a test without a network and without a database. */
+export interface Deps {
+  createClient: typeof createClient;
+  env: (name: string) => string | undefined;
+  runMatching: typeof runMatchingForProfile;
+}
+
+const defaultDeps: Deps = { createClient, env: (name) => Deno.env.get(name), runMatching: runMatchingForProfile };
+
+export async function handler(req: Request, deps: Deps = defaultDeps): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { status: 200, headers: corsHeaders });
   }
 
   try {
-    const expectedSecret = Deno.env.get('SCHEDULER_SECRET');
+    const expectedSecret = deps.env('SCHEDULER_SECRET');
     if (!expectedSecret) {
       // Fail closed: without a configured secret the endpoint would otherwise
       // be callable by anyone.
@@ -70,15 +80,16 @@ serve(async (req) => {
       return json({ error: 'Hozzáférés megtagadva' }, 401);
     }
 
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!geminiApiKey) {
+    const byWords = wordSearchOn(deps.env);
+    const geminiApiKey = deps.env('GEMINI_API_KEY') ?? '';
+    if (!geminiApiKey && !byWords) {
       console.error('GEMINI_API_KEY nincs beállítva.');
       return json({ error: 'A szolgáltatás átmenetileg nem elérhető.' }, 503);
     }
 
-    const admin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    const admin = deps.createClient(
+      deps.env('SUPABASE_URL') ?? '',
+      deps.env('SUPABASE_SERVICE_ROLE_KEY') ?? '',
       { auth: { persistSession: false } },
     );
 
@@ -135,7 +146,7 @@ serve(async (req) => {
 
       for (const business of businesses ?? []) {
         try {
-          const summary = await runMatchingForProfile(admin, business.id, geminiApiKey);
+          const summary = await deps.runMatching(admin, business.id, geminiApiKey, byWords);
           totalMatches += summary.inserted;
         } catch (err) {
           // One company's failure must not abort the whole scheduled batch.
@@ -164,4 +175,8 @@ serve(async (req) => {
     console.error('Végzetes hiba az ütemezett keresés során:', err);
     return json({ error: 'Az ütemezett keresés nem futott le.' }, 500);
   }
-});
+}
+
+if (import.meta.main) {
+  serve((req) => handler(req));
+}

@@ -11,13 +11,12 @@
  *   - `scheduled-grant-scan` — the recurring per-user agent (daily/weekly)
  *
  * Matching is a two-stage funnel:
- *   1. Cheap, deterministic retrieval — a pgvector similarity search over
- *      `grant_chunks`, widened with recently published grants so that a grant
- *      whose text has not been chunked yet can still be considered.
- *   2. A single batched Gemini call that scores the shortlisted grants against
- *      the company profile. Batching keeps the run to one LLM request instead
- *      of one per grant, which matters because this runs for every user on a
- *      schedule and the project is on free-tier API quota.
+ *   1. Cheap, deterministic retrieval — by words (grant-search.ts) or, until
+ *      GRANT_SEARCH says so, a pgvector similarity search over `grant_chunks`;
+ *      widened with recently published grants either way.
+ *   2. A single batched model call (llm.ts) that scores the shortlisted grants
+ *      against the company profile: one request instead of one per grant, since
+ *      this runs for every user on a schedule.
  */
 
 import { generateEmbedding, parseJsonFromModel } from './gemini.ts';
@@ -25,6 +24,7 @@ import { generateText } from './llm.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
 import { companyRevenue } from './company-context.ts';
+import { companySearchWords, searchGrantIds } from './grant-search.ts';
 import { type ExclusionCheck, loadExclusionCheck } from './exclusion-check.ts';
 import { type GrantWindow, loadGrantWindows, withGrantWindow } from './grant-windows.ts';
 
@@ -131,6 +131,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
  * `exclusion`: why the company surely cannot apply (exclusion-check.ts). Such a grant met before the places are full
  * takes none either; it comes back in `excluded` with its reason, for the app's list (the versions before vc27 hide it).
+ * `words`: look for these in the calls' own text, instead of the embedding; the profile text is then not embedded.
  * `windows`: the submission windows (grant-windows.ts); the model gets the closing that counts now, not the last one.
  */
 export async function collectCandidateGrants(
@@ -141,31 +142,36 @@ export async function collectCandidateGrants(
   rejected: ReadonlySet<string> = new Set(),
   exclusion: ExclusionCheck = () => null,
   windows: readonly GrantWindow[] = [],
+  words: string[] | null = null,
 ): Promise<{ candidates: GrantRow[]; excluded: MatchResult[] }> {
   const nowIso = openGrantCutoffIso();
   const orderedIds: string[] = [];
 
   try {
-    const embedding = await embed(profileText, geminiApiKey);
-    const { data: chunks, error } = await supabase.rpc('match_grant_chunks', {
-      query_embedding: embedding,
-      match_threshold: 0.2,
-      match_count: 40,
-    });
+    if (words) {
+      orderedIds.push(...await searchGrantIds(supabase, words, nowIso, 40));
+    } else {
+      const embedding = await embed(profileText, geminiApiKey);
+      const { data: chunks, error } = await supabase.rpc('match_grant_chunks', {
+        query_embedding: embedding,
+        match_threshold: 0.2,
+        match_count: 40,
+      });
 
-    if (error) {
-      console.warn('match_grant_chunks RPC hiba, folytatás fallback ággal:', error.message);
-    } else if (Array.isArray(chunks)) {
-      for (const chunk of chunks) {
-        if (chunk?.grant_id && !orderedIds.includes(chunk.grant_id)) {
-          orderedIds.push(chunk.grant_id);
+      if (error) {
+        console.warn('match_grant_chunks RPC hiba, folytatás fallback ággal:', error.message);
+      } else if (Array.isArray(chunks)) {
+        for (const chunk of chunks) {
+          if (chunk?.grant_id && !orderedIds.includes(chunk.grant_id)) {
+            orderedIds.push(chunk.grant_id);
+          }
         }
       }
     }
   } catch (err) {
-    // Embedding failure must not abort the run — the fallback path below can
+    // A failed search must not abort the run — the fallback path below can
     // still surface relevant grants using the deadline ordering alone.
-    console.warn('Embedding alapú keresés sikertelen, fallback ág következik:', err);
+    console.warn(`A ${words ? 'szó' : 'embedding'} alapú keresés sikertelen, fallback ág következik:`, err);
   }
 
   // Only grants that are still open are ever considered: not past their deadline, and not closed at the source
@@ -259,12 +265,11 @@ async function withoutApplied(supabase: SupabaseClient, businessProfileId: strin
 }
 
 /**
- * Scores the shortlisted grants against the profile in one Gemini call.
+ * Scores the shortlisted grants against the profile in one model call.
  */
 export async function scoreCandidates(
   profileText: string,
   candidates: GrantRow[],
-  geminiApiKey: string,
 ): Promise<MatchResult[]> {
   if (candidates.length === 0) return [];
 
@@ -316,10 +321,7 @@ FONTOS szabályok:
 Válaszolj KIZÁRÓLAG egy JSON tömbbel, más szöveg nélkül, ebben a formában:
 [{"grant_id":"<id>","match_score":<0-100>,"match_reasoning":"<magyar indoklás>"}]`;
 
-  const raw = await generateText(prompt, geminiApiKey, {
-    temperature: 0.2,
-    responseMimeType: 'application/json',
-  });
+  const raw = await generateText(prompt, { responseMimeType: 'application/json' });
 
   const parsed = parseJsonFromModel<MatchResult[]>(raw);
   if (!Array.isArray(parsed)) {
@@ -353,6 +355,7 @@ export async function runMatchingForProfile(
   supabase: SupabaseClient,
   businessProfileId: string,
   geminiApiKey: string,
+  byWords = false,
 ): Promise<MatchRunSummary> {
   const { data: profile, error: profileError } = await supabase
     .from('business_profiles')
@@ -370,7 +373,7 @@ export async function runMatchingForProfile(
   const rejected = await rejectedGrantIds(supabase, businessProfileId);
   const exclusion = await loadExclusionCheck(supabase, businessProfileId);
   const windows = await loadGrantWindows(supabase);
-  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows);
+  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows, byWords ? companySearchWords(profile.goals) : null);
   const candidates = found.candidates;
   const excluded = await withoutApplied(supabase, businessProfileId, found.excluded);
 
@@ -378,7 +381,7 @@ export async function runMatchingForProfile(
     return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 0 };
   }
 
-  const scored = await scoreCandidates(profileText, candidates, geminiApiKey);
+  const scored = await scoreCandidates(profileText, candidates);
   const worthShowing = scored.filter((m) => m.match_score >= MIN_MATCH_SCORE);
 
   // 0 points keep an excluded grant out of the older apps' list and the weekly e-mail (both hide weak matches).
