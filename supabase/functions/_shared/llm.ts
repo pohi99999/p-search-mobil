@@ -1,36 +1,23 @@
 /**
- * The text-generation provider switch (card d8ff4f1b): Claude first, Gemini as the fallback.
+ * Text generation for the Edge Functions: Claude, and nothing behind it.
  *
- * generateText / generateJson keep the exact signatures of the gemini.ts helpers, so a call site
- * only changes its import. The chat and the OCR call the Google SDK directly; they pass that call
- * in as the fallback (chatJson / extractJson below), so the existing Gemini code runs unchanged
- * whenever Claude does not answer.
+ * Until 2026-12-11 Gemini answered whenever Claude did not (card d8ff4f1b). Péter's decision of that day (card 63a125ae)
+ * took it out: P-Search data goes to one text model. In the 24 hours before, the fallback had run once, and that was our
+ * own fault (a web upload sent as a whole data URL, fixed in #348), not an outage.
  *
- * Fallback on ANY Claude failure: 429, 529/503 overloaded, the 400 "credit balance is too low"
- * (the 100 USD monthly credit is shared with the HomolaMentor site; when it runs out, everything
- * goes to Gemini), other non-2xx, network error, timeout, an empty answer, an answer cut off at
- * max_tokens, or JSON that does not parse. The user sees no difference; the function log names the
- * provider and the reason (`llm provider=... reason=...`).
+ * So what used to be handed over is tried once more here: 429, 5xx, a lost connection, an empty, cut-off or unparsable
+ * answer. Not tried again: a timeout (the user has waited long enough), a refused request and a missing credit (the
+ * second call would get the same answer). After that the caller gets an AiUnavailableError with a Hungarian text.
  *
- * Embeddings are NOT here: grant_chunks.embedding is vector(768) from gemini-embedding-001, and
- * Claude has no embedding API. generateEmbedding stays in gemini.ts.
+ * Embeddings are not here: generateEmbedding stays in gemini.ts until the word search takes over.
  *
- * Not sent to Claude on purpose: temperature, an assistant prefill, thinking / budget_tokens (the
- * owner's instruction, 3344: on the 5.x models these come back 400, and a 400 would only burn the
- * shared credit before every fallback). The Gemini-only options (temperature, thinkingBudget,
- * responseMimeType) still reach the Gemini fallback untouched.
+ * Not sent on purpose: temperature, an assistant prefill, thinking / budget_tokens (the owner's instruction, 3344: the
+ * 5.x models answer them with a 400).
  *
- * Env: ANTHROPIC_API_KEY (no key = Gemini only, the pre-change behaviour), ANTHROPIC_MODEL,
- * LLM_PROVIDER=gemini (kill switch, takes effect without a redeploy).
+ * Env: ANTHROPIC_API_KEY, ANTHROPIC_MODEL.
  */
 
-import {
-  generateJson as geminiJson,
-  generateText as geminiText,
-  parseJsonFromModel,
-  type GeminiDeps,
-  type GenerateOptions,
-} from './gemini.ts';
+import { parseJsonFromModel } from './gemini.ts';
 
 const CLAUDE_BASE = 'https://api.anthropic.com/v1';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -38,28 +25,83 @@ const ANTHROPIC_VERSION = '2023-06-01';
  *  2026-10-12 (claude-haiku-5-5 and claude-sonnet-5-5 listed). */
 export const DEFAULT_CLAUDE_MODEL = 'claude-haiku-5-5';
 /** Haiku 5.5 thinks adaptively and its thinking counts against max_tokens (measured 2026-10-12:
- *  736 of 1142 output tokens were thinking on a short task). The Gemini caps of the call sites
- *  (1000 for the chat, 1024 for the OCR) would cut Claude off mid-answer, so Claude gets at least
- *  this much; it is only a ceiling, output is billed as used. */
+ *  736 of 1142 output tokens were thinking on a short task). A call site's own cap can be too small for that, so Claude
+ *  gets at least this much; it is only a ceiling, output is billed as used. */
 export const MIN_CLAUDE_MAX_TOKENS = 8000;
-export const DEFAULT_TIMEOUT_MS = 30_000;
+/** 30 s while Gemini stood behind it. Two of these and the wait between them still fit in the 150 s a request may take. */
+export const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_RETRY_WAIT_MS = 2_000;
+/** A longer wait than this is not worth it inside a request: the user is told at once. */
+export const MAX_RETRY_WAIT_MS = 15_000;
 
 const JSON_ONLY =
   'A válaszod KIZÁRÓLAG egyetlen érvényes JSON érték legyen (objektum vagy tömb, ahogy a feladat kéri), kódblokk és más szöveg nélkül.';
 
-export type ClaudeFailure = 'claude_quota' | 'claude_busy' | 'claude_credit' | 'claude_error' | 'claude_timeout' | 'claude_empty' | 'claude_truncated' | 'claude_bad_json';
+export type ClaudeFailure = 'claude_no_key' | 'claude_quota' | 'claude_busy' | 'claude_credit' | 'claude_error' | 'claude_timeout' | 'claude_empty' | 'claude_truncated' | 'claude_bad_json';
 
-export class ClaudeUnavailableError extends Error {
+/** One failed call, for the log and the retry. It never leaves this file. */
+class ClaudeCallError extends Error {
   readonly status: number;
   readonly code: ClaudeFailure;
-  constructor(status: number, code: ClaudeFailure) {
+  readonly waitMs: number;
+  constructor(status: number, code: ClaudeFailure, waitMs = DEFAULT_RETRY_WAIT_MS) {
     super(code);
     this.status = status;
     this.code = code;
+    this.waitMs = waitMs;
   }
 }
 
-export interface LlmDeps extends GeminiDeps {
+/** The codes the installed apps know (useHomeData, ActionPlanCard): the names stay, whoever the provider is. */
+export type AiErrorCode = 'gemini_busy' | 'gemini_truncated' | 'gemini_bad_output';
+
+const LATER = 'Az AI-szolgáltatás most nem elérhető, a hiba nálunk van. Próbáld újra később.';
+const BUSY = 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.';
+const UNUSABLE = 'Az AI most nem adott használható választ. Próbáld újra.';
+const AI_ERRORS: Record<ClaudeFailure, { code: AiErrorCode; text: string }> = {
+  claude_no_key: { code: 'gemini_busy', text: LATER },
+  claude_credit: { code: 'gemini_busy', text: LATER },
+  claude_error: { code: 'gemini_busy', text: LATER },
+  claude_quota: { code: 'gemini_busy', text: BUSY },
+  claude_busy: { code: 'gemini_busy', text: BUSY },
+  claude_timeout: { code: 'gemini_busy', text: 'Az AI most nem válaszolt időben. Próbáld újra egy perc múlva.' },
+  claude_truncated: { code: 'gemini_truncated', text: 'Az AI válasza félbeszakadt. Próbáld újra.' },
+  claude_empty: { code: 'gemini_bad_output', text: UNUSABLE },
+  claude_bad_json: { code: 'gemini_bad_output', text: UNUSABLE },
+};
+
+/** What a call site gets when there is no answer: `message` may be shown to the user as it is. */
+export class AiUnavailableError extends Error {
+  readonly code: AiErrorCode;
+  readonly reason: ClaudeFailure;
+  /** Claude's own HTTP status (0 = none arrived); the upload's readFailure needs it, the user never sees it. */
+  readonly status: number;
+  constructor(reason: ClaudeFailure, status = 0) {
+    super(AI_ERRORS[reason].text);
+    this.name = 'AiUnavailableError';
+    this.code = AI_ERRORS[reason].code;
+    this.reason = reason;
+    this.status = status;
+  }
+}
+
+/** The HTTP answer: always 503, the status with which every app version shows the text we send. */
+export function aiUnavailableResponse(err: AiUnavailableError, headers: Record<string, string>, extra: Record<string, unknown> = {}): Response {
+  return new Response(JSON.stringify({ code: err.code, error: err.message, ...extra }), {
+    status: 503,
+    headers: { ...headers, 'Content-Type': 'application/json' },
+  });
+}
+
+export interface GenerateOptions {
+  responseMimeType?: string;
+  maxOutputTokens?: number;
+  systemInstruction?: string;
+}
+
+export interface LlmDeps {
+  fetch: typeof fetch;
+  sleep: (ms: number) => Promise<void>;
   /** Env lookup; the default never throws (the _shared tests run without --allow-env). */
   env?: (name: string) => string | undefined;
   log?: (line: string) => void;
@@ -73,7 +115,7 @@ const safeEnv = (name: string): string | undefined => {
   }
 };
 
-const defaultDeps: LlmDeps = {
+export const llmDeps: LlmDeps = {
   fetch: (...args) => fetch(...args),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
@@ -81,7 +123,7 @@ const defaultDeps: LlmDeps = {
 /** HTTP status + body -> why Claude did not answer; the credit message is its own code. */
 export function classifyFailure(status: number, body: string): ClaudeFailure {
   if (status === 429) return 'claude_quota';
-  if (status === 529 || status === 503) return 'claude_busy';
+  if (status >= 500) return 'claude_busy';
   if (/credit balance/i.test(body)) return 'claude_credit';
   return 'claude_error';
 }
@@ -89,25 +131,28 @@ export function classifyFailure(status: number, body: string): ClaudeFailure {
 export type Turn = { role: 'user' | 'assistant'; text: string };
 export type Attachment = { mimeType: string; base64: string };
 
-const CLAUDE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-
-/** Can Claude read this file inline? PDF as a document block, the four image types as images. */
-export function claudeReadable(mimeType: string): boolean {
-  return mimeType === 'application/pdf' || CLAUDE_IMAGE_TYPES.includes(mimeType);
-}
-
+/** A PDF goes as a document, anything else as an image (the upload lets through PDF, JPG, PNG and WEBP: file-check.ts). */
 function attachmentBlock(a: Attachment) {
   const source = { type: 'base64', media_type: a.mimeType, data: a.base64 };
   return a.mimeType === 'application/pdf' ? { type: 'document', source } : { type: 'image', source };
 }
 
+/** The server's own Retry-After in ms, else our default. */
+function retryWaitMs(res: Response): number {
+  const h = res.headers.get('retry-after')?.trim() ?? '';
+  return /^\d+(\.\d+)?$/.test(h) ? Math.ceil(Number(h) * 1000) : DEFAULT_RETRY_WAIT_MS;
+}
+
 type ClaudeRequest = { system?: string; turns: Turn[]; attachment?: Attachment; maxTokens?: number };
 
-/** Cuts any long base64 run: Gemini quotes the refused file in its 400 (2026-12-10); Claude's answer must not either. */
+/** Cuts any long base64 run: a provider may quote the refused file in its 400 (seen on 2026-12-10). */
 export const withoutFileData = (text: string): string => text.replace(/[A-Za-z0-9+/=_-]{48,}/g, '[...]');
 
-/** One Claude Messages call. Throws ClaudeUnavailableError on every failure; no retry here. */
-export async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: LlmDeps, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
+const connectionFailure = (err: unknown) =>
+  new ClaudeCallError(0, err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'claude_timeout' : 'claude_busy');
+
+/** One Messages call. Throws ClaudeCallError on every failure; no retry here. */
+async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: LlmDeps, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
   const messages = req.turns.map((t, i) => {
     const last = i === req.turns.length - 1;
     if (last && req.attachment && t.role === 'user') {
@@ -129,64 +174,57 @@ export async function claudeCall(req: ClaudeRequest, key: string, model: string,
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    const timeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw new ClaudeUnavailableError(0, timeout ? 'claude_timeout' : 'claude_error');
+    throw connectionFailure(err);
   }
   if (!res.ok) {
     const body = (await res.text()).slice(0, 500);
     // the body goes to the function log only; it can echo request metadata, but never a piece of the sent file
     console.error(`Claude ${model} hiba (${res.status}):`, withoutFileData(body));
-    throw new ClaudeUnavailableError(res.status, classifyFailure(res.status, body));
+    throw new ClaudeCallError(res.status, classifyFailure(res.status, body), retryWaitMs(res));
   }
-  const json = await res.json();
+  // The time limit covers the body too, and a connection can break in the middle of it.
+  const json = await res.json().catch((err) => {
+    throw connectionFailure(err);
+  });
   const text = (Array.isArray(json?.content) ? json.content : [])
     .filter((b: { type?: string }) => b?.type === 'text')
     .map((b: { text?: string }) => b.text ?? '')
     .join('');
-  if (json?.stop_reason === 'max_tokens') throw new ClaudeUnavailableError(200, 'claude_truncated');
-  if (!text.trim()) throw new ClaudeUnavailableError(200, 'claude_empty');
+  if (json?.stop_reason === 'max_tokens') throw new ClaudeCallError(200, 'claude_truncated');
+  if (!text.trim()) throw new ClaudeCallError(200, 'claude_empty');
   return text;
 }
 
-function claudeConfig(deps: LlmDeps): { key: string; model: string } | { skip: string } {
-  const env = deps.env ?? safeEnv;
-  if (env('LLM_PROVIDER') === 'gemini') return { skip: 'switch' };
-  const key = env('ANTHROPIC_API_KEY');
-  if (!key) return { skip: 'no_claude_key' };
-  return { key, model: env('ANTHROPIC_MODEL') || DEFAULT_CLAUDE_MODEL };
-}
+const RETRIED: readonly ClaudeFailure[] = ['claude_quota', 'claude_busy', 'claude_empty', 'claude_truncated', 'claude_bad_json'];
 
-/**
- * Claude first; on any failure (or when Claude is off) the given Gemini call. `parse` runs on the
- * Claude text and may throw: an unusable Claude answer falls back too, never reaches the user.
- */
-async function withFallback<T>(
-  label: string,
-  req: ClaudeRequest,
-  deps: LlmDeps,
-  gemini: () => Promise<T>,
-  parse: (text: string) => T,
-): Promise<T> {
+/** Claude's answer through `parse` (which may throw on an unusable one), with one more try where it can help. */
+async function ask<T>(label: string, req: ClaudeRequest, deps: LlmDeps, parse: (text: string) => T): Promise<T> {
   const log = deps.log ?? ((l: string) => console.log(l));
-  const cfg = claudeConfig(deps);
-  if ('skip' in cfg) {
-    log(`llm ${label} provider=gemini reason=${cfg.skip}`);
-    return gemini();
+  const env = deps.env ?? safeEnv;
+  const key = env('ANTHROPIC_API_KEY');
+  if (!key) {
+    log(`llm ${label} failed reason=claude_no_key`);
+    throw new AiUnavailableError('claude_no_key');
   }
-  try {
-    const text = await claudeCall(req, cfg.key, cfg.model, deps);
-    let out: T;
+  const model = env('ANTHROPIC_MODEL') || DEFAULT_CLAUDE_MODEL;
+  for (let attempt = 1; ; attempt++) {
     try {
-      out = parse(text);
-    } catch {
-      throw new ClaudeUnavailableError(200, 'claude_bad_json');
+      const text = await claudeCall(req, key, model, deps);
+      let out: T;
+      try {
+        out = parse(text);
+      } catch {
+        throw new ClaudeCallError(200, 'claude_bad_json', 0);
+      }
+      log(`llm ${label} provider=claude model=${model} ok${attempt > 1 ? ' second try' : ''}`);
+      return out;
+    } catch (err) {
+      const e = err instanceof ClaudeCallError ? err : new ClaudeCallError(0, 'claude_error');
+      const again = attempt === 1 && RETRIED.includes(e.code) && e.waitMs <= MAX_RETRY_WAIT_MS;
+      log(`llm ${label} ${again ? 'retry' : 'failed'} reason=${e.code} ${e.status}`);
+      if (!again) throw new AiUnavailableError(e.code, e.status);
+      await deps.sleep(e.waitMs);
     }
-    log(`llm ${label} provider=claude model=${cfg.model} ok`);
-    return out;
-  } catch (err) {
-    const why = err instanceof ClaudeUnavailableError ? `${err.code} ${err.status}` : 'claude_error';
-    log(`llm ${label} provider=gemini fallback reason=${why}`);
-    return gemini();
   }
 }
 
@@ -194,26 +232,21 @@ const isJson = (o: GenerateOptions) => o.responseMimeType === 'application/json'
 const systemFor = (o: GenerateOptions) =>
   [o.systemInstruction, isJson(o) ? JSON_ONLY : null].filter(Boolean).join('\n\n') || undefined;
 
-/** Drop-in for gemini.generateText. A JSON request is validated before Claude's text is accepted. */
-export function generateText(prompt: string, apiKey: string, options: GenerateOptions = {}, deps: LlmDeps = defaultDeps): Promise<string> {
-  return withFallback(
+/** Plain text, or JSON text when the options ask for it (then it is checked to parse). */
+export function generateText(prompt: string, options: GenerateOptions = {}, deps: LlmDeps = llmDeps): Promise<string> {
+  return ask(
     'text',
     { system: systemFor(options), turns: [{ role: 'user', text: prompt }], maxTokens: options.maxOutputTokens },
     deps,
-    () => geminiText(prompt, apiKey, options, deps),
     (text) => (isJson(options) ? JSON.stringify(parseJsonFromModel(text)) : text),
   );
 }
 
-/** Drop-in for gemini.generateJson: Claude's answer must parse, else the Gemini path (its own two attempts). */
-export function generateJson<T>(prompt: string, apiKey: string, options: GenerateOptions = {}, deps: LlmDeps = defaultDeps): Promise<T> {
+/** A parsed JSON answer. */
+export function generateJson<T>(prompt: string, options: GenerateOptions = {}, deps: LlmDeps = llmDeps): Promise<T> {
   const opts = { responseMimeType: 'application/json', ...options };
-  return withFallback<T>(
-    'json',
-    { system: systemFor(opts), turns: [{ role: 'user', text: prompt }], maxTokens: opts.maxOutputTokens },
-    deps,
-    () => geminiJson<T>(prompt, apiKey, options, deps),
-    (text) => parseJsonFromModel<T>(text),
+  return ask<T>('json', { system: systemFor(opts), turns: [{ role: 'user', text: prompt }], maxTokens: opts.maxOutputTokens }, deps, (text) =>
+    parseJsonFromModel<T>(text),
   );
 }
 
@@ -231,23 +264,14 @@ export function normalizeTurns(turns: Turn[]): Turn[] {
   return out;
 }
 
-/**
- * The chat: a multi-turn JSON answer. Returns JSON TEXT (re-serialised from the parsed Claude
- * answer, so the caller's JSON.parse sees no code fence), or whatever the Gemini SDK call returns.
- */
-export function chatJson(system: string, turns: Turn[], gemini: () => Promise<string>, maxTokens: number, deps: LlmDeps = defaultDeps): Promise<string> {
-  return withFallback('chat', { system: `${system}\n\n${JSON_ONLY}`, turns: normalizeTurns(turns), maxTokens }, deps, gemini, (text) =>
-    JSON.stringify(parseJsonFromModel(text)),
-  );
+/** The chat: a multi-turn JSON answer, as JSON text without a code fence. */
+export function chatJson(system: string, turns: Turn[], deps: LlmDeps = llmDeps): Promise<string> {
+  return ask('chat', { system: `${system}\n\n${JSON_ONLY}`, turns: normalizeTurns(turns) }, deps, (text) => JSON.stringify(parseJsonFromModel(text)));
 }
 
-/** The OCR: one file + an extraction prompt, a JSON answer as text. A file type Claude cannot read goes to Gemini. */
-export function extractJson(prompt: string, file: Attachment, gemini: () => Promise<string>, maxTokens: number, deps: LlmDeps = defaultDeps): Promise<string> {
-  if (!claudeReadable(file.mimeType)) {
-    (deps.log ?? ((l: string) => console.log(l)))(`llm ocr provider=gemini reason=unsupported_type ${file.mimeType}`);
-    return gemini();
-  }
-  return withFallback('ocr', { system: JSON_ONLY, turns: [{ role: 'user', text: prompt }], attachment: file, maxTokens }, deps, gemini, (text) =>
+/** The uploaded statement: one file + an extraction prompt, a JSON answer as text. */
+export function extractJson(prompt: string, file: Attachment, deps: LlmDeps = llmDeps): Promise<string> {
+  return ask('ocr', { system: JSON_ONLY, turns: [{ role: 'user', text: prompt }], attachment: file }, deps, (text) =>
     JSON.stringify(parseJsonFromModel(text)),
   );
 }

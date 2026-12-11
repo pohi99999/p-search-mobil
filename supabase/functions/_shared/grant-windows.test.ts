@@ -89,18 +89,21 @@ Deno.test('the search gives the model the closing that counts now', async () => 
 
   const prompts: string[] = [];
   const realFetch = globalThis.fetch;
+  const realGet = Deno.env.get;
+  Deno.env.get = (name) => (name === 'ANTHROPIC_API_KEY' ? 'k' : undefined);
   globalThis.fetch = ((_u: unknown, init?: RequestInit) => {
     prompts.push(String(init?.body));
-    return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"matches":[]}' }] } }] })));
+    return Promise.resolve(new Response(JSON.stringify({ content: [{ type: 'text', text: '[]' }], stop_reason: 'end_turn' })));
   }) as typeof fetch;
   try {
     for (const day of ['2026-12-10', '2027-02-03']) {
-      await scoreCandidates('x', [{ ...rows[0], ...at(day) }] as Parameters<typeof scoreCandidates>[1], 'k').catch(() => []);
+      await scoreCandidates('x', [{ ...rows[0], ...at(day) }] as Parameters<typeof scoreCandidates>[1]);
     }
   } finally {
     globalThis.fetch = realFetch;
+    Deno.env.get = realGet;
   }
-  assert(prompts.length >= 2);
+  assertEquals(prompts.length, 2);
   assertStringIncludes(prompts[0], 'Határidő: 2027. 02. 02.');
   assert(!prompts[0].includes('benyújtás kezdete'));
   assertStringIncludes(prompts.at(-1)!, 'Határidő: 2027. 05. 04.');

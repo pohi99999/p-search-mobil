@@ -10,7 +10,7 @@ const GRANT = {
   source_url: 'https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=o&code=GINOP_PLUSZ-2.1.3-24',
 };
 const WINDOW = { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '4', opens_at: null, closes_at: '2098-02-02T11:00:00Z', amount_min: null, amount_max: null, checked_on: '2026-12-10' };
-const ENV = { SUPABASE_URL: 'http://db.test', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'g' };
+const ENV = { SUPABASE_URL: 'http://db.test', SUPABASE_ANON_KEY: 'anon', ANTHROPIC_API_KEY: 'k' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 interface Task { order_index: number; title: string; description: string; due_date?: string | null }
@@ -32,10 +32,10 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
     const url = new URL(input instanceof Request ? input.url : String(input));
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     if (url.hostname !== 'db.test') {
-      prompts.push(body.contents.at(-1).parts[0].text);
+      prompts.push(body.messages.at(-1).content);
       const reply = replies[prompts.length - 1];
-      if (typeof reply !== 'string') return Promise.resolve(json({ error: { code: 400, message: 'x', status: 'INVALID_ARGUMENT' } }, 400));
-      return Promise.resolve(json({ candidates: [{ content: { parts: [{ text: reply }] }, finishReason: 'STOP' }] }));
+      if (typeof reply !== 'string') return Promise.resolve(json({ type: 'error', error: { type: 'invalid_request_error', message: 'x' } }, 400));
+      return Promise.resolve(json({ content: [{ type: 'text', text: reply }], stop_reason: 'end_turn' }));
     }
     if (url.pathname.startsWith('/auth/')) return Promise.resolve(json({ id: USER }));
     const table = url.pathname.split('/').pop()!;
@@ -122,7 +122,7 @@ Deno.test('the second call fails: the first plan stays, without its claims', asy
   const r = await plan([md('A cég jogosult, add be', ...CLEAN_TITLES), null]);
   assertEquals([r.status, r.prompts.length, r.titles], [200, 2, [FIRST, ...CLEAN_TITLES]]);
   assertEquals(r.markdown, CLEAN);
-  assertEquals((await plan([null])).status, 500, 'a failed first call is still an error');
+  assertEquals((await plan([null])).status, 503, 'a failed first call is still an error');
 });
 
 Deno.test('a plan without a call: no check in it, and the claims are still taken out', async () => {

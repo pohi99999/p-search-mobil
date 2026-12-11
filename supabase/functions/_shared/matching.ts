@@ -14,10 +14,9 @@
  *   1. Cheap, deterministic retrieval — a pgvector similarity search over
  *      `grant_chunks`, widened with recently published grants so that a grant
  *      whose text has not been chunked yet can still be considered.
- *   2. A single batched Gemini call that scores the shortlisted grants against
- *      the company profile. Batching keeps the run to one LLM request instead
- *      of one per grant, which matters because this runs for every user on a
- *      schedule and the project is on free-tier API quota.
+ *   2. A single batched model call (llm.ts) that scores the shortlisted grants
+ *      against the company profile: one request instead of one per grant, since
+ *      this runs for every user on a schedule.
  */
 
 import { generateEmbedding, parseJsonFromModel } from './gemini.ts';
@@ -259,12 +258,11 @@ async function withoutApplied(supabase: SupabaseClient, businessProfileId: strin
 }
 
 /**
- * Scores the shortlisted grants against the profile in one Gemini call.
+ * Scores the shortlisted grants against the profile in one model call.
  */
 export async function scoreCandidates(
   profileText: string,
   candidates: GrantRow[],
-  geminiApiKey: string,
 ): Promise<MatchResult[]> {
   if (candidates.length === 0) return [];
 
@@ -316,10 +314,7 @@ FONTOS szabályok:
 Válaszolj KIZÁRÓLAG egy JSON tömbbel, más szöveg nélkül, ebben a formában:
 [{"grant_id":"<id>","match_score":<0-100>,"match_reasoning":"<magyar indoklás>"}]`;
 
-  const raw = await generateText(prompt, geminiApiKey, {
-    temperature: 0.2,
-    responseMimeType: 'application/json',
-  });
+  const raw = await generateText(prompt, { responseMimeType: 'application/json' });
 
   const parsed = parseJsonFromModel<MatchResult[]>(raw);
   if (!Array.isArray(parsed)) {
@@ -378,7 +373,7 @@ export async function runMatchingForProfile(
     return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 0 };
   }
 
-  const scored = await scoreCandidates(profileText, candidates, geminiApiKey);
+  const scored = await scoreCandidates(profileText, candidates);
   const worthShowing = scored.filter((m) => m.match_score >= MIN_MATCH_SCORE);
 
   // 0 points keep an excluded grant out of the older apps' list and the weekly e-mail (both hide weak matches).

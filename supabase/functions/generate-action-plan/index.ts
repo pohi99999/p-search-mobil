@@ -138,12 +138,6 @@ export async function handler(req: Request): Promise<Response> {
 
     const matchesData = matchesResult.data || [];
 
-    // 3. Generatív AI inicializálása
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!geminiApiKey) {
-      throw new Error('GEMINI_API_KEY nincs beállítva');
-    }
-
     // Handle generic plan (no match provided)
     if (matchesData.length === 0) {
       matchesData.push(null);
@@ -154,7 +148,7 @@ export async function handler(req: Request): Promise<Response> {
       ? await Promise.all([loadGrantWindows(supabaseClient), loadCallTexts(supabaseClient)])
       : [[], null];
 
-    // 4. Gemini hívások párhuzamosan (batch AI generation)
+    // 4. Modellhívások párhuzamosan
     const aiResults = await Promise.all(
       matchesData.map(async (matchItem: any) => {
         let grantTitle = "Pályázati Felkészülési Terv";
@@ -190,9 +184,8 @@ ${NO_MISSING_DATA_RULE}
 
 Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne tegyél semmilyen egyéb szöveget a válaszba, csak a Markdownt.`;
 
-        // Shared helper: one retry on 429/503, then a typed error (temperature 1.0 = the model
-        // default the SDK call used, so the plans read the same as before).
-        let generatedMarkdown = await generateText(systemPrompt, geminiApiKey, { temperature: 1.0 });
+        // Shared helper: one more try where it can help, then a typed error with a Hungarian text.
+        let generatedMarkdown = await generateText(systemPrompt);
         // Still talks about missing data ("nincs megadva", "feltételezzük"; card 431a496e): ONE regeneration with a reminder.
         // The same one for a claim about eligibility (Marveen 11376). A failed one keeps the first plan (Marveen 11443);
         // what still claims is taken out below.
@@ -202,13 +195,13 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         ];
         if (reminders.length > 0) {
           console.warn(`Az akcióterv ${reminders.length} tiltott dolgot említett, újragenerálás emlékeztetővel.`);
-          const again = await generateText(`${systemPrompt}\n\n${reminders.join('\n')}`, geminiApiKey, { temperature: 1.0 }).catch((err: unknown) => {
+          const again = await generateText(`${systemPrompt}\n\n${reminders.join('\n')}`).catch((err: unknown) => {
             console.warn('Az újragenerálás nem sikerült, az első változat marad:', err instanceof Error ? err.name : 'hiba');
             return '';
           });
           generatedMarkdown = again || generatedMarkdown;
         }
-        // the ```markdown fence Gemini wraps the answer in is not part of the plan (card a815756f)
+        // the ```markdown fence a model wraps the answer in is not part of the plan (card a815756f)
         const markdown = stripMarkdownFence(generatedMarkdown);
 
         return {
@@ -306,7 +299,7 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
       },
     );
   } catch (err: unknown) {
-    // Gemini 429/503 -> {code, error} with that status; anything else a generic 500 (errors.ts).
+    // No AI answer -> 503 {code, error}; anything else a generic 500 (errors.ts).
     return actionPlanErrorResponse(err, corsHeaders);
   }
 }

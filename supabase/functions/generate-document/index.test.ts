@@ -5,7 +5,7 @@ import { handler } from "./index.ts";
 import CALLS from "../../../src/lib/__tests__/fixtures/callTexts.json" with { type: "json" };
 
 const USER = "00000000-0000-4000-8000-000000000001";
-const ENV: Record<string, string> = { SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "anon", GEMINI_API_KEY: "g" };
+const ENV: Record<string, string> = { SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "anon", ANTHROPIC_API_KEY: "k" };
 const CODE = "GINOP_PLUSZ-2.1.3-24";
 const GRANT = {
   id: "g1", title: "GINOP Plusz 2.1.3", grant_type: "VNT", deadline: "2099-05-03T22:00:00Z",
@@ -25,7 +25,7 @@ async function ask(profile: Record<string, unknown>, tables: Record<string, unkn
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname !== "db.test") {
       prompt = String(init!.body);
-      return Promise.resolve(json({ candidates: [{ content: { parts: [{ text: JSON.stringify(SECTIONS) }] }, finishReason: "STOP" }] }));
+      return Promise.resolve(json({ content: [{ type: "text", text: JSON.stringify(SECTIONS) }], stop_reason: "end_turn" }));
     }
     const table = url.pathname.split("/").pop()!;
     if (table === "user") return Promise.resolve(json({ id: USER, aud: "authenticated" }));
