@@ -548,7 +548,21 @@ Deno.test("only a step about going through the conditions or the call repeats th
   ]) assertEquals(titles(t), 1, t);
   const named = [{ title: "Nézd át a Magvető Alap feltételeit", description: "B" }];
   assertEquals(joinCheckSteps(first, named, [null, "", "Magvető Alap"]).steps, [], "the programme's own title is no other subject");
-  assertEquals(joinCheckSteps(first, [{ title: "Jogosultság ellenőrzése", description: "" }]), { first, joined: "", steps: [] });
+  assertEquals(joinCheckSteps(first, [{ title: "Jogosultság ellenőrzése", description: "" }]),
+    { first: { ...first, description: "A\nJogosultság ellenőrzése" }, joined: "Jogosultság ellenőrzése", steps: [] });
+  // The reviewer's sentences (Ellenőr 11856), both directions.
+  for (const t of [
+    "Ellenőrizd a jogosultsági feltételeket", "Nézd át a pályázati felhívást", "Tanulmányozd a kiírást", "Olvasd el figyelmesen a felhívást",
+    "A felhívás áttekintése", "Tisztázd a részvételi feltételeket", "Olvasd át a Hitelprogram felhívását",
+  ]) {
+    const r = joinCheckSteps(first, [{ title: t, description: "B" }]);
+    assertEquals([r.steps.length, r.first?.description], [0, `A\n${t}\nB`], t);
+  }
+  for (const t of [
+    "Nézd át a felhívást, és gyűjtsd össze a kötelező mellékleteket", "Kérj árajánlatot a feltételek egyeztetésével", "Nézd át a bank szerződéses feltételeit",
+    "Egyeztesd a fedezet feltételeit", "Gyűjtsd össze a kötelező mellékleteket", "Ellenőrizd a pénzügyi beszámolókat",
+    "Készítsd elő a műszaki feltételeket biztosító telephelyet",
+  ]) assertEquals(titles(t), 1, t);
   const alone = [{ title: "Jogosultság ellenőrzése", description: "B" }];
   assertEquals(joinCheckSteps(null, alone), { first: null, joined: "", steps: alone });
 });

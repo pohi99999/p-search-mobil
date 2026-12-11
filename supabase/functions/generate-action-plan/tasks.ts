@@ -55,11 +55,12 @@ function repeatsTheCheck(title: string, names: readonly (string | null | undefin
 
 /**
  * Péter's live test on 2026-12-11: the first two tasks asked for nearly the same, since the model also starts with the
- * conditions. Such a step is joined to our first task: its sub-points move there (`joined`), its title said nothing else.
+ * conditions. Such a step is joined to our first task: its title and its sub-points move there (`joined`), so even a wrong
+ * match loses no text.
  */
 export function joinCheckSteps(first: PlanTask | null, steps: readonly PlanTask[], names: readonly (string | null | undefined)[] = []): { first: PlanTask | null; joined: string; steps: PlanTask[] } {
   const same = first ? steps.filter((s) => repeatsTheCheck(s.title, names)) : [];
-  const joined = same.map((s) => s.description).filter(Boolean).join("\n");
+  const joined = same.flatMap((s) => [s.title, s.description]).filter(Boolean).join("\n");
   return {
     first: first && joined ? { ...first, description: `${first.description}\n${joined}` } : first,
     joined,
