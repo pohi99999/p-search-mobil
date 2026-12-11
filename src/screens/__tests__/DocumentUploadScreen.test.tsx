@@ -637,7 +637,7 @@ describe('DocumentUploadScreen', () => {
       await tap(component, 'statement-save');
       expect(update.mock.calls[0][0]).toMatchObject({
         yearly_revenue: 8000000, net_revenue: null, ebitda: 905000, equity: null, employee_count: 4,
-        raw_ocr_json: { net_revenue: 8000000, equity: null, document_year: 2024, document_type: 'balance_sheet' },
+        raw_ocr_json: { document_year: 2024, document_type: 'balance_sheet' },
       });
       expect(navigation.popTo).not.toHaveBeenCalled();
       await tap(component, 'search-with-new-figures');
@@ -650,14 +650,18 @@ describe('DocumentUploadScreen', () => {
     const typed = { ...profile, yearly_revenue: 8000000, net_revenue: 7650000, raw_ocr_json: { document_year: 2025, net_revenue: 7650000 } };
     it("another revenue in the statement is named, and one tap takes it", async () => {
       const { component, text } = await open(typed);
-      expect(text()).toContain(`A beszámolóban ${(7650000).toLocaleString('hu-HU')} Ft szerepel.`);
+      expect(text()).toContain(`A beszámolóból ${(7650000).toLocaleString('hu-HU')} Ft-ot olvastunk ki.`);
+      // Read on its own, the button must still say which figure it takes.
+      expect(byId(component, 'take-statement-revenue').props.accessibilityLabel).toBe(`Átveszem az árbevételt: ${(7650000).toLocaleString('hu-HU')} Ft`);
       written = { data: [{ ...typed, yearly_revenue: 7650000, net_revenue: null }], error: null };
       await tap(component, 'take-statement-revenue');
       expect(update.mock.calls).toEqual([[{ yearly_revenue: 7650000, net_revenue: null }]]);
       expect(eq).toHaveBeenCalledWith('id', 'business-profile-1');
-      expect(text()).not.toContain('A beszámolóban');
+      expect(text()).not.toContain('olvastunk ki');
       expect(text()).not.toContain((8000000).toLocaleString('hu-HU'));
-      expect((await open({ ...typed, yearly_revenue: 7650000 })).text()).not.toContain('A beszámolóban');
+      const ledger = await open({ ...typed, raw_ocr_json: { ...typed.raw_ocr_json, document_type: 'general_ledger' } });
+      expect(ledger.text()).toContain(`A főkönyvi kivonatból ${(7650000).toLocaleString('hu-HU')} Ft-ot olvastunk ki.`);
+      expect((await open({ ...typed, yearly_revenue: 7650000 })).text()).not.toContain('olvastunk ki');
     });
 
     it('a failed take says so and changes nothing; neither button can be pressed meanwhile', async () => {
@@ -676,6 +680,18 @@ describe('DocumentUploadScreen', () => {
       expect(setProfile).not.toHaveBeenCalled();
     });
 
+    // Marveen 11604: the edit form wrote the profile's revenue over the statement's, and the row could never come back.
+    it.each([['nothing'], ['the headcount'], ['the revenue']])('an edit that changes %s keeps what the statement says', async (what) => {
+      const { component } = await open(typed);
+      await tap(component, 'edit-figures');
+      if (what === 'the headcount') await type(component, 'employees', '6');
+      if (what === 'the revenue') await type(component, 'revenue', '9 000 000');
+      eq.mockImplementation(() => ({ select: () => Promise.resolve({ data: [{ ...typed, ...update.mock.calls[0][0] }], error: null }) }));
+      await tap(component, 'statement-save');
+      expect(update.mock.calls[0][0].raw_ocr_json).toEqual({ document_year: 2025, net_revenue: 7650000 });
+      expect((await open(setProfile.mock.calls[0][0])).text()).toContain(`A beszámolóból ${(7650000).toLocaleString('hu-HU')} Ft-ot olvastunk ki.`);
+    });
+
     it('the error of a left review does not show up on the card', async () => {
       written = { data: [], error: null };
       const { component, text } = await open(typed);
@@ -683,7 +699,7 @@ describe('DocumentUploadScreen', () => {
       await tap(component, 'statement-save');
       expect(text()).toContain('A mentés nem sikerült');
       await tap(component, 'statement-cancel');
-      expect(text()).toContain('A beszámolóban');
+      expect(text()).toContain('olvastunk ki');
       expect(text()).not.toContain('A mentés nem sikerült');
     });
 

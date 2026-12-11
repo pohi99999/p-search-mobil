@@ -111,6 +111,11 @@ Deno.test('what to attach is not lost with the claim before it', async () => {
   assertEquals((await plan([bare, bare])).titles, [FIRST, ...CLEAN_TITLES], 'a claim only next to the answer');
   assert(r.markdown.includes(attach), r.markdown);
   for (const gone of ['létszámod', 'árbevételed', 'Ezt nem ellen']) assert(!told.includes(gone) && !r.markdown.includes(gone), gone);
+  // Ellenőr 11626: the verdicts under it are about the claim that is gone
+  const orphans = `${md(`A létszámod megfelelő. ${attach}`)}\n  - Ezek rendben vannak.\n  - Ezt nem ellenőriztük.\n  - Kérj igazolást.`;
+  const o = await plan([orphans, orphans]);
+  assertEquals(o.tasks.slice(1).map((t) => [t.title, t.description]), [[attach, 'Kérj igazolást.']]);
+  assertEquals(o.markdown, `${md(attach)}\n  - Kérj igazolást.`);
 });
 
 Deno.test('the second call fails: the first plan stays, without its claims', async () => {

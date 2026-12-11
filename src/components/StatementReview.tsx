@@ -50,7 +50,7 @@ export function StatementReview({ mode = 'review', statement, documentCompany, w
   ];
 
   const save = () => {
-    const result = reviewUpdates(form, statement, new Date(), { clearEmpty: editing, operating });
+    const result = reviewUpdates(form, statement, new Date(), { edited: editing ? profile : undefined, operating });
     if ('errors' in result) {
       setErrors(result.errors);
       return;

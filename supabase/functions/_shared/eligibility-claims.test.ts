@@ -34,7 +34,7 @@ Deno.test('a condition ticked off in a table or in a list is a claim', () => {
     '| Létszám | rendben |', '| Létszám | ✅ |', '| Létszám | Megfelel |', '| Létszám | 4 fő | megfelelő |', '| Árbevétel | 60 M Ft | elegendő |', '| Létszám | 4 fő | ✅ |', '- Létszám ✅', '- ✅ Létszám',
     '| **Éves árbevétel** | legalább 42 857 143 Ft | 60 M Ft | ✔️ |', '| ✅ | Székhely |', '| Átlagos statisztikai létszám | Rendben (4 fő) |', '| Saját tőke | ✅ rendben van |', '| Lezárt üzleti évek | 3 | OK |',
     '- Létszám ✔️', 'Létszám ☑️', '| Árbevétel | elég |', '| Alkalmazottak száma | ✅ |', '| Lezárt üzleti évek száma | 3 | megfelelő |', '| KKV státusz | ✅ |', '| Saját tőke | 👍 |', 'Létszám: 🟢', 'A létszámod 🟢',
-    '| Tőke | ✅ |', '| Eredmény | megfelelő |', '| Működési idő | 4 év | rendben |', '✅ Cég kora', 'Létszám => rendben', 'Létszám = megfelelő',
+    '| Tőke | ✅ |', '| Eredmény | megfelelő |', '| Működési idő | 4 év | rendben |', '✅ Cég kora', 'Létszám => rendben', 'Létszám = megfelelő', 'Létszám=4 fő: rendben',
     '- [x] ✅ Átlagos létszám', '✅ Árbevétel (60 M Ft)', '1. Létszám 4 fő ✔', '☑ Cégméret', '| Létszám (fő) | 4 | teljesül |', '| Árbevétel: 60 M Ft | eléri |',
   ]) for (const a of [null, EXCLUDED, CLEAR, UNREAD]) assert(claimsEligibility(t, a), `${a?.verdict}: ${t}`);
 });
@@ -125,7 +125,11 @@ Deno.test('the claiming sentences go, the rest stays as it was', () => {
 Deno.test('what is left of a point does not stand there without its subject', () => {
   const keep = 'A beadási határidő 2027. 05. 03., és a támogatás aránya legfeljebb 70%.';
   const a = CLEAR;
-  for (const t of ['Ezt nem ellenőriztük.', 'Ezt még nem ellenőriztük.', 'Ezeket nem néztük meg.', 'Ezek rendben vannak.', '**Ezt nem tudjuk.**', 'Ezt a feltételt nem vizsgáltuk, mert hiányzik hozzá adat.', 'Ezek teljesülnek.', 'Erről nem tudunk.']) {
+  for (const t of [
+    'Ezt nem ellenőriztük.', 'Ezt még nem ellenőriztük.', 'Ezeket nem néztük meg.', 'Ezek rendben vannak.', '**Ezt nem tudjuk.**', 'Ezt a feltételt nem vizsgáltuk, mert hiányzik hozzá adat.', 'Ezek teljesülnek.', 'Erről nem tudunk.',
+    'Erre a feltételre nincs szabály.', 'Erre nincs szabály a kiírásban.', 'Erre szabály nincs.', 'Erre nincs szabály, mert kis összegű.', 'Erre nincs külön előírás.', 'Erről a kiírás nem szól.', 'Erről a felhívás 4. pontja nem szól.',
+    'Erre nem vonatkozik semmi.', 'Ezt a kiírás nem kéri.', 'Ezt nem kérik a felhívás 4. pontjában.', 'Erre a felhívás nem tér ki.', 'Ezt a kiírás nem említi.', 'Erre a kiírás nem ír elő semmit.',
+  ]) {
     assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, keep, t);
     assertEquals(withoutClaims(`${keep}\n- A korábbi támogatás kizár. ${t}`, a).text, `${keep}\n- A korábbi támogatás kizár. ${t}`, 'its subject is there');
   }
@@ -134,9 +138,32 @@ Deno.test('what is left of a point does not stand there without its subject', ()
     'Ezt a nyilatkozatot is csatold.', 'Ezt még nézd meg: a telephely bejegyzése.', 'Ezt az oldalt mentsd el.', 'Ezt nézd meg a kiírásban.', 'Ezeket csatold a pályázathoz: mérleg, nyilatkozat.',
     'Ezeket kell beadnod május 3-ig.', 'Ezek közül a mérleg kötelező.', 'Erről a kiírás 4. pontja szól.', 'Erre a beadási határidő vonatkozik.', 'Ezt írd be az űrlap 3. mezőjébe.',
     'Ezt nem ellenőriztük, a felmérést el kell végezned.', 'Ezt küldd el, ha a könyvelőd nem nézte át.',
+    'Erről kérdezd meg a könyvelődet.', 'Erre nincs külön űrlap.', 'Ezt a kiírás nem kéri, de érdemes csatolni.', 'Erre a 3. melléklet szabályai vonatkoznak.', 'Ezt nem kérdezi az űrlap.',
   ]) {
     assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, `${keep}\n- ${t}`, t);
   }
+});
+
+// Ellenőr 11626: advice between the claim and the verdict on it, and a verdict in what goes on from the title of a step.
+Deno.test('a verdict on a claim goes from the whole paragraph or item, and right after it', () => {
+  const attach = 'Ezeket csatold a pályázathoz: mérleg, nyilatkozat.';
+  const text = (t: string, before = '') => withoutClaims(t, CLEAR, before).text;
+  for (const t of ['Ezek rendben vannak.', 'Ezt nem ellenőriztük.', 'Erre nincs szabály.']) {
+    for (const [from, left] of [
+      [`- A létszámod megfelelő. ${attach} ${t}`, `- ${attach}`],
+      [`- A létszámod megfelelő. ${attach}\n  - ${t}\n  - Kérj igazolást. ${t}`, `- ${attach}\n  - Kérj igazolást.`],
+      [`- A létszámod megfelelő. ${attach}\n  - Az árbevételed elegendő. Kérj igazolást.\n  - Kell a mérleg. ${t}`, `- ${attach}\n  - Kérj igazolást.\n  - Kell a mérleg.`],
+      [`A létszámod megfelelő. ${attach}\n${t}`, attach],
+      [`- ${attach}\n- A létszámod megfelelő.\n- ${t}`, `- ${attach}`],
+      [`- Kérd el.\n  - A létszámod megfelelő. ${attach}\n  - Kell a mérleg. ${t}`, `- Kérd el.\n  - ${attach}\n  - Kell a mérleg. ${t}`],
+      [`- A létszámod megfelelő. ${attach}\n- Kell a mérleg. ${t}`, `- ${attach}\n- Kell a mérleg. ${t}`],
+      [`A létszámod megfelelő. ${attach}\n\nKell a mérleg. ${t}`, `${attach}\n\nKell a mérleg. ${t}`],
+    ]) assertEquals(text(from), left);
+    for (const before of [`A létszámod megfelelő. ${attach}`, `${attach} A létszámod megfelelő.`]) assertEquals(text(`${t}\nKérj igazolást. ${t}`, before), 'Kérj igazolást.', before);
+    assertEquals(text(`- Kérj igazolást. ${t}`, 'A létszámod megfelelő.'), '- Kérj igazolást.', 'a list goes on from the title too');
+    assertEquals(text(`${t} Kérj igazolást.`, attach), `${t} Kérj igazolást.`, 'no claim in the title');
+  }
+  assertEquals(withoutClaims(attach, CLEAR, 'A létszámod megfelelő.'), { text: attach, usable: true }, 'the title does not count as taken out');
 });
 
 Deno.test('a short rest, or one smaller than what was taken out, cannot stand alone', () => {

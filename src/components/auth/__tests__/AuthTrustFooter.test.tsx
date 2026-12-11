@@ -19,6 +19,7 @@ describe('AuthTrustFooter', () => {
       expect(b.props.accessibilityRole).toBe('link');
       const style = StyleSheet.flatten(b.props.style);
       expect(style.lineHeight + 2 * style.paddingVertical).toBeGreaterThanOrEqual(44);
+      expect(style.textDecorationLine).toBe('underline'); // not by colour alone (Ellenőr 11589)
       await act(async () => { b.props.onPress(); });
       expect(open).toHaveBeenLastCalledWith(url);
     }

@@ -101,10 +101,14 @@ describe('SideMenu', () => {
     expect(contrastRatio(tokens.ink, tokens.surface2)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('the screen beside it has the home width or the reading width', () => {
-    const width = (current: TabRoute) => StyleSheet.flatten(mount(<SideMenuLayout current={current} navigation={nav()} isPro><Text>x</Text></SideMenuLayout>).host('side-menu-page').props.style).maxWidth;
-    expect(width('Home')).toBe(WIDE_MAX_WIDTH);
-    expect(width('Settings')).toBe(WEB_MAX_CONTENT_WIDTH);
+  it('the screen has the home width or the reading width, and starts at the menu on each', () => {
+    const page = (current: TabRoute) => StyleSheet.flatten(mount(<SideMenuLayout current={current} navigation={nav()} isPro><Text>x</Text></SideMenuLayout>).host('side-menu-page').props.style);
+    expect(page('Home').maxWidth).toBe(WIDE_MAX_WIDTH);
+    expect(page('Settings').maxWidth).toBe(WEB_MAX_CONTENT_WIDTH);
+    for (const t of TABS) {
+      const { margin, marginLeft, marginHorizontal, alignSelf } = page(t.route);
+      expect([margin, marginLeft, marginHorizontal, alignSelf]).toEqual([undefined, undefined, undefined, undefined]);
+    }
   });
 });
 
