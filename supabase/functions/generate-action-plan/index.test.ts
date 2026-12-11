@@ -101,6 +101,18 @@ Deno.test('claimed again: neither the tasks nor the stored text have it, and its
   assertEquals(r.markdown, '# Terv\nA cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- Kérj két árajánlatot.', 'a label goes with the sentence it introduces');
 });
 
+Deno.test('what to attach is not lost with the claim before it', async () => {
+  const attach = 'Ezeket csatold a pályázathoz: mérleg, nyilatkozat.';
+  const bad = md(`A létszámod megfelelő. ${attach}`, 'Az árbevételed elegendő. Ezt nem ellenőriztük.', ...CLEAN_TITLES);
+  const r = await plan([bad, bad]);
+  const told = JSON.stringify(r.tasks);
+  assertEquals(r.titles, [FIRST, attach, ...CLEAN_TITLES]);
+  const bare = md(`Nincs ilyen feltétel. ${CLEAN_TITLES[0]}`, CLEAN_TITLES[1]);
+  assertEquals((await plan([bare, bare])).titles, [FIRST, ...CLEAN_TITLES], 'a claim only next to the answer');
+  assert(r.markdown.includes(attach), r.markdown);
+  for (const gone of ['létszámod', 'árbevételed', 'Ezt nem ellen']) assert(!told.includes(gone) && !r.markdown.includes(gone), gone);
+});
+
 Deno.test('the second call fails: the first plan stays, without its claims', async () => {
   const r = await plan([md('A cég jogosult, add be', ...CLEAN_TITLES), null]);
   assertEquals([r.status, r.prompts.length, r.titles], [200, 2, [FIRST, ...CLEAN_TITLES]]);

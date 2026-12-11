@@ -12,6 +12,8 @@ export interface PlanTask {
 export const MAX_TASKS = 5;
 export const TITLE_MAX = 60;
 export const DESCRIPTION_MAX = 500;
+/** What is left of a title can stand as a step: "Igen." cannot. */
+const MIN_TITLE = 12;
 
 /** A continuation of a sentence: lower-case first letter, optionally after a comma or semicolon. */
 const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
@@ -133,8 +135,12 @@ type Item = { head: string; sub: string[]; kind: "table" | "list" | "heading" };
  * Table rows are steps too: the task column is the title, the deadline column goes into the description. Beside
  * heading steps a table is a summary; beside plain list items whichever comes first holds the steps (shapes seen
  * live on 12-05, edge cases from Ellenőr 10513).
+ *
+ * `clean` takes out what must not be shown (withoutClaims). It gets the whole title, before the cut, so "A létszámod
+ * megfelelő. Ezeket csatold: mérleg, nyilatkozat." keeps its second sentence; a step with nothing left goes with its
+ * sub-points.
  */
-export function extractNextSteps(markdown: string): PlanTask[] {
+export function extractNextSteps(markdown: string, clean: (text: string) => string = (t) => t): PlanTask[] {
   const lines = closeTables(stripMarkdownFence(markdown).split("\n"));
   const start = lines.findIndex((l) => NEXT_STEPS.test(l));
   if (start < 0) return [];
@@ -244,6 +250,8 @@ export function extractNextSteps(markdown: string): PlanTask[] {
       first = capitalise(first.replace(/^[,;]\s*/, ""));
     }
     const rest = [first, ...sub].map(cleanInline).filter(Boolean);
-    return { title: cutAtWord(title, TITLE_MAX), description: cutAtWord(rest.join("\n"), DESCRIPTION_MAX) };
-  });
+    const cut = cutAtWord(title, TITLE_MAX);
+    const left = clean(cut) === cut ? cut : cutAtWord(clean(title), TITLE_MAX);
+    return { title: left === cut || left.length >= MIN_TITLE ? left : "", description: cutAtWord(clean(rest.join("\n")), DESCRIPTION_MAX) };
+  }).filter((t) => t.title);
 }

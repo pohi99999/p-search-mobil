@@ -28,14 +28,15 @@ function alreadyTold(lead: string, history: readonly ChatTurn[]): boolean {
 
 const STATES_RESULT = /kizáró\s+ok|nem\s+tudjuk|nem\s+ellenőriz|hiányzik/iu;
 const words = (s: string): string[] => (plain(s).toLowerCase().match(/[\p{L}\d]+/gu) ?? []).map((w) => (/\d/.test(w) ? w : w.slice(0, 5)));
-/** The sentence tells the result again in nearly the same words, and no figure that ours does not have. */
+/** The sentence tells the result again in nearly the same words: no figure that ours does not have, no advice after it. */
 function nearCopy(sentence: string, ourText: string): boolean {
   if (!STATES_RESULT.test(plain(sentence))) return false;
   const ours = new Set(words(ourText));
   const its = words(sentence);
   if (its.some((w) => /\d/.test(w) && !ours.has(w))) return false;
   const long = its.filter((w) => w.length > 2);
-  return long.filter((w) => ours.has(w)).length >= long.length * 0.6;
+  const own = long.filter((w) => !ours.has(w)).length;
+  return own <= 3 && own <= long.length * 0.4;
 }
 
 /** The model was told not to repeat the result; when it did, ours stands and its opening sentence goes (two at most). */

@@ -51,19 +51,21 @@ const FINE = new RegExp(
   String.raw`${NOT}(?:rendben\s+va(?:n|nnak|gy|gytok)|teljesül(?:nek)?|teljesíti)(?!\p{L}|-e)|(?<!\p{L})nem\s+(?:lehet\s+|jelent\s+)?(?:akadály|kizáró|problém[aá]|gond)|(?<!\p{L})(?:nincs|nem\s+lesz)\s+(?:vele\s+)?(?:gond|probléma)(?!\p{L})`,
   'iu',
 );
-const ENOUGH = new RegExp(String.raw`${NOT}(?:megfelelő(?:ek)?|megfelel(?:nek)?|elegendő(?:ek)?|elég|eléri(?:k)?|meghaladja|rendben|oké)(?!\p{L}|-e)|[✅✔✓]`, 'iu');
+const ENOUGH = new RegExp(String.raw`${NOT}(?:megfelelő(?:ek)?|megfelel(?:nek)?|elegendő(?:ek)?|elég|eléri(?:k)?|meghaladja|rendben|oké)(?!\p{L}|-e)|[✅✔✓☑🟢👍]`, 'iu');
 const OWN =
   /(?:létszám(?:od|otok|a)|árbevétel(?:ed|etek|e)|tőké(?:d|tek|je)|eredmény(?:ed|etek|e)|méret(?:ed|etek|e)|formá(?:d|tok|ja)|(?:szék|telep)hely(?:ed|etek|e)|helyszín(?:ed|etek|e)|év(?:ed|etek|e))(?!\p{L})/iu;
 /** "A 4 fős létszám elegendő", "az árbevétel is elég": the word right before the judgement. */
 const BARE_OWN = /(?:létszám|árbevétel|tőke|eredmény|méret|forma|hely)\s+(?:is\s+|már\s+)*(?:megfelelő|megfelel|elegendő|elég|rendben|oké)(?!\p{L}|-e)/iu;
 /** "Létszám: ...", "**Éves árbevétel** - ..." */
-const LABEL = /^[^:–-]{0,40}(?::|\s[–-]\s)/u;
+const LABEL = /^[^:–=-]{0,40}(?::|\s(?:[–-]|=>?)\s)/u;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
-const TICK = /[✅✔✓☑]\uFE0F?/gu;
+const TICK = /[✅✔✓☑🟢👍]\uFE0F?/gu;
 /** A label that only names the condition, a figure after it or not: "Átlagos létszám", "Árbevétel (60 M Ft)"; not "Létszám igazolása". */
 const BARE_LABEL =
-  /^(?:[^.!?:(,|]{0,40}\s)?\p{L}*(?:létszám|alkalmazottak|árbevétel|eredmény|tőke|méret|kategória|forma|hely(?:e|szín)?|megye|régió|év(?:ek)?|kkv)(?:(?:\s*[:(,]|\s+[–-]\s|\s+\d).*)?$/iu;
-const namesCondition = (s: string): boolean => BARE_LABEL.test(s) && topicsOf(s).length > 0;
+  /^(?:[^.!?:(,|]{0,40}\s)?\p{L}*(?:létszám|alkalmazottak|árbevétel|eredmény|tőke|méret|kategória|forma|hely(?:e|szín)?|megye|régió|év(?:ek)?|(?:alkalmazottak|foglalkoztatottak|munkavállalók|évek)\s+száma|kkv(?:[\s-]+státusz)?)(?:(?:\s*[:(,]|\s+[–-]\s|\s+\d).*)?$/iu;
+/** The short names of a condition that are too common to be one inside a sentence. */
+const SHORT_LABEL = /^(?:tőke|eredmény|működési\s+idő|(?:a\s+)?cég(?:ed)?\s+kora)$/iu;
+const namesCondition = (s: string): boolean => SHORT_LABEL.test(s) || (BARE_LABEL.test(s) && topicsOf(s).length > 0);
 /** A cell that is nothing but a judgement: "megfelelő", "Rendben (4 fő)". */
 const JUDGED = /^(?:rendben(?:\s+van)?|oké?|megfelel(?:ő|t)?|elegendő|elég|teljesül(?:t)?|teljesíti|teljesítve|eléri|meghaladja)(?:\s*[(,;–-].*)?$/iu;
 /** "| Létszám | 4 fő | megfelelő |", "| Árbevétel | ✅ |", "✅ Létszám" */
@@ -111,9 +113,10 @@ function claims(sentence: string, a: GrantAnswer | null): boolean {
     if (MAY.test(s)) return true;
     if (SUBMIT.test(s) && (a?.verdict === 'excluded' || !DATED.test(s))) return true;
   }
+  if (!CONDITIONAL.test(s) && tickedOff(s)) return true;
   const topics = topicsOf(s);
   if (topics.length === 0) return a !== null && NO_RULE_BARE.test(s);
-  if (!CONDITIONAL.test(s) && (tickedOff(s) || FINE.test(s) || (ENOUGH.test(s) && (OWN.test(s) || BARE_OWN.test(s) || LABEL.test(s))))) return true;
+  if (!CONDITIONAL.test(s) && (FINE.test(s) || (ENOUGH.test(s) && (OWN.test(s) || BARE_OWN.test(s) || LABEL.test(s))))) return true;
   return NO_RULE.test(s) && !topics.every((c) => a?.results.some((r) => r.condition === c && r.answer === 'no_condition'));
 }
 
@@ -127,9 +130,13 @@ export const CLAIM_REMINDER =
   'Az előző változatod azt állította, hogy a cég jogosult, megfelel egy feltételnek, vagy hogy egy feltétel nincs a kiírásban. Ilyet ne írj, és a jogosultsági ellenőrzés eredményének ne mondj ellent.';
 
 const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*)$/;
-/** A sentence that leans on the one before it: "Ezt nem ellenőriztük.", but not "Ezt a nyilatkozatot ..." or "Ezt még nézd meg". */
-const LEANS =
-  /^["„(*_]*(?:(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek|erről|erre)(?!\p{L})|(?:ezt|ezeket|ezek)(?!\p{L}|\s+(?:az?|még)(?!\p{L})))/iu;
+/** A sentence that leans on the one before it. */
+const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
+/** "Ezt nem ellenőriztük.", "Ezek rendben vannak.": nothing but a verdict on it. "Ezeket csatold: mérleg." is a task and stays. */
+const VERDICT_ON_IT = new RegExp(
+  String.raw`^["„(*_]*(?:ezt|ezeket|ezek|erről|erre)(?!\p{L})[^.!?,:;]*(?<!\p{L})(?:nem\s+(?:ellenőriz|vizsgál|néz|tudjuk|tudunk)|rendben\s+van|megfelelnek|teljesülnek)\p{L}*(?:\s+\p{L}+)?(?:,\s+(?:mert|mivel)\s[^.!?]*)?[.!*_"”)]*$`,
+  'iu',
+);
 const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
 const MIN_LEFT = 60;
 
@@ -155,7 +162,7 @@ export function withoutClaims(text: string, a: GrantAnswer | null = null): { tex
     under = null;
     const [, mark, body] = TABLE_ROW.test(line) ? ['', '', line] : line.match(LINE)!;
     const kept = (TABLE_ROW.test(line) ? [body] : body.split(SENTENCE_END)).filter((s) => {
-      cut = claims(s, a) || (cut && LEANS.test(s));
+      cut = claims(s, a) || (cut && (LEANS.test(s) || VERDICT_ON_IT.test(s)));
       if (cut) dropped += letters(s);
       return !cut;
     });
