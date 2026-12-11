@@ -1,6 +1,6 @@
 # P-Search – Adatvédelmi tájékoztató
 
-**Hatályos:** [ÉLESÍTÉS NAPJA] · **Verzió:** 1.4
+**Hatályos:** [ÉLESÍTÉS NAPJA] · **Verzió:** 1.5
 
 Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android, csomagnév: `com.pohankaestarsa.psearch`) vonatkozik. Leírja, milyen személyes adatot kezelünk, milyen célból, meddig, kinek adjuk át, és milyen jogai vannak.
 
@@ -30,7 +30,7 @@ Az alkalmazás **nem** kér helymeghatározást, névjegyeket, kamerát vagy mik
 
 ## 3. Mesterséges intelligencia használata
 
-A szöveges AI-feladatokat az **Anthropic Claude** nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. A találatok értékelésénél (és csak ott), ha a Claude nem elérhető, a **Google Gemini** a tartalék. Kereshető leképezést (vektort) is a **Google Gemini** készít: a nyilvános pályázati kiírásokból és a cégprofilból a párosításhoz (cégnév, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok). A szolgáltatók a mi szerverünkön (Supabase Edge Functions) keresztül kapják meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat sem az Anthropic, sem a Google nem használja modelltanításra a saját API-feltételei szerint. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.
+A szöveges AI-feladatokat az **Anthropic Claude** nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. Tartalék AI-szolgáltató nincs. A pályázatokat a saját adatbázisunkban, szavak alapján keressük. A Claude a mi szerverünkön (Supabase Edge Functions) keresztül kapja meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat az Anthropic a saját API-feltételei szerint nem használja modelltanításra. A **Google Gemini** a nyilvános pályázati kiírások kereshető leképezését készíti; ehhez felhasználói adatot nem küldünk. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.
 
 ## 4. Adatfeldolgozók (akiknek átadjuk az adatot)
 
@@ -38,7 +38,6 @@ A szöveges AI-feladatokat az **Anthropic Claude** nyelvi modellje végzi: a pá
 |---|---|---|
 | Supabase Inc. | adatbázis, bejelentkezés, szerveroldali függvények | EU (Írország, eu-west-1) |
 | Anthropic Ireland, Limited – Claude API | AI-feldolgozás (találat-értékelés, Copilot csevegő, akcióterv, dokumentum, feltöltött dokumentum) | Anthropic infrastruktúra, EU-n kívül is |
-| Google LLC – Gemini API | AI-feldolgozás (kereshető leképezés a cégprofilból és a nyilvános kiírásokból; tartalék a találat-értékeléshez) | Google infrastruktúra, EU-n kívül is |
 | RevenueCat Inc. | előfizetés-kezelés | USA |
 | Google LLC – Google Play | vásárlás, fizetés, alkalmazás-terjesztés | Google infrastruktúra |
 | Google LLC – AdMob | hirdetések (csak az ingyenes verzióban) | Google infrastruktúra |
@@ -82,7 +81,7 @@ Ha a tájékoztató érdemben változik, az alkalmazásban és ezen az oldalon j
 
 # P-Search – Privacy Policy
 
-**Effective:** [RELEASE DATE] · **Version:** 1.4
+**Effective:** [RELEASE DATE] · **Version:** 1.5
 
 This policy applies to the P-Search (Grant Finder) mobile app (Android, package `com.pohankaestarsa.psearch`). It explains what personal data we process, why, for how long, who we share it with, and your rights.
 
@@ -112,7 +111,7 @@ The app does **not** request location, contacts, camera or microphone, and uses 
 
 ## 3. Use of AI
 
-Text AI tasks are performed by the **Anthropic Claude** model: scoring the matches in grant search and in the recurring grant scan, Copilot chat answers, action plans, grant documents, and processing uploaded documents. For scoring the matches (and only there), **Google Gemini** is the fallback when Claude is not available. **Google Gemini** also makes the searchable representations (vectors): of the public grant calls, and of your company profile for matching (company name, industry code, headcount, revenue, EBITDA, equity, goals). The providers receive only the data needed for the task (company profile, question and conversation history, related tasks, uploaded file), via our own server (Supabase Edge Functions). Under their API terms, neither Anthropic nor Google uses this data to train its models. AI output is informational; decisions about applying for grants remain yours.
+Text AI tasks are performed by the **Anthropic Claude** model: scoring the matches in grant search and in the recurring grant scan, Copilot chat answers, action plans, grant documents, and processing uploaded documents. There is no fallback AI provider. Grants are searched by words in our own database. Claude receives only the data needed for the task (company profile, question and conversation history, related tasks, uploaded file), via our own server (Supabase Edge Functions). Under its API terms, Anthropic does not use this data to train its models. **Google Gemini** makes searchable representations of the public grant calls; no user data is sent for this. AI output is informational; decisions about applying for grants remain yours.
 
 ## 4. Processors
 
@@ -120,7 +119,6 @@ Text AI tasks are performed by the **Anthropic Claude** model: scoring the match
 |---|---|---|
 | Supabase Inc. | database, authentication, server functions | EU (Ireland, eu-west-1) |
 | Anthropic Ireland, Limited – Claude API | AI processing (match scoring, Copilot chat, action plans, documents, uploaded documents) | Anthropic infrastructure, may be outside the EU |
-| Google LLC – Gemini API | AI processing (searchable representations of the company profile and of public calls; fallback for match scoring) | Google infrastructure, may be outside the EU |
 | RevenueCat Inc. | subscription management | USA |
 | Google LLC – Google Play | purchases, payments, distribution | Google infrastructure |
 | Google LLC – AdMob | ads (free version only) | Google infrastructure |

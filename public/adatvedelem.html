@@ -34,7 +34,7 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 </nav>
 <main>
 <h1>P-Search – Adatvédelmi tájékoztató</h1>
-<p><strong>Hatályos:</strong> [ÉLESÍTÉS NAPJA] · <strong>Verzió:</strong> 1.4</p>
+<p><strong>Hatályos:</strong> [ÉLESÍTÉS NAPJA] · <strong>Verzió:</strong> 1.5</p>
 <p>Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android, csomagnév: <code>com.pohankaestarsa.psearch</code>) vonatkozik. Leírja, milyen személyes adatot kezelünk, milyen célból, meddig, kinek adjuk át, és milyen jogai vannak.</p>
 <h2>1. Az adatkezelő</h2>
 <ul>
@@ -123,7 +123,7 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 </table></div>
 <p>Az alkalmazás <strong>nem</strong> kér helymeghatározást, névjegyeket, kamerát vagy mikrofont, és harmadik féltől származó analitikai követőt nem használ: a használatot a saját adatbázisunkban, a fenti, tartalom nélküli eseményekkel mérjük.</p>
 <h2>3. Mesterséges intelligencia használata</h2>
-<p>A szöveges AI-feladatokat az <strong>Anthropic Claude</strong> nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. A találatok értékelésénél (és csak ott), ha a Claude nem elérhető, a <strong>Google Gemini</strong> a tartalék. Kereshető leképezést (vektort) is a <strong>Google Gemini</strong> készít: a nyilvános pályázati kiírásokból és a cégprofilból a párosításhoz (cégnév, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok). A szolgáltatók a mi szerverünkön (Supabase Edge Functions) keresztül kapják meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat sem az Anthropic, sem a Google nem használja modelltanításra a saját API-feltételei szerint. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.</p>
+<p>A szöveges AI-feladatokat az <strong>Anthropic Claude</strong> nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. Tartalék AI-szolgáltató nincs. A pályázatokat a saját adatbázisunkban, szavak alapján keressük. A Claude a mi szerverünkön (Supabase Edge Functions) keresztül kapja meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat az Anthropic a saját API-feltételei szerint nem használja modelltanításra. A <strong>Google Gemini</strong> a nyilvános pályázati kiírások kereshető leképezését készíti; ehhez felhasználói adatot nem küldünk. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.</p>
 <h2>4. Adatfeldolgozók (akiknek átadjuk az adatot)</h2>
 <div class="table"><table>
 <thead>
@@ -143,11 +143,6 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 <td>Anthropic Ireland, Limited – Claude API</td>
 <td>AI-feldolgozás (találat-értékelés, Copilot csevegő, akcióterv, dokumentum, feltöltött dokumentum)</td>
 <td>Anthropic infrastruktúra, EU-n kívül is</td>
-</tr>
-<tr>
-<td>Google LLC – Gemini API</td>
-<td>AI-feldolgozás (kereshető leképezés a cégprofilból és a nyilvános kiírásokból; tartalék a találat-értékeléshez)</td>
-<td>Google infrastruktúra, EU-n kívül is</td>
 </tr>
 <tr>
 <td>RevenueCat Inc.</td>
