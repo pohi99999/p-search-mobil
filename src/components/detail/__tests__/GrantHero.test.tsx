@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { GrantHero, needsHyphens } from '../GrantHero';
+import { GrantHero, hyphenateFrom } from '../GrantHero';
 import { formatDeadline } from '../../../lib/deadline';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
@@ -10,35 +10,51 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esM
 const LONG = 'Vállalkozások versenyképességének növelése';
 
 describe('a title with a word too wide for its line', () => {
-  it('only on a narrow screen or with large text, and by the longest part of a hyphenated word', () => {
-    expect(needsHyphens(LONG, 360, 1)).toBe(false);
-    expect(needsHyphens('Vállalkozások digitalizációja', 320, 1)).toBe(false);
+  it('only on a narrow screen or with large text, and by the parts of a hyphenated word', () => {
+    expect(hyphenateFrom(LONG, 360, 1)).toBeNull();
+    expect(hyphenateFrom('Vállalkozások digitalizációja', 320, 1)).toBeNull();
     // Ellenőr 11561: measured in the browser, this word does not fit a 412 px screen at x1.3.
-    expect(needsHyphens('Vállalkozások nemzetköziesedésének támogatása', 412, 1.3)).toBe(true);
-    expect(needsHyphens(LONG, 320, 1.3)).toBe(true);
-    expect(needsHyphens(LONG, 360, 1.3)).toBe(true);
-    expect(needsHyphens('Zöld hitel', 320, 2)).toBe(false);
-    expect(needsHyphens('Mikro-, kis- és közép-vállalkozások', 360, 1.3)).toBe(false);
+    expect(hyphenateFrom('Vállalkozások nemzetköziesedésének támogatása', 412, 1.3)).toBe(18);
+    expect(hyphenateFrom(LONG, 320, 1.3)).toBe(13);
+    expect(hyphenateFrom(LONG, 360, 1.3)).toBe(15);
+    expect(hyphenateFrom('Zöld hitel', 320, 2)).toBeNull();
+    expect(hyphenateFrom('Mikro-, kis- és közép-vállalkozások', 360, 1.3)).toBeNull();
   });
 
-  it.each([['android', 1, 'none', undefined], ['android', 1.5, 'full', undefined], ['web', 1.5, 'full', 'auto'], ['web', 1, 'none', undefined]])(
-    '%s at x%s: the title is hyphenated only then',
-    (os, fontScale, android, web) => {
-      const real = Platform.OS;
-      (useWindowDimensions as jest.Mock).mockReturnValue({ width: 360, height: 780, scale: 2, fontScale });
-      (Platform as { OS: string }).OS = os as string;
-      try {
-        let t!: renderer.ReactTestRenderer;
-        act(() => { t = renderer.create(<GrantHero title={LONG} deadline={formatDeadline(null)} amount={null} score={80} stale={false} />); });
-        const title = t.root.findAll((n) => n.props.testID === 'grant-hero-title' && n.props.android_hyphenationFrequency)[0];
-        expect(title.props.android_hyphenationFrequency).toBe(android);
-        const style = StyleSheet.flatten(title.props.style) as { hyphens?: string; hyphenateLimitChars?: string };
-        expect(style.hyphens).toBe(web);
-        // 360 px at x1.5: 12 letters fit, so only longer words may be broken, not "kiírás:" (Ellenőr 11561)
-        expect(style.hyphenateLimitChars).toBe(web && '13 3 3');
-      } finally {
-        (Platform as { OS: string }).OS = real;
-      }
-    },
-  );
+  // Ellenőr 11643: a capital is wider than a small letter, so a title in capitals was still cut without a hyphen.
+  it('counts a capital wider, and switches at the exact letter', () => {
+    // 412 px at x1.5: the line is 9.56 sizes wide, 15 small letters or 11 capitals
+    expect(hyphenateFrom('a'.repeat(15), 412, 1.5)).toBeNull();
+    expect(hyphenateFrom('a'.repeat(16), 412, 1.5)).toBe(16);
+    expect(hyphenateFrom('A'.repeat(11), 412, 1.5)).toBeNull();
+    expect(hyphenateFrom('A'.repeat(12), 412, 1.5)).toBe(12);
+    expect(hyphenateFrom('VÁLLALKOZÁSOK VERSENYKÉPESSÉGÉNEK', 360, 1)).toBe(16);
+    // the rest of a hyphenated word has to be hyphenated again: the limit is what may not fit, not the word's length
+    expect(hyphenateFrom('NÖVELÉS: KIS ÉS KÖZÉPVÁLLALKOZÁSOK', 320, 2)).toBe(7);
+  });
+
+  it.each([
+    ['android', LONG, 360, 1, 'none', undefined, undefined],
+    ['android', LONG, 360, 1.5, 'full', undefined, undefined],
+    ['web', LONG, 360, 1, 'none', undefined, undefined],
+    // only the words that may not fit can be broken, not "kiírás:" (Ellenőr 11561)
+    ['web', LONG, 360, 1.5, 'full', 'auto', '13 3 3'],
+    ['web', LONG, 412, 1.5, 'full', 'auto', '16 3 3'],
+    ['web', LONG.toUpperCase(), 320, 2, 'full', 'auto', '7 3 3'],
+  ])('%s, "%s" at %i px x%s: hyphenated only when a word may not fit', (os, title, width, fontScale, android, web, limit) => {
+    const real = Platform.OS;
+    (useWindowDimensions as jest.Mock).mockReturnValue({ width, height: 780, scale: 2, fontScale });
+    (Platform as { OS: string }).OS = os;
+    try {
+      let t!: renderer.ReactTestRenderer;
+      act(() => { t = renderer.create(<GrantHero title={title} deadline={formatDeadline(null)} amount={null} score={80} stale={false} />); });
+      const shown = t.root.findAll((n) => n.props.testID === 'grant-hero-title' && n.props.android_hyphenationFrequency)[0];
+      expect(shown.props.android_hyphenationFrequency).toBe(android);
+      const style = StyleSheet.flatten(shown.props.style) as { hyphens?: string; hyphenateLimitChars?: string };
+      expect(style.hyphens).toBe(web);
+      expect(style.hyphenateLimitChars).toBe(limit);
+    } finally {
+      (Platform as { OS: string }).OS = real;
+    }
+  });
 });

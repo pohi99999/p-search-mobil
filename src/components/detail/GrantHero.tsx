@@ -37,25 +37,31 @@ const TITLE_SIZE = 24;
 const TITLE_INSET = 2 * (16 + 18);
 
 /**
- * How many letters of the title surely fit one line. A letter of the title's font is 0.52 of its size wide on average,
- * and 0.62 in the widest of the calls' long words ("dokumentumból", 474 measured, 12-10). The widest counts: a word
- * hyphenated early is better than one cut without a hyphen.
+ * How wide a letter of the title's font is in the widest of the calls' long words, as a share of its size: 0.62 in
+ * "dokumentumból" (474 words measured, 12-10), 0.77 in "DOKUMENTUMBÓL" and 0.80 in "MAMMUTPROGRAM" (12-11). The widest
+ * counts: a word hyphenated early is better than one cut without a hyphen.
  */
-export function lettersPerLine(width: number, fontScale: number): number {
-  return Math.floor((width - TITLE_INSET) / (0.63 * TITLE_SIZE * fontScale));
-}
+const SMALL_LETTER = 0.63;
+const CAPITAL = 0.8;
 
 /**
  * Does the title have a word too wide for its line ("versenyképességének" on a 320 px screen with large text)? Such a
- * word was cut anywhere; then, and only then, the title is hyphenated.
+ * word was cut anywhere; then, and only then, the title is hyphenated. The answer is the fewest letters that may not fit
+ * one line, or null when every word fits. It is not the length of the word itself: the browser holds the rest of an
+ * already hyphenated word to the same limit, and cut "VERSENYK-ÉPESSÉGÉNE|K" when only the whole word was long enough.
  */
-export function needsHyphens(title: string, width: number, fontScale: number): boolean {
-  const longest = Math.max(...title.split(/[\s-]+/).map((w) => w.length));
-  return longest > lettersPerLine(width, fontScale);
+export function hyphenateFrom(title: string, width: number, fontScale: number): number | null {
+  const line = (width - TITLE_INSET) / (TITLE_SIZE * fontScale);
+  const tooWide = title
+    .split(/[\s-]+/)
+    .filter((word) => [...word].reduce((sum, c) => sum + (c === c.toLowerCase() ? SMALL_LETTER : CAPITAL), 0) > line);
+  if (tooWide.length === 0) return null;
+  const inCapitals = tooWide.some((word) => word.slice(1) !== word.slice(1).toLowerCase());
+  return Math.floor(line / (inCapitals ? CAPITAL : SMALL_LETTER)) + 1;
 }
 
 /** The browser's own hyphenation, only for the words that may not fit ("kiírás" stays whole); not in RN's style types. */
-const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars: `${letters + 1} 3 3` }) as unknown as TextStyle;
+const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars: `${letters} 3 3` }) as unknown as TextStyle;
 
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
 
@@ -69,7 +75,7 @@ export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyért
 export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, unscored = false, titleLevel = 2 }: GrantHeroProps) {
   const days = heroDays(deadline);
   const { width, fontScale } = useWindowDimensions();
-  const hyphens = needsHyphens(title, width, fontScale);
+  const hyphensFrom = hyphenateFrom(title, width, fontScale);
   const expired = deadline.tone === 'expired';
   const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${score}%)`;
   return (
@@ -78,8 +84,8 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
       <Text
         role="heading"
         aria-level={titleLevel}
-        style={[styles.title, hyphens && Platform.OS === 'web' && webHyphens(lettersPerLine(width, fontScale))]}
-        android_hyphenationFrequency={hyphens ? 'full' : 'none'}
+        style={[styles.title, hyphensFrom !== null && Platform.OS === 'web' && webHyphens(hyphensFrom)]}
+        android_hyphenationFrequency={hyphensFrom !== null ? 'full' : 'none'}
         testID="grant-hero-title"
       >
         {title}
