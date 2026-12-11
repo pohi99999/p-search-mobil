@@ -186,6 +186,7 @@ describe('a profile edited or shown', () => {
       ['a zero is a figure', { yearly_revenue: 8000000, net_revenue: 5, raw_ocr_json: { net_revenue: 0 } }, {}, { net_revenue: 0, document_year: null }],
       ['a zero only the column held is a figure too', { yearly_revenue: 8000000, net_revenue: 0 }, {}, { net_revenue: 0, document_year: null }],
       ['a year without a statement is stored, the typed figures are not a statement', { yearly_revenue: 8000000 }, { year: '2025' }, { document_year: 2025 }],
+      ['a year taken out of a statement without a revenue is taken out', { yearly_revenue: 8000000, raw_ocr_json: { net_revenue: null, ebitda: 1, document_year: 2025 } }, { year: '' }, { net_revenue: null, ebitda: 1, document_year: null }],
       ['no statement and no year: nothing is made up', { yearly_revenue: 8000000 }, {}, undefined],
     ])('%s', (_name, o, typed, expected) => {
       const p = prof(o);
