@@ -90,10 +90,16 @@ Deno.test('it fails twice: no third call, and a Hungarian text by the cause, und
   }
 });
 
+// Claude's documented answers when a monthly limit is reached: the one we set ourselves, and the usage tier's own.
+const LIMIT = '{"type":"error","error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}}';
+const TIER_CAP = `{"type":"error","error":{"type":"rate_limit_error","message":"${'x'.repeat(600)}","details":{"error_code":"enforced_spend_limit_reached"}}}`;
+
 Deno.test('asking again would not help: one call only', async () => {
   for (const [answer, reason, text] of [
     [breaks('TimeoutError'), 'claude_timeout', /nem válaszolt időben/],
     [fails(400, '{"error":{"message":"Your credit balance is too low"}}'), 'claude_credit', /most nem elérhető, a hiba nálunk van/],
+    [fails(400, LIMIT), 'claude_credit', /most nem elérhető, a hiba nálunk van/],
+    [fails(429, TIER_CAP), 'claude_credit', /most nem elérhető, a hiba nálunk van/],
     [fails(400, 'bad request'), 'claude_error', /most nem elérhető/],
     [fails(401), 'claude_error', /most nem elérhető/],
     [fails(429, '', { 'retry-after': String(MAX_RETRY_WAIT_MS / 1000 + 1) }), 'claude_quota', /túlterhelt/],
@@ -162,7 +168,12 @@ Deno.test('the upload: a PDF goes as a document, an image as an image, before th
 Deno.test('classifyFailure: a missing credit is told apart from a refused request', () => {
   assertEquals([429, 500, 503, 529, 401].map((c) => classifyFailure(c, '')), ['claude_quota', 'claude_busy', 'claude_busy', 'claude_busy', 'claude_error']);
   assertEquals(classifyFailure(400, 'Your credit balance is too low to access the Anthropic API.'), 'claude_credit');
+  for (const [status, body] of [[400, LIMIT], [400, LIMIT.replace('API usage', 'workspace API usage')], [429, TIER_CAP], [402, '']] as const) {
+    assertEquals(classifyFailure(status, body), 'claude_credit', `${status} ${body.slice(0, 120)}`);
+  }
   assertEquals(classifyFailure(400, 'temperature: unsupported'), 'claude_error');
+  assertEquals(classifyFailure(429, '{"error":{"type":"rate_limit_error","message":"This request would exceed your rate limit"}}'), 'claude_quota');
+  assertEquals(classifyFailure(529, 'API usage limits'), 'claude_busy');
 });
 
 Deno.test('an error that quotes the sent file is logged without it, and the caller gets its status, not its text', async () => {

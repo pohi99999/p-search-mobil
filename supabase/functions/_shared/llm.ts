@@ -28,7 +28,10 @@ export const DEFAULT_CLAUDE_MODEL = 'claude-haiku-5-5';
  *  736 of 1142 output tokens were thinking on a short task). A call site's own cap can be too small for that, so Claude
  *  gets at least this much; it is only a ceiling, output is billed as used. */
 export const MIN_CLAUDE_MAX_TOKENS = 8000;
-/** 30 s while Gemini stood behind it. Two of these and the wait between them still fit in the 150 s a request may take. */
+/**
+ * 30 s while Gemini stood behind it. Two of these and the wait between them still fit in the 150 s a request may take.
+ * That is one generation: the plan and the chat may ask for a second one, and two very slow ones would not fit.
+ */
 export const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_RETRY_WAIT_MS = 2_000;
 /** A longer wait than this is not worth it inside a request: the user is told at once. */
@@ -120,11 +123,18 @@ export const llmDeps: LlmDeps = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
-/** HTTP status + body -> why Claude did not answer; the credit message is its own code. */
+/**
+ * The money has run out, in any of its forms: no credit left, or the monthly limit we set ourselves (both a 400, like a
+ * file Claude cannot read), a billing problem (402), the monthly cap of our usage tier (a 429, like a busy minute).
+ * Waiting does not help with any of them, and the user's file is not to blame (Ellenőr 11868).
+ */
+const OUT_OF_MONEY = /credit balance|API usage limits|enforced_spend_limit_reached/i;
+
+/** HTTP status + body -> why Claude did not answer. */
 export function classifyFailure(status: number, body: string): ClaudeFailure {
+  if (status === 402 || (status < 500 && OUT_OF_MONEY.test(body))) return 'claude_credit';
   if (status === 429) return 'claude_quota';
   if (status >= 500) return 'claude_busy';
-  if (/credit balance/i.test(body)) return 'claude_credit';
   return 'claude_error';
 }
 
@@ -177,9 +187,9 @@ async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: 
     throw connectionFailure(err);
   }
   if (!res.ok) {
-    const body = (await res.text()).slice(0, 500);
+    const body = await res.text();
     // the body goes to the function log only; it can echo request metadata, but never a piece of the sent file
-    console.error(`Claude ${model} hiba (${res.status}):`, withoutFileData(body));
+    console.error(`Claude ${model} hiba (${res.status}):`, withoutFileData(body.slice(0, 500)));
     throw new ClaudeCallError(res.status, classifyFailure(res.status, body), retryWaitMs(res));
   }
   // The time limit covers the body too, and a connection can break in the middle of it.
