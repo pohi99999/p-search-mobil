@@ -71,15 +71,31 @@ export const hasFinancials = (p: BusinessProfile): boolean => {
   return s.net_revenue !== null || s.ebitda !== null || s.equity !== null;
 };
 
+/** The revenue of the last saved statement; the older app may have kept it in the column only. */
+const savedStatementRevenue = (p: BusinessProfile): number | null | undefined =>
+  (p.raw_ocr_json as Partial<Statement> | null | undefined)?.net_revenue ?? p.net_revenue;
+
+/**
+ * What an edit of the profile's own figures leaves of the saved statement: everything it said. Only the year can be
+ * corrected there, it is stored nowhere else. Nothing to save when there was no statement and no year is given.
+ */
+function editedStatement(p: BusinessProfile, year: number | null): Partial<Statement> | null {
+  const last = p.raw_ocr_json as Partial<Statement> | null | undefined;
+  const revenue = savedStatementRevenue(p);
+  if (!last && year === null && typeof revenue !== 'number') return null;
+  return { ...last, ...(typeof revenue === 'number' ? { net_revenue: revenue } : {}), document_year: year };
+}
+
 /**
  * The revenue of the last saved statement, when it is not the company's revenue: the user typed another one since, or
  * before. The card names the statement's year, so without this the typed figure would look like the statement's.
+ * The card says "we read", not "it contains": the user may have typed the other one because we misread it.
  */
-export function differingStatementRevenue(p: BusinessProfile): { value: number; where: string } | null {
+export function differingStatementRevenue(p: BusinessProfile): { value: number; from: string } | null {
   const last = p.raw_ocr_json as Partial<Statement> | null | undefined;
-  const value = last?.net_revenue ?? p.net_revenue;
+  const value = savedStatementRevenue(p);
   if (typeof value !== 'number' || value === profileRevenue(p)) return null;
-  return { value, where: last?.document_type === 'general_ledger' ? 'A főkönyvi kivonatban' : 'A beszámolóban' };
+  return { value, from: last?.document_type === 'general_ledger' ? 'A főkönyvi kivonatból' : 'A beszámolóból' };
 }
 
 /**
@@ -99,7 +115,7 @@ export function parseWhole(text: string): number | null | undefined {
 
 /** The profile columns a confirmed statement writes. `yearly_revenue` is the one revenue of the company. */
 export type ReviewUpdates = Partial<Pick<BusinessProfile, 'yearly_revenue' | 'net_revenue' | 'ebitda' | 'equity' | 'operating_result' | 'employee_count'>> & {
-  raw_ocr_json: Statement;
+  raw_ocr_json?: Partial<Statement>;
 };
 
 export type ReviewErrors = Partial<Record<ReviewField | 'form', string>>;
@@ -109,14 +125,16 @@ export type ReviewErrors = Partial<Record<ReviewField | 'form', string>>;
  * The confirmed revenue replaces `yearly_revenue`, the figure the user sees and edits in the profile; the older
  * `net_revenue` column is emptied with it, so that two different revenues never stand side by side.
  * `operating`: the operating result is on the form (hasOperatingRow); without it nothing is said about it.
- * `clearEmpty`: the user edits the profile's own figures, where an emptied field means "remove it".
+ * `edited`: the user edits this profile's own figures, not a document's. There an emptied field means "remove it", and
+ * the saved statement keeps its own figures: it is what differingStatementRevenue compares with.
  */
 export function reviewUpdates(
   form: ReviewForm,
   statement: Statement,
   now: Date,
-  { clearEmpty = false, operating = false }: { clearEmpty?: boolean; operating?: boolean } = {},
+  { edited, operating = false }: { edited?: BusinessProfile; operating?: boolean } = {},
 ): { updates: ReviewUpdates } | { errors: ReviewErrors } {
+  const clearEmpty = edited !== undefined;
   const errors: ReviewErrors = {};
   const money = (field: 'revenue' | 'operating' | 'ebitda' | 'equity'): number | null => {
     const n = parseWhole(form[field]);
@@ -135,6 +153,9 @@ export function reviewUpdates(
   if (!clearEmpty && revenue === null && operatingResult === null && ebitda === null && equity === null && (employees ?? null) === null) {
     return { errors: { form: 'Írj be legalább egy adatot, vagy válaszd a „Nem mentem” gombot.' } };
   }
+  const saved = edited
+    ? editedStatement(edited, year ?? null)
+    : { ...statement, net_revenue: revenue, ...(operating ? { operating_result: operatingResult } : {}), ebitda, equity, employee_count: employees ?? null, document_year: year ?? null };
   return {
     updates: {
       ...(clearEmpty || revenue !== null ? { yearly_revenue: revenue, net_revenue: null } : {}),
@@ -142,7 +163,7 @@ export function reviewUpdates(
       ...(clearEmpty || ebitda !== null ? { ebitda } : {}),
       ...(clearEmpty || equity !== null ? { equity } : {}),
       ...(clearEmpty || (employees ?? null) !== null ? { employee_count: employees ?? null } : {}),
-      raw_ocr_json: { ...statement, net_revenue: revenue, ...(operating ? { operating_result: operatingResult } : {}), ebitda, equity, employee_count: employees ?? null, document_year: year ?? null },
+      ...(saved ? { raw_ocr_json: saved } : {}),
     },
   };
 }
