@@ -24,6 +24,27 @@ const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
 const capitalise = (s: string): string =>
   /^[a-záéíóöőúüű]+(?:[,;:!?]?(?=\s|$))/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s;
 
+/** A step that asks for what our own first task already is: going through the conditions or the call. */
+const CHECK_SUBJECT = /jogosults|feltétel|felhívás|kiírás|pályázati\s+(?:útmutató|dokumentáció)/i;
+const CHECK_ACTION = /ellenőr|átnéz|nézd\s+(?:át|meg|végig)|átolvas|olvasd|áttekint|tekintsd\s+át|tanulmány|tisztáz|megismer|ismerd\s+meg/i;
+/** The conditions of something else (a contract, a bank's offer) are a step of their own. */
+const OTHER_CONDITIONS = /szerződés|hitel|bank|fedezet|befektet/i;
+const repeatsTheCheck = (title: string): boolean => CHECK_SUBJECT.test(title) && CHECK_ACTION.test(title) && !OTHER_CONDITIONS.test(title);
+
+/**
+ * Péter's live test on 2026-12-11: the first two tasks asked for nearly the same, since the model also starts with the
+ * conditions. Such a step is joined to our first task: its sub-points move there (`joined`), nothing else is lost.
+ */
+export function joinCheckSteps(first: PlanTask | null, steps: readonly PlanTask[]): { first: PlanTask | null; joined: string; steps: PlanTask[] } {
+  const same = first ? steps.filter((s) => repeatsTheCheck(s.title)) : [];
+  const joined = same.map((s) => s.description).filter(Boolean).join("\n");
+  return {
+    first: first && joined ? { ...first, description: `${first.description}\n${joined}` } : first,
+    joined,
+    steps: steps.filter((s) => !same.includes(s)),
+  };
+}
+
 /** Gemini often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
 export function stripMarkdownFence(md: string): string {
   const m = md.trim().match(/^```[a-z]*\s*\n([\s\S]*?)\n?```$/i);

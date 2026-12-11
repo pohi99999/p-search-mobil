@@ -527,3 +527,19 @@ Deno.test('clean: how short a rest can be, the cuts come after it, and the descr
   steps(long, 'Kérj igazolást.', (s, before) => (seen.push([s, before]), s));
   assertEquals(seen.at(-1), ['Kérj igazolást.', long], 'the whole title, not the cut one');
 });
+
+Deno.test("only a step about going through the conditions or the call repeats the check", async () => {
+  const { joinCheckSteps } = await import("./tasks.ts");
+  const first = { title: "Nézd át a jogosultsági feltételeket", description: "A" };
+  const titles = (t: string) => joinCheckSteps(first, [{ title: t, description: "B" }]).steps.length;
+  for (const t of ["Jogosultság ellenőrzése", "Nézd át a felhívást", "Olvasd el a teljes kiírást", "Pályázati feltételek áttekintése", "A pályázati útmutató áttanulmányozása"]) {
+    assertEquals(titles(t), 0, t);
+  }
+  for (const t of [
+    "Gyűjtsd össze a feltételekhez kért igazolásokat", "Nézd át a támogatási szerződés feltételeit", "Ellenőrizd a bank hitelfeltételeit",
+    "Nézd meg, megváltozhat-e a kizáró ok", "Ellenőrizd a költségvetést", "Keress más felhívást", "A befektetési feltételek tisztázása",
+  ]) assertEquals(titles(t), 1, t);
+  assertEquals(joinCheckSteps(first, [{ title: "Jogosultság ellenőrzése", description: "" }]), { first, joined: "", steps: [] });
+  const alone = [{ title: "Jogosultság ellenőrzése", description: "B" }];
+  assertEquals(joinCheckSteps(null, alone), { first: null, joined: "", steps: alone });
+});

@@ -124,7 +124,7 @@ export const CHAT_ANSWER_RULE =
 
 /** For the plan: the app writes the answer into its first task, so the model writes the rest around it. */
 export const PLAN_ANSWER_RULE =
-  `A fenti ellenőrzésnek soha ne mondj ellent. Az eredményét az alkalmazás az első teendőben kiírja, ezért te ne írj arról, hogy a cég indulhat-e: a "jogosult" és a "megfelelsz" szót ne írd le. Ha kizáró ok van, a lépések ne a beadásról szóljanak, hanem arról, hogy a kizáró ok megváltozhat-e, és milyen más lehetőséget nézzen meg a cég.`;
+  `A fenti ellenőrzésnek soha ne mondj ellent. Az eredményét az alkalmazás az első teendőben kiírja, ezért te ne írj arról, hogy a cég indulhat-e: a "jogosult" és a "megfelelsz" szót ne írd le. A jogosultsági feltételek és a felhívás átnézése ezzel megvan: olyan lépést ne írj, ami ugyanezt kéri, a következő teendővel kezdd. Ha kizáró ok van, a lépések ne a beadásról szóljanak, hanem arról, hogy a kizáró ok megváltozhat-e, és milyen más lehetőséget nézzen meg a cég.`;
 
 /** The first task of a plan. */
 export const answerTask = (a: GrantAnswer): { title: string; description: string } => ({

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { actionPlanHint, grantKind } from "./grant-kind.ts";
+import { actionPlanHint, callsItSupport, fundingLabel, grantKind } from "./grant-kind.ts";
 
 // Every grant_type spelling in the live grants table on 2026-10-19 (card e388efe1), with its kind.
 Deno.test("the live grant_type spellings map to their kind", () => {
@@ -24,5 +24,21 @@ Deno.test("the action-plan hint: loan and hybrid get their steps, a grant gets n
   for (const w of ["hitel", "saját erő", "fedezet", "törlesztési terv"]) assert(loan.includes(w), w);
   assert(hybrid.includes("pályázati teendők") && hybrid.includes("törlesztési terv"), "hybrid: both");
   assertEquals(actionPlanHint("grant"), "");
-  assertEquals(actionPlanHint("equity"), "");
+  const equity = actionPlanHint("equity");
+  for (const w of ["befektetésnek", "befektetői bemutató", "tulajdonosi tábla", "cégértékelés"]) assert(equity.includes(w), w);
+});
+
+Deno.test("the word for the money follows the kind", () => {
+  assertEquals((["grant", "loan", "hybrid", "equity"] as const).map(fundingLabel), ["Támogatás", "Hitel", "Támogatás és hitel", "Befektetés"]);
+});
+
+Deno.test("an investment or a loan called support is noticed; its own name, a denial and a compound are not", () => {
+  const names = ["Magvető támogatási alap", null, ""];
+  for (const t of ["A támogatás összege 300 millió Ft.", "Készítsd elő a **támogatási** kérelmet", "Támogatásra pályázhatsz", "Ez vissza nem térítendő támogatás."]) {
+    assert(callsItSupport(t, "equity", names) && callsItSupport(t, "loan", names), t);
+    assert(!callsItSupport(t, "grant", names) && !callsItSupport(t, "hybrid", names), `a grant is support: ${t}`);
+  }
+  for (const t of ["A Magvető támogatási alap befektetése.", "Ez befektetés, nem támogatás.", "Ez **nem támogatás**", "Ez hitel, nem vissza nem térítendő támogatás.", "kamattámogatás", "államilag támogatott hitel"]) {
+    assert(!callsItSupport(t, "equity", names), t);
+  }
 });

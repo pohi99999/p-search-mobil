@@ -3,6 +3,7 @@
 // action plan: "Árbevétel: Ismeretlen Ft"), so the model wrote "Mivel a cég TEÁOR kódja nincs megadva,
 // feltételezzük..." into a document meant to be submitted. Only the filled fields reach the prompt now,
 // the prompt says not to name missing data, and mentionsMissingData lets the caller check the answer.
+import { fundingLabel, grantKind } from './grant-kind.ts';
 import { formatAmountHu, formatDeadlineHu } from "./grant-text.ts";
 
 export interface CompanyFields {
@@ -74,7 +75,7 @@ export function grantContext(g: GrantFields | null | undefined): string {
   if (filled(g?.provider)) lines.push(`Kiíró: ${String(g!.provider).trim()}`);
   if (filled(g?.grant_type)) lines.push(`Típus: ${String(g!.grant_type).trim()}`);
   const amount = formatAmountHu(g?.amount_min ?? null, g?.amount_max ?? null);
-  if (amount) lines.push(`Támogatás összege: ${amount}`);
+  if (amount) lines.push(`${fundingLabel(grantKind(g?.grant_type))} összege: ${amount}`);
   const deadline = formatDeadlineHu(g?.deadline ?? null);
   const opens = formatDeadlineHu(g?.opens_at ?? null);
   if (opens) lines.push(`Benyújtás kezdete: ${opens} (előtte nem adható be)`);

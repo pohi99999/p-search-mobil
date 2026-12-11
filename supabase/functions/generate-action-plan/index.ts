@@ -4,10 +4,11 @@ import { actionPlanErrorResponse } from './errors.ts';
 import { generateText } from '../_shared/llm.ts';
 import { getSubscriptionTier, isPro } from '../_shared/entitlement.ts';
 import { foreignMatchIds } from '../_shared/match-ownership.ts';
-import { extractNextSteps, stripMarkdownFence } from './tasks.ts';
+import { extractNextSteps, joinCheckSteps, stripMarkdownFence } from './tasks.ts';
 import { budapestDay, dueDateOf, grantDeadlineDay } from './due-date.ts';
 import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSection } from '../_shared/company-context.ts';
-import { actionPlanHint, grantKind } from '../_shared/grant-kind.ts';
+import { addressesFormally, PLAN_TEGEZES_RULE, TEGEZES_REMINDER } from '../_shared/address.ts';
+import { actionPlanHint, callsItSupport, FUNDING_REMINDER, grantKind } from '../_shared/grant-kind.ts';
 import { answerPrompt, answerTask, grantAnswer, loadCallTexts, PLAN_ANSWER_RULE } from '../_shared/eligibility-answer.ts';
 import { CLAIM_REMINDER, claimsEligibility, withoutClaims } from '../_shared/eligibility-claims.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
@@ -169,7 +170,8 @@ export async function handler(req: Request): Promise<Response> {
         // P-Search kör 2 (Irisz P1-1): the plan gets the grant as the document does (grantContext: type, amount,
         // deadline, eligibility, each only when filled), and its next steps are timed to the deadline.
         const eligibility = grantData ? grantAnswer(grantData, calls, businessData) : null;
-        const kindHint = grantData ? actionPlanHint(grantKind(grantData.grant_type)) : '';
+        const kind = grantKind(grantData?.grant_type);
+        const kindHint = grantData ? actionPlanHint(kind) : '';
 
         const systemPrompt = `Te egy Professzionális Pályázati és Digitalizációs Szakértő Copilot vagy.
 A feladatod egy strukturált, Markdown formátumú "Pályázati Akcióterv" generálása az alábbi adatok alapján.
@@ -188,6 +190,8 @@ ${chat_history ? JSON.stringify(chat_history) : 'Nincs előzmény'}
 
 ${NO_MISSING_DATA_RULE}
 
+${PLAN_TEGEZES_RULE}
+
 Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne tegyél semmilyen egyéb szöveget a válaszba, csak a Markdownt.`;
 
         // Shared helper: one retry on 429/503, then a typed error (temperature 1.0 = the model
@@ -199,6 +203,9 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         const reminders = [
           ...(mentionsMissingData(generatedMarkdown) ? ['Az előző változat hiányzó adatot említett. Ilyen kifejezés (nincs megadva, ismeretlen, feltételezzük) ne szerepeljen.'] : []),
           ...(claimsEligibility(generatedMarkdown, eligibility) ? [CLAIM_REMINDER] : []),
+          // Péter's live test (2026-12-11): the steps said "Ön", and venture capital was called support.
+          ...(addressesFormally(generatedMarkdown) ? [TEGEZES_REMINDER] : []),
+          ...(callsItSupport(generatedMarkdown, kind, [grantData?.title, grantData?.grant_type, grantData?.provider]) ? [FUNDING_REMINDER] : []),
         ];
         if (reminders.length > 0) {
           console.warn(`Az akcióterv ${reminders.length} tiltott dolgot említett, újragenerálás emlékeztetővel.`);
@@ -215,11 +222,13 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
           match_id: matchItem?.id || null,
           title: grantTitle,
           grant_deadline: grantDeadlineDay(grantData?.deadline),
-          firstTask: eligibility ? answerTask(eligibility) : null,
           markdown: withoutClaims(markdown, eligibility).text,
           // Only the "Következő lépések" section: title = the step, description = its sub-points (card a815756f). Read from
           // the whole text, so the sub-points of a step that is left out do not end up under another one.
-          steps: extractNextSteps(markdown, (text, before) => withoutClaims(text, eligibility, before).text),
+          ...joinCheckSteps(
+            eligibility ? answerTask(eligibility) : null,
+            extractNextSteps(markdown, (text, before) => withoutClaims(text, eligibility, before).text),
+          ),
         };
       })
     );
@@ -251,15 +260,15 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
       const res = aiResults[i];
       const plan = insertedPlans[i];
 
-      const extractedTasks = [...(res.firstTask ? [res.firstTask] : []), ...res.steps].map((t, k) => ({
+      const extractedTasks = [...(res.first ? [res.first] : []), ...res.steps].map((t, k) => ({
         plan_id: plan.id,
         title: t.title,
         description: t.description || 'Az akcióterv „Következő lépések” részéből.',
         status: 'todo',
         order_index: k + 1,
         // round 12-09 (3): the step's "Határidő:" / "Időzítés:" line as a date, null when it names none. Our own first
-        // task is the result of the check, not a step with a deadline.
-        due_date: t === res.firstTask ? null : dueDateOf(t.description, today, res.grant_deadline),
+        // task is the result of the check: it has a deadline only when a step joined to it names one.
+        due_date: dueDateOf(t === res.first ? res.joined : t.description, today, res.grant_deadline),
       }));
 
       if (extractedTasks.length > 0) {

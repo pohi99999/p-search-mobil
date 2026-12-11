@@ -15,14 +15,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 interface Task { order_index: number; title: string; description: string; due_date?: string | null }
 
-async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean; windows?: object[]; oldTasks?: boolean } = {}) {
+async function plan(replies: (string | null)[], o: { revenue?: number; match?: boolean; windows?: object[]; oldTasks?: boolean; grant?: object } = {}) {
   const prompts: string[] = [];
   let tasks: Task[] = [];
   let markdown = '';
   const rows: Record<string, unknown[]> = {
     profiles: [{ id: USER, subscription_tier: 'pro', trial_ends_at: null }],
     business_profiles: [{ id: 'b1', user_id: USER, company_name: 'Minta Kft.', yearly_revenue: o.revenue ?? 5_000_000 }],
-    grant_matches: [{ id: 'm1', business_id: 'b1', grants: GRANT }],
+    grant_matches: [{ id: 'm1', business_id: 'b1', grants: { ...GRANT, ...o.grant } }],
     grant_call_texts: CALLS,
     grant_windows: o.windows ?? [],
   };
@@ -142,4 +142,38 @@ Deno.test("each step has its own date, counted from the window that counts now; 
   const old = await plan([dated], { oldTasks: true });
   assertEquals([old.status, old.titles.length, old.tasks.map((t) => t.order_index)], [200, 4, [1, 2, 3, 4]]);
   assert(old.tasks.every((t) => !('due_date' in t)));
+});
+
+// Péter's live test on 2026-12-11: three wording faults of one plan.
+Deno.test('a plan in the polite form is asked again once, with the reminder; tegezés is not', async () => {
+  const formal = md('Gyűjtse össze a mellékleteket', 'Készítse el a költségvetést');
+  const r = await plan([formal, CLEAN]);
+  assertEquals([r.prompts.length, r.titles], [2, [FIRST, ...CLEAN_TITLES]]);
+  assertStringIncludes(r.prompts[1], 'végig tegezed');
+  assertStringIncludes(r.prompts[0], 'Az egész tervet tegezve írd');
+  assertEquals((await plan([CLEAN], { match: false })).prompts.length, 1);
+  assertStringIncludes((await plan([CLEAN], { match: false })).prompts[0], 'Az egész tervet tegezve írd', 'the plan without a call too');
+});
+
+const EQUITY = { title: 'Magvető Alap', grant_type: 'Pénzügyi eszköz – kockázati tőke', amount_max: 300_000_000, source_url: null };
+Deno.test('venture capital is an investment in the prompt and in the plan; a grant stays support', async () => {
+  const r = await plan([md('Készítsd elő a támogatási kérelmet'), md('Készíts befektetői bemutatót')], { grant: EQUITY });
+  assertEquals([r.prompts.length, r.titles.at(-1)], [2, 'Készíts befektetői bemutatót']);
+  assertStringIncludes(r.prompts[0], 'Befektetés összege: legfeljebb 300 000 000 Ft');
+  assertStringIncludes(r.prompts[0], 'kockázatitőke-befektetés, nem támogatás');
+  assertStringIncludes(r.prompts[1], 'támogatásnak nevezte');
+  const grant = await plan([md('Készítsd elő a támogatási kérelmet')], { grant: { amount_max: 300_000_000 } });
+  assertEquals(grant.prompts.length, 1);
+  assertStringIncludes(grant.prompts[0], 'Támogatás összege: legfeljebb 300 000 000 Ft');
+});
+
+Deno.test('a step that repeats our first task is joined to it, with its sub-points and its deadline', async () => {
+  const again = md('Ellenőrizd a jogosultsági feltételeket\n  - Kérj adóigazolást\n  - Határidő: 2097. 11. 30.', ...CLEAN_TITLES);
+  const r = await plan([again]);
+  assertEquals(r.titles, [FIRST, ...CLEAN_TITLES]);
+  assert(r.tasks[0].description.startsWith('Kizáró ok: éves árbevétel') && r.tasks[0].description.includes('\nKérj adóigazolást\n'), r.tasks[0].description);
+  assertEquals(r.tasks.map((t) => [t.order_index, t.due_date]), [[1, '2097-11-30'], [2, null], [3, null]]);
+  assertStringIncludes(r.prompts[0], 'olyan lépést ne írj, ami ugyanezt kéri');
+  // Without our first task nothing is joined, and nothing is lost.
+  assertEquals((await plan([again], { match: false })).titles[0], 'Ellenőrizd a jogosultsági feltételeket');
 });

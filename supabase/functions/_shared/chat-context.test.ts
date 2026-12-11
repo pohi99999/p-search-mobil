@@ -1,3 +1,4 @@
+import { TEGEZES_RULE } from './address.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import {
   buildChatSystemPrompt,
@@ -8,7 +9,6 @@ import {
   isGrantOpen,
   type RagChunk,
   profileAskRule,
-  TEGEZES_RULE,
 } from './chat-context.ts';
 import { companyContext } from './company-context.ts';
 import { CHAT_ANSWER_RULE } from './eligibility-answer.ts';
@@ -163,4 +163,22 @@ Deno.test('the eligibility answer is in the prompt, its rule also without a gran
   const p = buildChatSystemPrompt({ company: '', grant: 'G', rag: 'R', tasks: '', eligibility: 'JOGOSULTSÁGI ELLENŐRZÉS: X' });
   assert(p.includes('JOGOSULTSÁGI ELLENŐRZÉS: X\n'), p);
   for (const q of [p, buildChatSystemPrompt({ company: '', grant: '', rag: '', tasks: '' })]) assert(q.includes(CHAT_ANSWER_RULE));
+});
+
+Deno.test('the chat names the money after the programme type (live test 2026-12-11)', () => {
+  const equity = { title: 'Magvető Alap', grant_type: 'Pénzügyi eszköz – kockázati tőke', amount_min: null, amount_max: 300_000_000 };
+  const own = chatGrantContext(equity);
+  assert(own.includes('Befektetés: legfeljebb 300 000 000 Ft') && !/támogatás/i.test(own), own);
+  assert(chatGrantContext({ ...equity, grant_type: 'VNT' }).includes('Támogatás: legfeljebb 300 000 000 Ft'));
+  const p = buildChatSystemPrompt({ company: '', grant: own, rag: '', tasks: '' });
+  assert(p.includes('a kockázati tőke befektetés'), 'the rule stands without a discussed grant too');
+  // Without a discussed grant the hits carry their type, or the model cannot know it.
+  const rag = buildRagContext({
+    own: null,
+    hits: [{ grant_id: 'a', content: 'x', similarity: 0.7 }, { grant_id: 'b', content: 'y', similarity: 0.6 }],
+    grants: new Map([['a', { ...equity, id: 'a' }], ['b', { id: 'b', title: 'Típus nélkül' }]]),
+    cutoffIso: '2026-12-11T00:00:00.000Z',
+  });
+  assert(rag.text.includes('- Pályázat címe: Magvető Alap (típus: Pénzügyi eszköz – kockázati tőke)'), rag.text);
+  assert(rag.text.includes('- Pályázat címe: Típus nélkül\n'), rag.text);
 });
