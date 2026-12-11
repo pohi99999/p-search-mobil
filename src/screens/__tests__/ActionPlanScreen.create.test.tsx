@@ -160,6 +160,37 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 
+  // Ellenőr 11556: the open screen gets another grant (a link, or popTo), so it is not built again by the navigator.
+  describe('the open screen switched to another grant', () => {
+    const says = (tree: renderer.ReactTestRenderer, t: string) => tree.root.findAll((n) => typeof n.type === 'string' && n.children.includes(t)).length > 0;
+    const IN_PROGRESS = 'Akcióterv generálása folyamatban...';
+    const DONE = 'Akcióterv sikeresen legenerálva!';
+
+    it('shows that the plan of that grant is being made', async () => {
+      mockRunning.mockImplementation((_company: string, match: string) => match === 'm-1');
+      mockGenerate.mockReturnValue(new Promise<void>(() => {}));
+      const { tree, update } = await open({ matchId: 'm-2' });
+      expect(says(tree, IN_PROGRESS)).toBe(false);
+      await update({}, { matchId: 'm-1' });
+      expect(mockGenerate.mock.calls).toEqual([['bp-1', 'm-1']]);
+      expect(says(tree, IN_PROGRESS)).toBe(true);
+    });
+
+    it('does not carry over the progress and the message of the grant before', async () => {
+      let done!: () => void;
+      mockGenerate.mockReturnValue(new Promise<void>((r) => { done = r; }));
+      const { tree, update } = await open({ matchId: 'm-1' });
+      const button = tree.root.findAllByType(Button).find((b) => b.props.children === 'Akcióterv készítése')!;
+      await act(async () => { button.props.onPress(); });
+      expect(says(tree, IN_PROGRESS)).toBe(true);
+      await update({}, { matchId: 'm-2' });
+      expect(says(tree, IN_PROGRESS)).toBe(false);
+      expect(says(tree, 'Ehhez a pályázathoz még nincs akcióterv')).toBe(true);
+      await act(async () => { done(); });
+      expect(says(tree, DONE)).toBe(false);
+    });
+  });
+
   it('missing company data are asked first, as with the button', async () => {
     let asked: (() => void) | null = null;
     mockGate = (a) => { asked = a; };

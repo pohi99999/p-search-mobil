@@ -15,8 +15,15 @@ import { useProfileGate } from '../hooks/useProfileGate';
 import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
 
+/**
+ * One state per grant: the navigator may give the open screen another grant (popTo, a link), and the progress, the
+ * messages and the request to make a plan belong to the grant they were started for (Ellenőr 11556).
+ */
+export function ActionPlanScreen(props: ActionPlanScreenProps) {
+  return <GrantPlan key={props.route?.params?.matchId ?? 'all'} {...props} />;
+}
 
-export function ActionPlanScreen({ route, navigation }: ActionPlanScreenProps) {
+function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const matchId = route?.params?.matchId;
   // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
   const deadline = route?.params?.deadline;
