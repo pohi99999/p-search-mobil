@@ -1,7 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3';
-import { GoogleGenerativeAI } from 'npm:@google/generative-ai';
-import { chatJson, type Turn } from '../_shared/llm.ts';
+import { AiUnavailableError, aiUnavailableResponse, chatJson, llmDeps, type Turn } from '../_shared/llm.ts';
 import {
   describeRequestData,
   describeText,
@@ -21,6 +20,7 @@ import type { CallText, EligibilityProfile } from '../_shared/eligibility.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 import { matchOwnership } from '../_shared/match-ownership.ts';
 import { generateEmbedding } from '../_shared/gemini.ts';
+import { chunksForQuestion, wordSearchOn } from '../_shared/grant-search.ts';
 import {
   buildChatSystemPrompt,
   buildRagContext,
@@ -48,6 +48,8 @@ export const CHAT_FAILED_TEXT = 'A chat most nem tudott válaszolni. Próbáld �
 export interface Deps {
   createClient: (url: string, key: string, options?: Record<string, unknown>) => SupabaseClient;
   env: (name: string) => string | undefined;
+  // The wait before the model is asked again; a test does not sit it out.
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** The reply in the model's JSON; the whole text when it is not JSON. */
@@ -299,15 +301,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       }
     }
 
-    console.log('API kulcs ellenőrzése a környezeti változókban...');
-    // 4. Gemini API kulcs lekérése és az SDK inicializálása
-    const apiKey = deps.env('GEMINI_API_KEY');
-    if (!apiKey) {
-      throw new Error('GEMINI_API_KEY környezeti változó nincs beállítva a Deno környezetben.');
-    }
-    const genAI = new GoogleGenerativeAI(apiKey);
-
-    // 5. RAG (Retrieval-Augmented Generation) - Vektoros keresés
+    // 4. RAG (Retrieval-Augmented Generation) - Vektoros keresés
     const debugInfo: Record<string, any> = {
       embedding_length: 0,
       matched_chunks_count: 0,
@@ -318,13 +312,16 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
     // With a discussed grant the knowledge is its own chunks only (chat-context.ts), so the question is not
     // embedded and nothing is searched over the other grants.
+    const byWords = wordSearchOn(deps.env);
     let queryEmbedding: number[] = [];
-    if (!discussedGrant) {
+    if (!discussedGrant && !byWords) {
       try {
         console.log("Embedding generálása a felhasználói kérdésre ('gemini-embedding-001')...");
         // The REST helper (_shared/gemini.ts): the SDK's embedContent typings have no outputDimensionality, so the
         // SDK call failed `deno check`; the helper also verifies the 768 dimensions grant_chunks.embedding needs.
-        const values = await generateEmbedding(message, apiKey);
+        const embeddingKey = deps.env('GEMINI_API_KEY');
+        if (!embeddingKey) throw new Error('GEMINI_API_KEY nincs beállítva, a tudásbázis-keresés kimarad.');
+        const values = await generateEmbedding(message, embeddingKey);
         if (values.length > 0) {
           queryEmbedding = values;
           debugInfo.embedding_length = queryEmbedding.length;
@@ -356,6 +353,15 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     }
 
     let hits: RagChunk[] = [];
+    if (!discussedGrant && byWords) {
+      try {
+        hits = await chunksForQuestion(supabaseClient, message, openGrantCutoffIso());
+        debugInfo.matched_chunks_count = hits.length;
+      } catch (searchErr) {
+        console.error('Hiba a szókeresés futtatásakor:', searchErr);
+        debugInfo.rpc_error = 'failed';
+      }
+    }
     if (queryEmbedding.length > 0) {
       try {
         console.log('Szemantikai keresés indítása a Supabase-ben (match_grant_chunks RPC)...');
@@ -405,7 +411,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     console.log('Források:', JSON.stringify(sourceTitles));
 
     console.log('Rendszerprompt összeállítása...');
-    // 6. Rendszerprompt felépítése dúsított kontextussal
+    // 5. Rendszerprompt felépítése dúsított kontextussal
     const systemPrompt = buildChatSystemPrompt({
       company: companyContext,
       grant: grantContext,
@@ -415,47 +421,13 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       profile: companyProfile,
     });
 
-    console.log('Beszélgetési előzmények leképezése a Gemini formátumára...');
-    // 7. Előzmények leképezése a Gemini API formátumára
-    const geminiContents: { role: string; parts: { text: string }[] }[] = [];
-    for (const msg of history) {
-      if (msg.id === 'welcome' || msg.id.startsWith('err-')) continue;
+    // 6. The conversation so far, without the greeting and the error bubbles, then the question.
+    const turns: Turn[] = history
+      .filter((m: { id: string }) => m.id !== 'welcome' && !m.id.startsWith('err-'))
+      .map((m: { sender: string; text: string }) => ({ role: m.sender === 'user' ? 'user' as const : 'assistant' as const, text: m.text }));
+    turns.push({ role: 'user', text: message });
 
-      const role = msg.sender === 'user' ? 'user' : 'model';
-      geminiContents.push({
-        role: role,
-        parts: [{ text: msg.text }],
-      });
-    }
-
-    geminiContents.push({
-      role: 'user',
-      parts: [{ text: message }],
-    });
-
-    console.log('Gemini SDK model és config beállítása és hívás indítása...');
-    // 8. Gemini API hívása a hivatalos GoogleGenerativeAI SDK-val
-    const geminiModel = (systemInstruction: string) => genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
-      systemInstruction,
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 1000,
-        responseMimeType: 'application/json',
-      },
-    });
-
-    // d8ff4f1b: Claude first, this SDK call is the fallback (same history, same system prompt).
-    const claudeTurns: Turn[] = geminiContents.map((c) => ({
-      role: c.role === 'user' ? 'user' as const : 'assistant' as const,
-      text: c.parts.map((p) => p.text).join(''),
-    }));
-    const ask = (system: string) => chatJson(system, claudeTurns, async () => {
-      const result = await geminiModel(system).generateContent({
-        contents: geminiContents,
-      });
-      return result.response.text();
-    }, 1000);
+    const ask = (system: string) => chatJson(system, turns, { ...llmDeps, env: deps.env, ...(deps.sleep ? { sleep: deps.sleep } : {}) });
     let replyJSONText = (await ask(systemPrompt)) || '{}';
     aiAnswered = true;
     // One more try for a reply that claims eligibility; a failed one keeps the first.
@@ -464,14 +436,13 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       replyJSONText = (await ask(`${systemPrompt}\n\n${CLAIM_REMINDER}`).catch(() => '')) || replyJSONText;
     }
     console.log('Modell-hívás sikeresen lefutott.');
-    console.log('Gemini nyers JSON válasz:', describeJsonText(replyJSONText));
+    console.log('A modell JSON válasza:', describeJsonText(replyJSONText));
 
     let reply = 'Sajnálom, nem sikerült választ generálnom.';
     let databaseUpdated = false;
 
     // 7. A kapott JSON feldolgozása és Supabase UPDATE műveletek végrehajtása
     try {
-      console.log('Gemini válasz JSON parsing indítása...');
       const parsedReply = JSON.parse(replyJSONText.trim());
       reply = parsedReply.reply || reply;
 
@@ -537,7 +508,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       }
     } catch (parseErr) {
       console.error(
-        'Hiba a Gemini JSON válasz feldolgozásakor:',
+        'Hiba a modell JSON válaszának feldolgozásakor:',
         describeParseError(parseErr),
         describeJsonText(replyJSONText),
       );
@@ -566,6 +537,8 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
       const refunded = await refundDailyChat(capClient, capConsumedFor);
       console.warn('A napi chat-keret visszaadva (AI-hiba):', refunded);
     }
+    // No answer from the model: its own Hungarian text, which says whether trying again now helps.
+    if (err instanceof AiUnavailableError) return aiUnavailableResponse(err, corsHeaders);
     return new Response(
       JSON.stringify({
         // Never err.message: a provider's error quotes our request, a database's the value it refused. It is in the log.

@@ -9,7 +9,7 @@ const OWN_PROFILE = 'bp-own';
 const OTHER_PROFILE = 'bp-other';
 
 // deno-lint-ignore no-explicit-any
-type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }> };
+type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }>; found?: any[]; foundError?: unknown };
 
 function setup(w: World) {
   const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[] };
@@ -31,7 +31,7 @@ function setup(w: World) {
     return table === 'grants' && select.includes('title') ? rows.map((r) => Object.fromEntries(select.split(', ').map((c) => [c, r[c] ?? null]))) : rows;
   };
   const serviceClient = {
-    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
+    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); if (name === 'search_grants') return Promise.resolve({ data: w.foundError ? null : w.found ?? [], error: w.foundError ?? null }); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
     from: (table: string) => {
       let select = '';
       const f: Record<string, string> = {};
@@ -86,7 +86,7 @@ Deno.test('a foreign match_id next to the caller\'s own profile id is still refu
 
 Deno.test('an own match_id passes: the cap is consumed and the discussed grant is read', async () => {
   const { deps, calls } = setup({ matchBusinessId: OWN_PROFILE });
-  // No GEMINI_API_KEY in the fake env, so the run stops before any AI call (500, the cap given back).
+  // No ANTHROPIC_API_KEY in the fake env, so the run stops before any AI call (503, the cap given back).
   const res = await handler(req({ message: 'Mennyi a határidő?', match_id: 'm-own' }), deps);
   assert(res.status !== 403, `status ${res.status}`);
   assertEquals(calls.rpc, ['consume_daily_chat']);
@@ -114,17 +114,18 @@ async function withModel(answer: (url: string) => Response, run: () => Promise<R
 }
 const QUOTED = 'Invalid value: TITKOS-KERDES';
 const refuse = () => new Response(JSON.stringify({ error: { code: 400, message: QUOTED, status: 'INVALID_ARGUMENT' } }), { status: 400 });
-const withKey = (deps: Deps): Deps => ({ ...deps, env: (n) => (n === 'GEMINI_API_KEY' ? 'k' : deps.env(n)) });
+const withKey = (deps: Deps): Deps => ({ ...deps, sleep: () => Promise.resolve(), env: (n) => (n === 'GEMINI_API_KEY' || n === 'ANTHROPIC_API_KEY' ? 'k' : deps.env(n)) });
 
-Deno.test("a failed run answers in our own words, not with the provider's error text", async () => {
-  const { deps } = setup({ matchBusinessId: OWN_PROFILE });
+Deno.test("no answer from the model: 503 with our own Hungarian text, the chat given back, not the provider's error text", async () => {
+  const { deps, calls } = setup({ matchBusinessId: OWN_PROFILE });
   const res = await withModel(refuse, () => handler(req({ message: 'TITKOS-KERDES', match_id: 'm-own' }), withKey(deps)));
-  assertEquals(res.status, 500);
-  assertEquals(await res.json(), { error: CHAT_FAILED_TEXT });
+  assertEquals(res.status, 503);
+  assertEquals(await res.json(), { code: 'gemini_busy', error: 'Az AI-szolgáltatás most nem elérhető, a hiba nálunk van. Próbáld újra később.' });
+  assertEquals(calls.updates, ['profiles']);
 });
 
 Deno.test('a failed knowledge search does not put the error text next to a good reply', async () => {
-  const reply = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ reply: 'Szia!' }) }] }, finishReason: 'STOP' }] };
+  const reply = { content: [{ type: 'text', text: JSON.stringify({ reply: 'Szia!' }) }], stop_reason: 'end_turn' };
   const { deps } = setup({ matchBusinessId: null });
   const res = await withModel(
     (url) => (url.includes('embed') ? refuse() : new Response(JSON.stringify(reply), { headers: { 'Content-Type': 'application/json' } })),
@@ -150,10 +151,10 @@ async function chat(w: Partial<World>, replies: (string | null)[], body: Record<
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const sent = JSON.parse(init?.body ? String(init.body) : await (input as Request).text());
     if (sent.content) return new Response(JSON.stringify({ embedding: { values: Array(768).fill(0.1) } }));
-    prompts.push(sent.systemInstruction.parts[0].text);
+    prompts.push(sent.system);
     const reply = replies[prompts.length - 1];
     if (reply === null || reply === undefined) return refuse();
-    const answer = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }] };
+    const answer = { content: [{ type: 'text', text: reply }], stop_reason: 'end_turn' };
     return new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   try {
@@ -188,7 +189,7 @@ Deno.test('a reply that claims eligibility is asked again once, with a reminder'
   assertEquals(r.prompts.length, 2);
   assertMatch(r.reply, EXCLUDED);
   assert(r.reply.endsWith('\n\nA kiírás legalább 3 főt kér.'), r.reply);
-  assert(r.prompts[1].startsWith(r.prompts[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
+  assert(r.prompts[1].startsWith(r.prompts[0].split('\n\nA válaszod KIZÁRÓLAG')[0]) && r.prompts[1].includes('Az előző változatod azt állította'), r.prompts[1].slice(-300));
 });
 
 // "Nincs ilyen feltétel." is a claim only next to the answer (Ellenőr 11535, H1).
@@ -245,7 +246,7 @@ Deno.test('without a match, the similar grants have the closing that counts too'
 
 // Ellenőr 11364 (E16, E17): Postgres quotes the refused value too.
 Deno.test('a knowledge search that fails in the database, or throws, does not put its text next to a good reply', async () => {
-  const reply = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ reply: 'Szia!' }) }] }, finishReason: 'STOP' }] };
+  const reply = { content: [{ type: 'text', text: JSON.stringify({ reply: 'Szia!' }) }], stop_reason: 'end_turn' };
   const cases: [string, NonNullable<World['search']>][] = [
     ['rpc_error', () => Promise.resolve({ data: null, error: { code: '22P02', message: QUOTED } })],
     ['rpc_exception', () => Promise.reject(new TypeError(QUOTED))],
@@ -260,4 +261,36 @@ Deno.test('a knowledge search that fails in the database, or throws, does not pu
     assertEquals([res.status, body.reply, body.debug[field]], [200, 'Szia!', 'failed']);
     assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
   }
+});
+
+// Card 63a125ae: with GRANT_SEARCH=words the question is looked for in the calls' own text, and is sent to no one but Claude.
+Deno.test('the search by words: no embedding, the found open calls are the knowledge and the sources', async () => {
+  const reply = { content: [{ type: 'text', text: JSON.stringify({ reply: 'Szia!' }) }], stop_reason: 'end_turn' };
+  const row = (id: string, title: string, over = {}) => ({ id, title, description: `Leírás ${id}`, eligibility_criteria: null, amount_min: null, amount_max: 1, deadline: null, source_closed_at: null, source_url: null, ...over });
+  const { deps, calls } = setup({
+    matchBusinessId: null,
+    found: [{ grant_id: 'g-2', rank: 1 }, { grant_id: 'g-1', rank: 0.5 }],
+    tables: { grants: [row('g-1', 'Első'), row('g-2', 'Második')], grant_windows: [] },
+  });
+  const urls: string[] = [];
+  const words: Deps = { ...withKey(deps), env: (n) => (n === 'GRANT_SEARCH' ? 'words' : withKey(deps).env(n)) };
+  const res = await withModel((url) => { urls.push(new URL(url).hostname); return new Response(JSON.stringify(reply)); }, () => handler(req({ message: 'Gépre van valami?' }), words));
+  const body = await res.json();
+  assertEquals([res.status, body.sources], [200, ['Második', 'Első']]);
+  assertEquals(urls, ['api.anthropic.com']);
+  assertEquals(calls.rpc, ['consume_daily_chat', 'search_grants']);
+
+  // With a discussed grant its own text is the knowledge, as before: nothing is searched.
+  const own = setup({ matchBusinessId: OWN_PROFILE });
+  await withModel(() => new Response(JSON.stringify(reply)), () => handler(req({ message: 'Gépre van valami?', match_id: 'm-own' }), { ...words, createClient: own.deps.createClient }));
+  assertEquals(own.calls.rpc, ['consume_daily_chat']);
+});
+
+Deno.test('the search by words fails: the chat answers without the knowledge, and the error text stays inside', async () => {
+  const reply = { content: [{ type: 'text', text: JSON.stringify({ reply: 'Szia!' }) }], stop_reason: 'end_turn' };
+  const { deps } = setup({ matchBusinessId: null, foundError: { code: 'PGRST202', message: QUOTED } });
+  const words: Deps = { ...withKey(deps), env: (n) => (n === 'GRANT_SEARCH' ? 'words' : withKey(deps).env(n)) };
+  const body = await (await withModel(() => new Response(JSON.stringify(reply)), () => handler(req({ message: 'Gépre van valami?' }), words))).json();
+  assertEquals([body.reply, body.debug.rpc_error, body.sources], ['Szia!', 'failed', []]);
+  assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
 });

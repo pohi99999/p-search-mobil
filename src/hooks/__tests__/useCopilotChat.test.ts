@@ -109,3 +109,25 @@ describe('useCopilotChat daily chat cap', () => {
     expect(last.text).toMatch(/^Sajnálom/);
   });
 });
+
+// 63a125ae: nothing stands behind the model any more, so its failure has its own text; the app used to blame the network.
+describe('useCopilotChat when the model gives no answer', () => {
+  const ask = async (status: number, body: unknown) => {
+    invoke.mockResolvedValue({ data: null, error: { message: 'non-2xx', context: { status, json: () => Promise.resolve(body) } } });
+    const { result } = renderHook(() => useCopilotChat('match-42', 'profile-7'));
+    act(() => result.current.setInputText('Kérdés'));
+    await act(async () => { await result.current.handleSend(); });
+    return result.current.messages[result.current.messages.length - 1].text;
+  };
+
+  it('shows the server text of a 503 with one of our codes', async () => {
+    const error = 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.';
+    expect(await ask(503, { code: 'gemini_busy', error })).toBe(error);
+  });
+
+  it('keeps the generic text for any other 503 and for a body it cannot read', async () => {
+    expect(await ask(503, { code: 'BOOT_ERROR', error: 'Function failed to start' })).toMatch(/^Sajnálom/);
+    expect(await ask(503, null)).toMatch(/^Sajnálom/);
+    expect(await ask(500, { code: 'gemini_busy', error: 'belső részlet' })).toMatch(/^Sajnálom/);
+  });
+});

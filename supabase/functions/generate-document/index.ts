@@ -121,25 +121,13 @@ export async function handler(req: Request): Promise<Response> {
     const grantContext = buildGrantContext(match.grants && withGrantWindow(match.grants, windows));
     const notice = match.grants ? documentNotice(grantAnswer(match.grants, calls, profile)) : null;
 
-    // 3. Gemini Prompt összeállítása a tartalmi blokkokhoz: a program típusa szerint (card e388efe1),
+    // 3. Prompt összeállítása a tartalmi blokkokhoz: a program típusa szerint (card e388efe1),
     // hitelnél hitelkérelem-anyag, hibridnél mindkettő, támogatásnál a korábbi pályázati anyag.
     const brief = documentBrief(grantKind(match.grants?.grant_type));
     const systemPrompt = documentSystemPrompt(brief, companyContext, grantContext);
 
-    // 4. Gemini (REST, _shared/gemini.ts): one retry on 429/503 and on a cut-off or broken JSON answer,
-    // thinking off and a 4096-token cap (DOCUMENT_GENERATION); the finishReason is logged on failure.
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) {
-      throw new Error(
-        "GEMINI_API_KEY környezeti változó hiányzik a szerveren.",
-      );
-    }
-
-    const parsedData = await generateSections(
-      brief.userPrompt,
-      apiKey,
-      systemPrompt,
-    );
+    // 4. The model (_shared/llm.ts): one more try where it can help, then a typed error (documentErrorResponse).
+    const parsedData = await generateSections(brief.userPrompt, systemPrompt);
 
     const executiveSummary = huThousands(parsedData.executive_summary || "Nincs kitöltve.");
     const marketAnalysis = huThousands(parsedData.market_analysis || "Nincs kitöltve.");
@@ -293,7 +281,7 @@ ${notice ? `
     // Full detail stays in the server log; the client receives a generic
     // message so internal identifiers and provider errors are not disclosed.
     console.error("Hiba a dokumentum generálása során:", err);
-    // Gemini quota/busy/cut-off answers get their code and Hungarian text, anything else stays generic.
+    // No answer from the model gets its code and Hungarian text, anything else stays generic.
     return documentErrorResponse(err, corsHeaders);
   }
 }
