@@ -134,8 +134,9 @@ const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*
 const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
 /** What a sentence says about "it": a verdict, or that the call has nothing about it. */
 const VERDICT = String.raw`(?:nem\s+(?:ellenőriz|vizsgál|néz|tudjuk|tudunk)|rendben\s+van|megfelelnek|teljesülnek)\p{L}*(?:\s+\p{L}+)?`;
-/** "nincs [külön önálló, részletes] szabály": a comma between adjectives, not one before a clause ("nincs idő, a szabály ..."). */
-const WORDS = String.raw`(?:\p{L}+(?:,(?!\s+(?:az?|de|és|mert|mivel|hogy|csak|ezért|így)\s))?\s+){0,4}?`;
+/** "nincs [külön önálló, részletes] szabály": a comma only after one of these, so that "nincs idő, olvasd el a szabályt" is advice. */
+const ADJECTIVE = '(?:külön|önálló|részletes|írott|írásos|konkrét|pontos|egyértelmű|kifejezett|egységes|általános|hivatalos)';
+const WORDS = String.raw`(?:(?:\p{L}+\s+){0,3}?|(?:(?:az?\s+)?\p{L}+b[ae]n\s+)?(?:${ADJECTIVE},?\s+)+)`;
 const NOT_IN_CALL = String.raw`(?:nem\s+(?:szól|vonatkoz|említ|tér\s+ki|ír\s+elő|kér(?!d))|nincs(?:en|enek)?\s+${WORDS}(?:szabály|${NOUN})|szabály\s+nincs)(?:\d\.|[^.!?,:;])*`;
 /** "Ezt nem ellenőriztük.", "Erre nincs szabály a kiírásban.": nothing but that. "Ezeket csatold: mérleg." is a task and stays. */
 const VERDICT_ON_IT = new RegExp(
@@ -143,8 +144,10 @@ const VERDICT_ON_IT = new RegExp(
   'iu',
 );
 /** Not a verdict of ours: "Ezt nem ellenőrizheted előre.", "Ezek nem teljesülnek automatikusan.", the de minimis rule by its name. */
-const GUIDANCE =
-  /(?<!\p{L})nem\s+(?:(?:ellenőriz|vizsgál|néz)(?:h[ae]t)?(?:[eo]d|itek|játok|sz|tok|tek)|teljesülnek\s+(?:automatikusan|maguktól|önmagukban)|vonatkoz\p{L}*\s+a\s+de\s+minimis)(?!\p{L})/iu;
+const GUIDING =
+  /(?<!\p{L})nem\s+(?:(?:ellenőriz|vizsgál|néz)(?:h[ae]t)?(?:[eo]d|itek|játok)|teljesülnek\s+(?:automatikusan|maguktól|önmagukban)|vonatkoz\p{L}*\s+a\s+de\s+minimis)(?!\p{L})/iu;
+/** With a reason it can be a verdict again: "Ezek nem teljesülnek automatikusan, mert a cégednek nincs 3 alkalmazottja." */
+const guidance = (s: string): boolean => !s.includes(',') && GUIDING.test(s);
 const letters = (s: string): number => (s.match(/[\p{L}\d]/gu) ?? []).length;
 const MIN_LEFT = 60;
 
@@ -162,7 +165,7 @@ export function withoutClaims(text: string, a: GrantAnswer | null = null, before
   const goes = (s: string, indent: number): boolean => {
     const claim = claims(s, a);
     // a verdict on the claim goes also when advice stands between the two; guidance is then about the advice
-    cut = claim || (cut && LEANS.test(s)) || ((cut || (claimed !== null && !GUIDANCE.test(s))) && VERDICT_ON_IT.test(s));
+    cut = claim || (cut && LEANS.test(s)) || ((cut || (claimed !== null && !guidance(s))) && VERDICT_ON_IT.test(s));
     if (claim) claimed ??= indent;
     return cut;
   };

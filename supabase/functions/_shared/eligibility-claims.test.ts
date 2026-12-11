@@ -129,6 +129,8 @@ Deno.test('what is left of a point does not stand there without its subject', ()
     'Ezt nem ellenőriztük.', 'Ezt még nem ellenőriztük.', 'Ezeket nem néztük meg.', 'Ezek rendben vannak.', '**Ezt nem tudjuk.**', 'Ezt a feltételt nem vizsgáltuk, mert hiányzik hozzá adat.', 'Ezek teljesülnek.', 'Erről nem tudunk.',
     'Erre a feltételre nincs szabály.', 'Erre nincs szabály a kiírásban.', 'Erre szabály nincs.', 'Erre nincs szabály, mert kis összegű.', 'Erre nincs külön előírás.', 'Erről a kiírás nem szól.', 'Erről a felhívás 4. pontja nem szól.',
     'Erre nincs külön önálló szabály.', 'Erre nincs külön önálló, részletes szabály.', 'Erre nincs külön önálló, részletes írott szabály.', 'Erre nincs külön, önálló előírás.',
+    'Erre nincs külön önálló részletes írott hivatalos szabály.', 'Erre nincs a kiírásban külön önálló, részletes szabály.', 'Erre nincs az űrlapban külön önálló, részletes szabály.', 'Erre nincs a rendeletben külön önálló, részletes szabály.', 'Erre a kiírásban még nincs más ilyen fontos szabály.',
+    ...['külön', 'önálló', 'részletes', 'írott', 'írásos', 'konkrét', 'pontos', 'egyértelmű', 'kifejezett', 'egységes', 'általános', 'hivatalos'].map((w) => `Erre nincs ${w}, ${w} szabály.`),
     'Erre nem vonatkozik semmi.', 'Ezt a kiírás nem kéri.', 'Ezt nem kérik a felhívás 4. pontjában.', 'Erre a felhívás nem tér ki.', 'Ezt a kiírás nem említi.', 'Erre a kiírás nem ír elő semmit.',
   ]) {
     assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, keep, t);
@@ -141,6 +143,9 @@ Deno.test('what is left of a point does not stand there without its subject', ()
     'Ezt nem ellenőriztük, a felmérést el kell végezned.', 'Ezt küldd el, ha a könyvelőd nem nézte át.',
     'Erről kérdezd meg a könyvelődet.', 'Erre nincs külön űrlap.', 'Ezt a kiírás nem kéri, de érdemes csatolni.', 'Erre a 3. melléklet szabályai vonatkoznak.', 'Ezt nem kérdezi az űrlap.',
     'Erre nincs idő, a szabályokat olvasd el.', 'Erre nincs mód, mert a szabály szigorú.', 'Erre nincs pénz, de van rá szabály.',
+    // Ellenőr 11661: advice after a comma.
+    'Erre nincs idő, olvasd el a szabályt.', 'Erre nincs idő, azonnal olvasd a szabályt.', 'Erre nincs szükség, kérd el a szabályzatot.', 'Erre nincs mód, ellenőrizd a szabályokat.',
+    'Erre nincs külön űrlap, töltsd ki a szabály szerint.', 'Erre nincs idő végig elolvasni a szabályzatot.', 'Erre nincs időd elolvasni a részletes szabályt.',
   ]) {
     assertEquals(withoutClaims(`${keep}\n- A létszámod megfelelő. ${t}`, a).text, `${keep}\n- ${t}`, t);
   }
@@ -174,7 +179,8 @@ Deno.test('guidance about the advice before it stays, right after a claim it has
   const text = (t: string) => withoutClaims(t, CLEAR).text;
   for (const t of [
     'Ezt nem ellenőrizheted előre.', 'Ezeket nem ellenőrizhetitek előre.', 'Ezt nem vizsgálhatod előre.', 'Ezt nem nézheted meg.', 'Ezt nem nézed meg.',
-    'Ezek nem teljesülnek automatikusan.', 'Ezek nem teljesülnek maguktól.', 'Erre nem vonatkozik a de minimis szabály.',
+    'Ezt nem vizsgálhatjátok előre.', 'Ezek nem teljesülnek automatikusan.', 'Ezek nem teljesülnek maguktól.', 'Ezek nem teljesülnek önmagukban.',
+    'Erre nem vonatkozik a de minimis szabály.', 'Erre nem vonatkoznak a de minimis szabályok.',
   ]) {
     assertEquals(text(`- A létszámod megfelelő. ${ask} ${t}`), `- ${ask} ${t}`, t);
     assertEquals(text(`- A létszámod megfelelő. ${ask}\n  - ${t}`), `- ${ask}\n  - ${t}`, t);
@@ -182,7 +188,8 @@ Deno.test('guidance about the advice before it stays, right after a claim it has
   }
   for (const t of [
     'Ezt nem ellenőriztük előre.', 'Ezeket nem vizsgáltuk.', 'Ezt nem néztük meg.', 'Ezek teljesülnek.', 'Ezek nem teljesülnek.', 'Ezek nem teljesülnek nálad.', 'Erre nem vonatkozik a szabály.',
-    'Ezt a de minimis szabályt nem ellenőriztük.',
+    'Ezt a de minimis szabályt nem ellenőriztük.', 'Ezek nem teljesülnek automatikusan, mert a cégednek nincs 3 alkalmazottja.', 'Ezt nem ellenőriztük, mert nem ellenőrizheted előre.',
+    'Ezt nem vizsgáltuk, mert ezek nem teljesülnek maguktól.',
   ]) assertEquals(text(`- A létszámod megfelelő. ${ask} ${t}`), `- ${ask}`, t);
 });
 
