@@ -15,7 +15,7 @@ Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android,
 | Adatkör | Konkrét adatok | Cél | Jogalap (GDPR) |
 |---|---|---|---|
 | Fiók | e-mail cím, jelszó (titkosítva, mi nem látjuk), név (ha megadja) | bejelentkezés, fiókkezelés | 6. cikk (1) b) – szerződés teljesítése |
-| Cégprofil | cégnév, adószám, TEÁOR-kód, létszám, árbevétel, célok; az adószám alapján az EU VIES nyilvános adatbázisából lekért cégnév és cím (előtöltés, a felhasználó módosíthatja) | a céghez illő pályázatok megkeresése, az adószám ellenőrzése | 6. cikk (1) b) |
+| Cégprofil | cégnév, adószám, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok; az adószám alapján az EU VIES nyilvános adatbázisából lekért cégnév és cím (előtöltés, a felhasználó módosíthatja) | a céghez illő pályázatok megkeresése, az adószám ellenőrzése | 6. cikk (1) b) |
 | Keresések és találatok | keresések száma és ideje, pályázat-találatok és azok indoklása | szolgáltatás nyújtása, napi keresési keret | 6. cikk (1) b) |
 | Copilot (AI-asszisztens) | a beírt kérdések, a generált akcióterv és dokumentum | kérésre akcióterv és dokumentum készítése | 6. cikk (1) b) |
 | Feltöltött dokumentumok | a feltöltött fájl, a belőle kinyert szöveg | a dokumentum feldolgozása az Ön kérésére | 6. cikk (1) b) |
@@ -30,7 +30,7 @@ Az alkalmazás **nem** kér helymeghatározást, névjegyeket, kamerát vagy mik
 
 ## 3. Mesterséges intelligencia használata
 
-A szöveges AI-feladatokat az **Anthropic Claude** nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. A találatok értékelésénél (és csak ott), ha a Claude nem elérhető, a **Google Gemini** a tartalék. Kereshető leképezést (vektort) is a **Google Gemini** készít: a nyilvános pályázati kiírásokból; a cégprofilból a párosításhoz (cégnév, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok); és ha a csevegőben nincs konkrét pályázat megnyitva, az Ön beírt kérdéséből. A szolgáltatók a mi szerverünkön (Supabase Edge Functions) keresztül kapják meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat sem az Anthropic, sem a Google nem használja modelltanításra a saját API-feltételei szerint. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.
+A szöveges AI-feladatokat az **Anthropic Claude** nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. A találatok értékelésénél (és csak ott), ha a Claude nem elérhető, a **Google Gemini** a tartalék. Kereshető leképezést (vektort) is a **Google Gemini** készít: a nyilvános pályázati kiírásokból és a cégprofilból a párosításhoz (cégnév, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok). A szolgáltatók a mi szerverünkön (Supabase Edge Functions) keresztül kapják meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat sem az Anthropic, sem a Google nem használja modelltanításra a saját API-feltételei szerint. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.
 
 ## 4. Adatfeldolgozók (akiknek átadjuk az adatot)
 
@@ -38,7 +38,7 @@ A szöveges AI-feladatokat az **Anthropic Claude** nyelvi modellje végzi: a pá
 |---|---|---|
 | Supabase Inc. | adatbázis, bejelentkezés, szerveroldali függvények | EU (Írország, eu-west-1) |
 | Anthropic Ireland, Limited – Claude API | AI-feldolgozás (találat-értékelés, Copilot csevegő, akcióterv, dokumentum, feltöltött dokumentum) | Anthropic infrastruktúra, EU-n kívül is |
-| Google LLC – Gemini API | AI-feldolgozás (kereshető leképezés a cégprofilból, a csevegőben beírt kérdésből és a nyilvános kiírásokból; tartalék a találat-értékeléshez) | Google infrastruktúra, EU-n kívül is |
+| Google LLC – Gemini API | AI-feldolgozás (kereshető leképezés a cégprofilból és a nyilvános kiírásokból; tartalék a találat-értékeléshez) | Google infrastruktúra, EU-n kívül is |
 | RevenueCat Inc. | előfizetés-kezelés | USA |
 | Google LLC – Google Play | vásárlás, fizetés, alkalmazás-terjesztés | Google infrastruktúra |
 | Google LLC – AdMob | hirdetések (csak az ingyenes verzióban) | Google infrastruktúra |
@@ -97,7 +97,7 @@ This policy applies to the P-Search (Grant Finder) mobile app (Android, package 
 | Category | Data | Purpose | Legal basis (GDPR) |
 |---|---|---|---|
 | Account | e-mail address, password (hashed, not visible to us), name (optional) | sign-in, account management | Art. 6(1)(b) – contract |
-| Company profile | company name, tax number, industry code, headcount, revenue, goals; company name and address retrieved from the public EU VIES database by tax number (pre-filled, editable by the user) | finding matching grants, validating the tax number | Art. 6(1)(b) |
+| Company profile | company name, tax number, industry code, headcount, revenue, EBITDA, equity, goals; company name and address retrieved from the public EU VIES database by tax number (pre-filled, editable by the user) | finding matching grants, validating the tax number | Art. 6(1)(b) |
 | Searches and matches | number and time of searches, grant matches and their reasoning | providing the service, daily search limit | Art. 6(1)(b) |
 | Copilot (AI assistant) | your questions, generated action plans and documents | creating plans and documents on request | Art. 6(1)(b) |
 | Uploaded documents | the file and the text extracted from it | processing the document at your request | Art. 6(1)(b) |
@@ -112,7 +112,7 @@ The app does **not** request location, contacts, camera or microphone, and uses 
 
 ## 3. Use of AI
 
-Text AI tasks are performed by the **Anthropic Claude** model: scoring the matches in grant search and in the recurring grant scan, Copilot chat answers, action plans, grant documents, and processing uploaded documents. For scoring the matches (and only there), **Google Gemini** is the fallback when Claude is not available. **Google Gemini** also makes the searchable representations (vectors): of the public grant calls; of your company profile for matching (company name, industry code, headcount, revenue, EBITDA, equity, goals); and, when no particular grant is open in the chat, of the question you type. The providers receive only the data needed for the task (company profile, question and conversation history, related tasks, uploaded file), via our own server (Supabase Edge Functions). Under their API terms, neither Anthropic nor Google uses this data to train its models. AI output is informational; decisions about applying for grants remain yours.
+Text AI tasks are performed by the **Anthropic Claude** model: scoring the matches in grant search and in the recurring grant scan, Copilot chat answers, action plans, grant documents, and processing uploaded documents. For scoring the matches (and only there), **Google Gemini** is the fallback when Claude is not available. **Google Gemini** also makes the searchable representations (vectors): of the public grant calls, and of your company profile for matching (company name, industry code, headcount, revenue, EBITDA, equity, goals). The providers receive only the data needed for the task (company profile, question and conversation history, related tasks, uploaded file), via our own server (Supabase Edge Functions). Under their API terms, neither Anthropic nor Google uses this data to train its models. AI output is informational; decisions about applying for grants remain yours.
 
 ## 4. Processors
 
@@ -120,7 +120,7 @@ Text AI tasks are performed by the **Anthropic Claude** model: scoring the match
 |---|---|---|
 | Supabase Inc. | database, authentication, server functions | EU (Ireland, eu-west-1) |
 | Anthropic Ireland, Limited – Claude API | AI processing (match scoring, Copilot chat, action plans, documents, uploaded documents) | Anthropic infrastructure, may be outside the EU |
-| Google LLC – Gemini API | AI processing (searchable representations of the company profile, of questions typed in the chat and of public calls; fallback for match scoring) | Google infrastructure, may be outside the EU |
+| Google LLC – Gemini API | AI processing (searchable representations of the company profile and of public calls; fallback for match scoring) | Google infrastructure, may be outside the EU |
 | RevenueCat Inc. | subscription management | USA |
 | Google LLC – Google Play | purchases, payments, distribution | Google infrastructure |
 | Google LLC – AdMob | ads (free version only) | Google infrastructure |
