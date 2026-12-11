@@ -20,6 +20,7 @@ import type { CallText, EligibilityProfile } from '../_shared/eligibility.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 import { matchOwnership } from '../_shared/match-ownership.ts';
 import { generateEmbedding } from '../_shared/gemini.ts';
+import { chunksForQuestion, wordSearchOn } from '../_shared/grant-search.ts';
 import {
   buildChatSystemPrompt,
   buildRagContext,
@@ -311,8 +312,9 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
     // With a discussed grant the knowledge is its own chunks only (chat-context.ts), so the question is not
     // embedded and nothing is searched over the other grants.
+    const byWords = wordSearchOn(deps.env);
     let queryEmbedding: number[] = [];
-    if (!discussedGrant) {
+    if (!discussedGrant && !byWords) {
       try {
         console.log("Embedding generálása a felhasználói kérdésre ('gemini-embedding-001')...");
         // The REST helper (_shared/gemini.ts): the SDK's embedContent typings have no outputDimensionality, so the
@@ -351,6 +353,15 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     }
 
     let hits: RagChunk[] = [];
+    if (!discussedGrant && byWords) {
+      try {
+        hits = await chunksForQuestion(supabaseClient, message, openGrantCutoffIso());
+        debugInfo.matched_chunks_count = hits.length;
+      } catch (searchErr) {
+        console.error('Hiba a szókeresés futtatásakor:', searchErr);
+        debugInfo.rpc_error = 'failed';
+      }
+    }
     if (queryEmbedding.length > 0) {
       try {
         console.log('Szemantikai keresés indítása a Supabase-ben (match_grant_chunks RPC)...');

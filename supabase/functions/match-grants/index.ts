@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { computeNextScanAt, runMatchingForProfile, type MatchRunSummary } from '../_shared/matching.ts';
 import { FREE_DAILY_SEARCH_CAP, effectiveScanFrequency, effectiveTier } from '../_shared/entitlement.ts';
 import { refundDailySearch } from '../_shared/daily-search-refund.ts';
+import { wordSearchOn } from '../_shared/grant-search.ts';
 import { AiUnavailableError, aiUnavailableResponse } from '../_shared/llm.ts';
 
 /**
@@ -24,7 +25,7 @@ import { AiUnavailableError, aiUnavailableResponse } from '../_shared/llm.ts';
 export interface Deps {
   createClient: (url: string, key: string, options?: Record<string, unknown>) => SupabaseClient;
   env: (name: string) => string | undefined;
-  runMatching: (client: SupabaseClient, businessProfileId: string, geminiApiKey: string) => Promise<MatchRunSummary>;
+  runMatching: (client: SupabaseClient, businessProfileId: string, geminiApiKey: string, byWords: boolean) => Promise<MatchRunSummary>;
   refund: (client: SupabaseClient, userId: string) => Promise<unknown>;
 }
 
@@ -114,8 +115,9 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       return json({ error: 'Hozzáférés megtagadva' }, 403);
     }
 
-    const geminiApiKey = deps.env('GEMINI_API_KEY');
-    if (!geminiApiKey) {
+    const byWords = wordSearchOn(deps.env);
+    const geminiApiKey = deps.env('GEMINI_API_KEY') ?? '';
+    if (!geminiApiKey && !byWords) {
       console.error('GEMINI_API_KEY nincs beállítva.');
       return json({ error: 'A szolgáltatás átmenetileg nem elérhető.' }, 503);
     }
@@ -151,7 +153,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     // (measured 2026-09-23: invalid GEMINI_API_KEY -> 500 with the counter kept).
     let summary;
     try {
-      summary = await deps.runMatching(adminClient, businessProfileId, geminiApiKey);
+      summary = await deps.runMatching(adminClient, businessProfileId, geminiApiKey, byWords);
     } catch (runErr) {
       const refunded = await deps.refund(adminClient, user.id);
       console.error('Pályázatkeresés hiba a levonás után, visszaadva:', refunded, runErr);

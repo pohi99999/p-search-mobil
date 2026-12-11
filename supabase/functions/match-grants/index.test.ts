@@ -11,13 +11,14 @@ type World = {
   cap?: { allowed: boolean } | null;
   capError?: boolean;
   geminiKey?: string | null;
+  search?: string;
   run?: () => Promise<{ candidates: number; scored: number; inserted: number; skippedLowScore: number; excluded: number }>;
   schedule?: { search_frequency?: string | null; subscription_tier?: string | null; next_scan_at?: string | null } | null;
   scheduleError?: boolean;
 };
 
 function setup(w: World) {
-  const calls = { runs: 0, refunds: 0, stamps: [] as { patch: Record<string, unknown>; id: string }[], ownerQuery: [] as string[] };
+  const calls = { runs: 0, refunds: 0, stamps: [] as { patch: Record<string, unknown>; id: string }[], ownerQuery: [] as string[], search: [] as [string, boolean][] };
   const userClient = {
     auth: { getUser: () => Promise.resolve({ data: { user: w.user ?? null }, error: w.user ? null : { message: "bad jwt" } }) },
     from: (_t: string) => {
@@ -46,13 +47,14 @@ function setup(w: World) {
   };
   const env: Record<string, string | undefined> = {
     SUPABASE_URL: "http://x", SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service",
+    GRANT_SEARCH: w.search,
     GEMINI_API_KEY: w.geminiKey === null ? undefined : (w.geminiKey ?? "g-key"),
   };
   const deps: Deps = {
     // deno-lint-ignore no-explicit-any
     createClient: ((_u: string, key: string) => (key === "service" ? adminClient : userClient)) as any,
     env: (n) => env[n],
-    runMatching: () => { calls.runs++; return (w.run ?? (() => Promise.resolve({ candidates: 12, scored: 12, inserted: 3, skippedLowScore: 9, excluded: 2 })))(); },
+    runMatching: (_client, _id, key, byWords) => { calls.runs++; calls.search.push([key, byWords]); return (w.run ?? (() => Promise.resolve({ candidates: 12, scored: 12, inserted: 3, skippedLowScore: 9, excluded: 2 })))(); },
     refund: () => { calls.refunds++; return Promise.resolve(4); },
   };
   return { deps, calls };
@@ -89,6 +91,17 @@ Deno.test("somebody else's company profile: 403, checked with the caller's own i
   assertEquals((await handler(req({ business_profile_id: "bp-2" }), deps)).status, 403);
   assertEquals(calls.ownerQuery, ["id=bp-2", "user_id=u-1"]);
   assertEquals(calls.runs, 0);
+});
+
+Deno.test("the search by words needs no Gemini key; any other value of the switch is the old search", async () => {
+  const words = setup({ ...ok, geminiKey: null, search: "words" });
+  assertEquals((await handler(req({ business_profile_id: "bp-1" }), words.deps)).status, 200);
+  assertEquals(words.calls.search, [["", true]]);
+  for (const search of [undefined, "", "vector", "WORDS"]) {
+    const old = setup({ ...ok, search });
+    await handler(req({ business_profile_id: "bp-1" }), old.deps);
+    assertEquals(old.calls.search, [["g-key", false]]);
+  }
 });
 
 Deno.test("no GEMINI_API_KEY: 503 before anything is consumed", async () => {

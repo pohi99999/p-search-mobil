@@ -548,6 +548,10 @@ All model calls are server-side, in Edge Functions.
   An exhausted Anthropic credit therefore stops these features: the log says `reason=claude_credit`.
 - **Embeddings: Gemini** (`gemini-embedding-001`, 768 dims, `GEMINI_API_KEY`), `_shared/gemini.ts` `generateEmbedding`. Used by
   matching.ts, chat-with-gemini, ingest-n8n-grants and backfill-grant-chunks.
+- **The grant search** runs on one of two ways, by the `GRANT_SEARCH` secret (`_shared/grant-search.ts`, card 63a125ae):
+  `words` looks for the words of the goals (or of the chat question) with the RPC `search_grants`, the Hungarian dictionary
+  of Postgres over `grants`, and calls no outside service; any other value, or none, is the embedding search above. With
+  `words` the matching and the chat need no `GEMINI_API_KEY`.
 - `@google/generative-ai` is a dependency of the app for the seeding script only (scripts/seed-grants.js:4).
 
 ### 4.5 Others (for completeness)

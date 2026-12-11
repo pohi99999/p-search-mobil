@@ -11,9 +11,9 @@
  *   - `scheduled-grant-scan` — the recurring per-user agent (daily/weekly)
  *
  * Matching is a two-stage funnel:
- *   1. Cheap, deterministic retrieval — a pgvector similarity search over
- *      `grant_chunks`, widened with recently published grants so that a grant
- *      whose text has not been chunked yet can still be considered.
+ *   1. Cheap, deterministic retrieval — by words (grant-search.ts) or, until
+ *      GRANT_SEARCH says so, a pgvector similarity search over `grant_chunks`;
+ *      widened with recently published grants either way.
  *   2. A single batched model call (llm.ts) that scores the shortlisted grants
  *      against the company profile: one request instead of one per grant, since
  *      this runs for every user on a schedule.
@@ -24,6 +24,7 @@ import { generateText } from './llm.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
 import { companyRevenue } from './company-context.ts';
+import { companySearchWords, searchGrantIds } from './grant-search.ts';
 import { type ExclusionCheck, loadExclusionCheck } from './exclusion-check.ts';
 import { type GrantWindow, loadGrantWindows, withGrantWindow } from './grant-windows.ts';
 
@@ -130,6 +131,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
  * `exclusion`: why the company surely cannot apply (exclusion-check.ts). Such a grant met before the places are full
  * takes none either; it comes back in `excluded` with its reason, for the app's list (the versions before vc27 hide it).
+ * `words`: look for these in the calls' own text, instead of the embedding; the profile text then goes nowhere.
  * `windows`: the submission windows (grant-windows.ts); the model gets the closing that counts now, not the last one.
  */
 export async function collectCandidateGrants(
@@ -140,31 +142,36 @@ export async function collectCandidateGrants(
   rejected: ReadonlySet<string> = new Set(),
   exclusion: ExclusionCheck = () => null,
   windows: readonly GrantWindow[] = [],
+  words: string[] | null = null,
 ): Promise<{ candidates: GrantRow[]; excluded: MatchResult[] }> {
   const nowIso = openGrantCutoffIso();
   const orderedIds: string[] = [];
 
   try {
-    const embedding = await embed(profileText, geminiApiKey);
-    const { data: chunks, error } = await supabase.rpc('match_grant_chunks', {
-      query_embedding: embedding,
-      match_threshold: 0.2,
-      match_count: 40,
-    });
+    if (words) {
+      orderedIds.push(...await searchGrantIds(supabase, words, nowIso, 40));
+    } else {
+      const embedding = await embed(profileText, geminiApiKey);
+      const { data: chunks, error } = await supabase.rpc('match_grant_chunks', {
+        query_embedding: embedding,
+        match_threshold: 0.2,
+        match_count: 40,
+      });
 
-    if (error) {
-      console.warn('match_grant_chunks RPC hiba, folytatás fallback ággal:', error.message);
-    } else if (Array.isArray(chunks)) {
-      for (const chunk of chunks) {
-        if (chunk?.grant_id && !orderedIds.includes(chunk.grant_id)) {
-          orderedIds.push(chunk.grant_id);
+      if (error) {
+        console.warn('match_grant_chunks RPC hiba, folytatás fallback ággal:', error.message);
+      } else if (Array.isArray(chunks)) {
+        for (const chunk of chunks) {
+          if (chunk?.grant_id && !orderedIds.includes(chunk.grant_id)) {
+            orderedIds.push(chunk.grant_id);
+          }
         }
       }
     }
   } catch (err) {
-    // Embedding failure must not abort the run — the fallback path below can
+    // A failed search must not abort the run — the fallback path below can
     // still surface relevant grants using the deadline ordering alone.
-    console.warn('Embedding alapú keresés sikertelen, fallback ág következik:', err);
+    console.warn(`A ${words ? 'szó' : 'embedding'} alapú keresés sikertelen, fallback ág következik:`, err);
   }
 
   // Only grants that are still open are ever considered: not past their deadline, and not closed at the source
@@ -348,6 +355,7 @@ export async function runMatchingForProfile(
   supabase: SupabaseClient,
   businessProfileId: string,
   geminiApiKey: string,
+  byWords = false,
 ): Promise<MatchRunSummary> {
   const { data: profile, error: profileError } = await supabase
     .from('business_profiles')
@@ -365,7 +373,7 @@ export async function runMatchingForProfile(
   const rejected = await rejectedGrantIds(supabase, businessProfileId);
   const exclusion = await loadExclusionCheck(supabase, businessProfileId);
   const windows = await loadGrantWindows(supabase);
-  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows);
+  const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows, byWords ? companySearchWords(profile.goals) : null);
   const candidates = found.candidates;
   const excluded = await withoutApplied(supabase, businessProfileId, found.excluded);
 
