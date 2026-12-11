@@ -34,14 +34,25 @@ export const FUNDING_REMINDER =
   'Az előző változatod támogatásnak nevezte ezt a programot, pedig nem az. Írd meg újra a típusának megfelelő szóval (befektetés, illetve hitel).';
 
 /**
+ * Right uses of the word beside an investment or a loan: saying what it is not ("nem (minősül) vissza nem térítendő
+ * támogatás(nak)"), and the law's own terms: a subsidised loan IS de minimis aid (Ellenőr 11856).
+ */
+const RIGHTLY_SUPPORT = new RegExp([
+  '(?<!\\p{L})nem\\s+(?:(?:egy|pedig|minősül|számít)\\s+)?(?:vissza\\s+nem\\s+térítendő\\s+)?támogatás\\p{L}*',
+  '(?:csekély\\s+összegű|de\\s+minimis)\\s*(?:\\([^)]*\\)\\s*)?támogatás\\p{L}*',
+  'állami\\s+támogatás(?:nak\\s+(?:minősül|számít)|i\\s+(?:szabály|jog|rend|kategóri|tartal)\\p{L}*)',
+  'támogatás(?:tartal\\p{L}*|i\\s+(?:intenzitás|kategóri|tartal)\\p{L}*)',
+].join('|'), 'giu');
+
+/**
  * Does the text call a programme that is an investment or a loan "támogatás"? The programme's own title and type may
- * hold the word, and saying what it is not ("nem támogatás") is right; a compound ("kamattámogatás") is another thing.
+ * hold the word; a compound ("kamattámogatás") is another thing.
  */
 export function callsItSupport(text: string, kind: GrantKind, names: readonly (string | null | undefined)[]): boolean {
   if (kind !== 'equity' && kind !== 'loan') return false;
-  let own = text;
+  let own = text.replace(/\*\*|__/g, '');
   for (const n of names) if (n?.trim()) own = own.split(n.trim()).join(' ');
-  return /(?<!\p{L})(?<!(?<!\p{L})nem\s+(?:\*\*)?(?:vissza\s+nem\s+térítendő\s+)?)támogatás/iu.test(own);
+  return /(?<!\p{L})támogatás/iu.test(own.replace(RIGHTLY_SUPPORT, ' '));
 }
 
 /** One line for the action-plan prompt: what the next steps must cover for a loan, a hybrid or venture capital. */

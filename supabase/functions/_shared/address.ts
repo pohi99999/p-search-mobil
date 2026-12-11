@@ -12,17 +12,21 @@ export const PLAN_TEGEZES_RULE =
 export const TEGEZES_REMINDER =
   'Az előző változatod magázta a felhasználót. Írd meg újra úgy, hogy végig tegezed ("gyűjtsd össze", nem "gyűjtse össze").';
 
-/** "Ön", "Önnek", "Önök": with a capital letter only, and not the start of "Önálló" or "Önerő". */
-const PRONOUN = /(?<!\p{L})Ön(?:t|nek|nél|től|höz|nel|ök|öket|öknek)?(?!\p{L})/u;
+/** "Ön", "Önnek", "Önre", "Önök": with a capital letter only, and not the start of "Önálló" or "Önerő". */
+const PRONOUN = /(?<!\p{L})Ön(?:t|nek|re|ről|ért|nél|től|höz|nel|ök|öket|öknek)?(?!\p{L})/u;
 
-/** The polite imperative of the verbs a step starts with, as the first word of a line, a list item or a sentence. */
+/**
+ * The polite imperative of the verbs a step starts with, as the first word of a line, a list item or a sentence, or
+ * right after "Kérjük," / "javasoljuk, hogy". In the middle of a sentence it can be about somebody else ("a könyvelő
+ * készítse el"), so it is not looked for there: the rule in the prompt is the guard, this only asks once more.
+ */
 const IMPERATIVE = new RegExp(
-  `(?:^|[.!?:]\\s+|\\*\\*)[\\s>#*-]*(?:\\d+[.)]\\s*)?\\**(?:${[
-    'Adja', 'Állítsa', 'Biztosítsa', 'Csatolja', 'Dolgozza', 'Döntse', 'Egyeztessen', 'Egyeztesse', 'Ellenőrizze', 'Gondoskodjon',
+  `(?:(?:^|[.!?:]\\s+|\\*\\*)[\\s>#*-]*(?:\\d+[.)]\\s*)?(?:\\[[ xX]\\]\\s*)?\\**|[Kk]érjük,?\\s+(?:hogy\\s+)?|[Jj]avasol(?:juk|t),?\\s+hogy\\s+)(?:${[
+    'Adja', 'Állítsa', 'Biztosítsa', 'Csatolja', 'Dolgozza', 'Döntse', 'Egyeztessen', 'Egyeztesse', 'Ellenőrizze', 'Forduljon', 'Gondoskodjon',
     'Győződjön', 'Gyűjtse', 'Gyűjtsön', 'Határozza', 'Hozza', 'Indítsa', 'Írja', 'Jelölje', 'Keresse', 'Keressen', 'Kérje', 'Kérjen',
-    'Készítse', 'Készítsen', 'Küldje', 'Lépjen', 'Mérje', 'Nézze', 'Nyújtsa', 'Olvassa', 'Regisztráljon', 'Rögzítse', 'Számolja',
-    'Szerezze', 'Szervezze', 'Tekintse', 'Tervezze', 'Töltse', 'Válassza', 'Vegye', 'Vizsgálja',
-  ].join('|')})(?!\\p{L})`,
+    'Készítse', 'Készítsen', 'Küldje', 'Küldjön', 'Lépjen', 'Mérje', 'Nézze', 'Nyújtsa', 'Olvassa', 'Pályázzon', 'Regisztráljon', 'Rögzítse', 'Számolja',
+    'Szerezze', 'Szervezze', 'Tekintse', 'Tervezze', 'Töltse', 'Válassza', 'Vegye', 'Vegyen', 'Vizsgálja',
+  ].map((v) => `[${v[0]}${v[0].toLocaleLowerCase('hu')}]${v.slice(1)}`).join('|')})(?!\\p{L})`,
   'mu',
 );
 

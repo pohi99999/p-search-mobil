@@ -228,6 +228,7 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
           ...joinCheckSteps(
             eligibility ? answerTask(eligibility) : null,
             extractNextSteps(markdown, (text, before) => withoutClaims(text, eligibility, before).text),
+            [grantData?.title],
           ),
         };
       })

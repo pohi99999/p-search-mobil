@@ -174,6 +174,9 @@ Deno.test('a step that repeats our first task is joined to it, with its sub-poin
   assert(r.tasks[0].description.startsWith('Kizáró ok: éves árbevétel') && r.tasks[0].description.includes('\nKérj adóigazolást\n'), r.tasks[0].description);
   assertEquals(r.tasks.map((t) => [t.order_index, t.due_date]), [[1, '2097-11-30'], [2, null], [3, null]]);
   assertStringIncludes(r.prompts[0], 'olyan lépést ne írj, ami ugyanezt kéri');
+  // The programme's own title in the step is no other subject.
+  const named = await plan([md('Nézd át a Magvető Alap feltételeit', 'Készíts befektetői bemutatót')], { grant: EQUITY });
+  assertEquals(named.titles.slice(1), ['Készíts befektetői bemutatót']);
   // Without our first task nothing is joined, and nothing is lost.
   assertEquals((await plan([again], { match: false })).titles[0], 'Ellenőrizd a jogosultsági feltételeket');
 });

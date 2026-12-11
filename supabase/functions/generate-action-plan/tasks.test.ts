@@ -532,13 +532,22 @@ Deno.test("only a step about going through the conditions or the call repeats th
   const { joinCheckSteps } = await import("./tasks.ts");
   const first = { title: "Nézd át a jogosultsági feltételeket", description: "A" };
   const titles = (t: string) => joinCheckSteps(first, [{ title: t, description: "B" }]).steps.length;
-  for (const t of ["Jogosultság ellenőrzése", "Nézd át a felhívást", "Olvasd el a teljes kiírást", "Pályázati feltételek áttekintése", "A pályázati útmutató áttanulmányozása"]) {
+  for (const t of ["Jogosultság ellenőrzése", "Nézd át a felhívást", "Olvasd el a teljes kiírást", "Pályázati feltételek áttekintése", "A pályázati útmutató áttanulmányozása",
+    "Ellenőrizd a hitelprogram jogosultsági feltételeit", "Nézd át a befektetési program feltételeit", "Ellenőrizd a befektetésre való jogosultságot",
+    "Ismerd meg a kockázati tőke program feltételeit", "Ellenőrizd, hogy megfelelsz-e a feltételeknek", "Ellenőrizd a céged jogosultságát", "Olvasd el a pályázati dokumentációt",
+  ]) {
     assertEquals(titles(t), 0, t);
   }
   for (const t of [
     "Gyűjtsd össze a feltételekhez kért igazolásokat", "Nézd át a támogatási szerződés feltételeit", "Ellenőrizd a bank hitelfeltételeit",
     "Nézd meg, megváltozhat-e a kizáró ok", "Ellenőrizd a költségvetést", "Keress más felhívást", "A befektetési feltételek tisztázása",
+    // more than the check, or another subject: the step stays whole (Ellenőr 11856)
+    "Nézd át a felhívást, és gyűjtsd össze a mellékleteket", "Ellenőrizd a feltételeket és kérj árajánlatot a szállítótól", "Olvasd el a kiírást, majd regisztrálj az EPTK felületen",
+    "Ellenőrizd, hogy a telephely megfelel-e a műszaki feltételeknek", "Tisztázd a szállítóval a fizetési feltételeket", "Ellenőrizd a hitel feltételeit", "Ellenőrizd a jogosultsági dokumentációt",
+    "Nézd át a felhívást és a feltételeket…", "Pályázati feltételek", "Nézd át a felhívás 3. feltételét", "Nézd át a Magvető Alap feltételeit",
   ]) assertEquals(titles(t), 1, t);
+  const named = [{ title: "Nézd át a Magvető Alap feltételeit", description: "B" }];
+  assertEquals(joinCheckSteps(first, named, [null, "", "Magvető Alap"]).steps, [], "the programme's own title is no other subject");
   assertEquals(joinCheckSteps(first, [{ title: "Jogosultság ellenőrzése", description: "" }]), { first, joined: "", steps: [] });
   const alone = [{ title: "Jogosultság ellenőrzése", description: "B" }];
   assertEquals(joinCheckSteps(null, alone), { first: null, joined: "", steps: alone });

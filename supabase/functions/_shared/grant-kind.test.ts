@@ -34,11 +34,13 @@ Deno.test("the word for the money follows the kind", () => {
 
 Deno.test("an investment or a loan called support is noticed; its own name, a denial and a compound are not", () => {
   const names = ["Magvető támogatási alap", null, ""];
-  for (const t of ["A támogatás összege 300 millió Ft.", "Készítsd elő a **támogatási** kérelmet", "Támogatásra pályázhatsz", "Ez vissza nem térítendő támogatás."]) {
+  for (const t of ["A támogatás összege 300 millió Ft.", "Készítsd elő a **támogatási** kérelmet", "Támogatásra pályázhatsz", "Ez vissza nem térítendő támogatás.", "Ez hitel, nem teher: a támogatás jár.", "Állami támogatást kapsz."]) {
     assert(callsItSupport(t, "equity", names) && callsItSupport(t, "loan", names), t);
     assert(!callsItSupport(t, "grant", names) && !callsItSupport(t, "hybrid", names), `a grant is support: ${t}`);
   }
-  for (const t of ["A Magvető támogatási alap befektetése.", "Ez befektetés, nem támogatás.", "Ez **nem támogatás**", "Ez hitel, nem vissza nem térítendő támogatás.", "kamattámogatás", "államilag támogatott hitel"]) {
+  for (const t of ["A Magvető támogatási alap befektetése.", "Ez befektetés, nem támogatás.", "Ez **nem támogatás**", "Ez hitel, nem vissza nem térítendő támogatás.", "kamattámogatás", "államilag támogatott hitel",
+    "Ez nem **támogatás**.", "Ez nem egy támogatás.", "A hitel nem minősül vissza nem térítendő támogatásnak.", "Befektetés és nem pedig támogatás.",
+    "A kedvezmény csekély összegű (de minimis) támogatásnak minősül.", "A de minimis támogatás kerete", "Állami támogatási szabályok vonatkoznak rá.", "A hitel támogatástartalma"]) {
     assert(!callsItSupport(t, "equity", names), t);
   }
 });
