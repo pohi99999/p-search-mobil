@@ -131,7 +131,7 @@ export function buildProfileText(profile: BusinessProfileRow): string {
  * `rejected`: the grants the user marked "Nem releváns". They take no scoring place, so another grant moves up.
  * `exclusion`: why the company surely cannot apply (exclusion-check.ts). Such a grant met before the places are full
  * takes none either; it comes back in `excluded` with its reason, for the app's list (the versions before vc27 hide it).
- * `words`: look for these in the calls' own text, instead of the embedding; the profile text then goes nowhere.
+ * `words`: look for these in the calls' own text, instead of the embedding; the profile text is then not embedded.
  * `windows`: the submission windows (grant-windows.ts); the model gets the closing that counts now, not the last one.
  */
 export async function collectCandidateGrants(
