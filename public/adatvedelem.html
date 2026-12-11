@@ -34,7 +34,7 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 </nav>
 <main>
 <h1>P-Search – Adatvédelmi tájékoztató</h1>
-<p><strong>Hatályos:</strong> 2026. október 25. · <strong>Verzió:</strong> 1.3</p>
+<p><strong>Hatályos:</strong> [ÉLESÍTÉS NAPJA] · <strong>Verzió:</strong> 1.4</p>
 <p>Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android, csomagnév: <code>com.pohankaestarsa.psearch</code>) vonatkozik. Leírja, milyen személyes adatot kezelünk, milyen célból, meddig, kinek adjuk át, és milyen jogai vannak.</p>
 <h2>1. Az adatkezelő</h2>
 <ul>
@@ -61,7 +61,7 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 </tr>
 <tr>
 <td>Cégprofil</td>
-<td>cégnév, adószám, TEÁOR-kód, létszám, árbevétel, célok; az adószám alapján az EU VIES nyilvános adatbázisából lekért cégnév és cím (előtöltés, a felhasználó módosíthatja)</td>
+<td>cégnév, adószám, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok; az adószám alapján az EU VIES nyilvános adatbázisából lekért cégnév és cím (előtöltés, a felhasználó módosíthatja)</td>
 <td>a céghez illő pályázatok megkeresése, az adószám ellenőrzése</td>
 <td>6. cikk (1) b)</td>
 </tr>
@@ -123,7 +123,7 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 </table></div>
 <p>Az alkalmazás <strong>nem</strong> kér helymeghatározást, névjegyeket, kamerát vagy mikrofont, és harmadik féltől származó analitikai követőt nem használ: a használatot a saját adatbázisunkban, a fenti, tartalom nélküli eseményekkel mérjük.</p>
 <h2>3. Mesterséges intelligencia használata</h2>
-<p>A szöveges AI-feladatokat elsődlegesen az <strong>Anthropic Claude</strong> nyelvi modellje végzi; ha az nem elérhető, a <strong>Google Gemini</strong>. Ide tartozik a találatok értékelése a pályázat-keresésben, a Copilot csevegő válaszai, az akcióterv és a pályázati dokumentum elkészítése, valamint a feltöltött dokumentumok feldolgozása. A cégprofil és a pályázatok kereshető leképezését (vektorát) a <strong>Google Gemini</strong> készíti. A modellek a mi szerverünkön (Supabase Edge Functions) keresztül kapják meg az adott feladathoz szükséges adatokat (cégprofil, kérdés, dokumentum szövege). Az API-n küldött adatokat sem az Anthropic, sem a Google nem használja modelltanításra a saját API-feltételei szerint. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.</p>
+<p>A szöveges AI-feladatokat az <strong>Anthropic Claude</strong> nyelvi modellje végzi: a pályázat-keresés és a rendszeres pályázatfigyelés találatainak értékelését, a Copilot csevegő válaszait, az akciótervet, a pályázati dokumentumot, valamint a feltöltött dokumentumok feldolgozását. A találatok értékelésénél (és csak ott), ha a Claude nem elérhető, a <strong>Google Gemini</strong> a tartalék. Kereshető leképezést (vektort) is a <strong>Google Gemini</strong> készít: a nyilvános pályázati kiírásokból és a cégprofilból a párosításhoz (cégnév, TEÁOR-kód, létszám, árbevétel, EBITDA, saját tőke, célok). A szolgáltatók a mi szerverünkön (Supabase Edge Functions) keresztül kapják meg az adott feladathoz szükséges adatokat (cégprofil, kérdés és a beszélgetés előzménye, kapcsolódó feladatok, feltöltött fájl). Az API-n küldött adatokat sem az Anthropic, sem a Google nem használja modelltanításra a saját API-feltételei szerint. Az AI-válasz tájékoztató jellegű; a pályázati döntés és beadás az Ön felelőssége.</p>
 <h2>4. Adatfeldolgozók (akiknek átadjuk az adatot)</h2>
 <div class="table"><table>
 <thead>
@@ -146,7 +146,7 @@ footer { color:var(--muted); font-size:.85rem; padding:16px 4px; }
 </tr>
 <tr>
 <td>Google LLC – Gemini API</td>
-<td>AI-feldolgozás (kereshető leképezés; tartalék a fenti feladatokra)</td>
+<td>AI-feldolgozás (kereshető leképezés a cégprofilból és a nyilvános kiírásokból; tartalék a találat-értékeléshez)</td>
 <td>Google infrastruktúra, EU-n kívül is</td>
 </tr>
 <tr>
