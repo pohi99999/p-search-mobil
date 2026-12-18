@@ -212,10 +212,14 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.fill,
     borderColor: tokens.fill,
   },
+  // The label's margins make the chip's inside 44 px tall: with Paper's 6 px it was 32, so on the web the label sat at the
+  // top (7 px above, 19 below; round 12-18) and on a phone only the middle 32 px of the chip could be pressed.
   chipOnText: {
     color: tokens.onFill,
+    marginVertical: 12,
   },
   chipText: {
     color: tokens.ink,
+    marginVertical: 12,
   },
 });
