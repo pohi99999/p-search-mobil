@@ -51,6 +51,7 @@ describe('the Copilot says what it is about (A5)', () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
     mockSingle.mockResolvedValue({ data: { grants: { title: TITLE, deadline: new Date(2026, 11, 19, 12).toISOString() } }, error: null });
     invoke.mockResolvedValue({ data: { reply: 'A kiírás szerint...' }, error: null });
+    (supabase.from as jest.Mock).mockImplementation(() => ({ select: jest.fn(() => ({ eq: (...a: unknown[]) => mockEq(...a) })) }));
   });
   afterEach(() => {
     act(() => { mounted.splice(0).forEach((t) => t.unmount()); });
@@ -82,6 +83,18 @@ describe('the Copilot says what it is about (A5)', () => {
     const { texts, byId } = await open();
     expect(texts()).toContain(TITLE);
     expect(byId('copilot-grant-deadline')).toHaveLength(0);
+  });
+
+  it('a call that cannot be submitted yet says when it opens, as on the details, not the days left', async () => {
+    const source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=GINOP_PLUSZ-2.1.3-24';
+    const at = (month: number, day: number) => new Date(2027, month, day, 12).toISOString();
+    mockSingle.mockResolvedValue({ data: { grants: { title: TITLE, deadline: at(4, 4), source_url } }, error: null });
+    const window = { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '', opens_at: at(1, 1), closes_at: at(4, 4), amount_min: null, amount_max: null, checked_on: '2026-12-10' };
+    (supabase.from as jest.Mock).mockImplementation((table: string) => ({
+      select: () => (table === 'grant_windows' ? Promise.resolve({ data: [window], error: null }) : { eq: () => ({ single: mockSingle }) }),
+    }));
+    const { byId } = await open();
+    expect(byId('copilot-grant-deadline')[0].props.children).toBe(`Nyílik: ${new Date(at(1, 1)).toLocaleDateString('hu-HU')}`);
   });
 
   it('one tap sends the question about this grant, and the questions go away', async () => {
