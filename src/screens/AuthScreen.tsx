@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, type TextInput as RNTextInput } from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, type TextInput as RNTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -10,6 +10,7 @@ import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
 import { LegalLink } from '../components/LegalLink';
 import { notify } from '../lib/notify';
+import { isSubmitEnter } from '../lib/enterKey';
 import { useLayoutMode } from '../lib/layoutMode';
 import { FREE_DAILY_SEARCHES } from '../lib/planLimits';
 import { rememberSignedIn, useSignedInBefore } from '../lib/signedInBefore';
@@ -189,6 +190,25 @@ export function AuthScreen() {
     setLoading(false);
   }
 
+  const submit = isLogin ? signInWithEmail : signUpWithEmail;
+
+  /** Enter does what the button does (in a browser only, see isSubmitEnter), and like the button it rests during a request. */
+  function submitOnEnter(e: TextInputKeyPressEvent) {
+    if (!isSubmitEnter(e)) return;
+    e.preventDefault();
+    if (!loading) void submit();
+  }
+
+  /** In the e-mail field with no password yet, Enter goes on to the password. */
+  function nextOnEnter(e: TextInputKeyPressEvent) {
+    if (password || !isSubmitEnter(e)) {
+      submitOnEnter(e);
+      return;
+    }
+    e.preventDefault();
+    passwordRef.current?.focus();
+  }
+
   /** Where the recovery mail's link lands: the static reset page shipped with the web build. */
   const RESET_PASSWORD_URL = 'https://p-search-mobil.vercel.app/reset-password';
 
@@ -247,6 +267,7 @@ export function AuthScreen() {
               if (unconfirmed) { setUnconfirmed(false); setResendStatus(null); }
             }}
             value={email}
+            onKeyPress={nextOnEnter}
             ref={emailRef}
             error={!!emailError}
             aria-invalid={!!emailError}
@@ -275,6 +296,7 @@ export function AuthScreen() {
               if (passwordError) setPasswordError(null);
             }}
             value={password}
+            onKeyPress={submitOnEnter}
             ref={passwordRef}
             error={!!passwordError}
             aria-invalid={!!passwordError}
@@ -316,7 +338,7 @@ export function AuthScreen() {
           <Button
             mode="contained"
             disabled={loading}
-            onPress={isLogin ? signInWithEmail : signUpWithEmail}
+            onPress={submit}
             style={styles.button}
             contentStyle={styles.buttonContent}
             labelStyle={styles.buttonLabel}

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Pressable, type TextInputKeyPressEvent } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface, IconButton } from 'react-native-paper';
 import { useProfile } from '../context/ProfileContext';
 import { useCopilotChat, Message } from '../hooks/useCopilotChat';
 import { useMatchGrant } from '../hooks/useMatchGrant';
 import { formatDeadline } from '../lib/deadline';
 import { splitBold } from '../lib/inlineBold';
+import { hasDesktopKeyboard, isSubmitEnter } from '../lib/enterKey';
 
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
@@ -93,6 +94,13 @@ export function CopilotChatScreen({ route, navigation }: Props) {
   // Only about a grant, and only until the first question of this chat.
   const showStarters = !!matchId && !isTyping && !messages.some((m) => m.sender === 'user');
 
+  /** At a computer Enter sends and Shift+Enter is a new line; on a phone or a tablet Enter stays a new line. */
+  function sendOnEnter(e: TextInputKeyPressEvent) {
+    if (!isSubmitEnter(e) || !hasDesktopKeyboard()) return;
+    e.preventDefault();
+    if (inputText.trim() && !isTyping) void handleSend();
+  }
+
   // Automatikus görgetés a lista aljára, ha új üzenet érkezik vagy az AI gépel
   useEffect(() => {
     if (messages.length > 0) {
@@ -166,6 +174,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
           mode="outlined"
           value={inputText}
           onChangeText={setInputText}
+          onKeyPress={sendOnEnter}
           placeholder="Írd ide az üzeneted..."
           style={styles.textInput}
           outlineStyle={styles.textInputOutline}
