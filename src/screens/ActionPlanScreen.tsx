@@ -32,6 +32,8 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const [generating, setGenerating] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
+  // Why the last plan could not be made, in words meant for the user; it stays until the next try or refresh.
+  const [failure, setFailure] = useState<string | null>(null);
 
   const { showAdIfAvailable } = useInterstitialAd();
   // An empty company profile: ask for the key fields before the plan is generated (card 431a496e).
@@ -95,6 +97,8 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const makePlan = async () => {
     if (!profile || !matchId) return;
     setGenerating(true);
+    setFailure(null);
+    setSnackbarVisible(false);
     try {
       await generatePlanForMatch(profile.id, matchId);
       setSnackbarMessage('Akcióterv sikeresen legenerálva!');
@@ -106,6 +110,11 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
         return;
       }
       logger.error('Hiba az akcióterv generálása során:', err);
+      const reason = (err as { reason?: string })?.reason;
+      if (reason) {
+        setFailure(reason);
+        return;
+      }
       setSnackbarMessage('Nem sikerült elkészíteni az akciótervet. Kérlek, próbáld újra később.');
       setSnackbarVisible(true);
     } finally {
@@ -181,7 +190,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
           icon="refresh"
           size={24}
           iconColor={tokens.ink2}
-          onPress={refetch}
+          onPress={() => { setFailure(null); refetch(); }}
           style={styles.iconTarget44}
           accessibilityLabel="Frissítés"
           testID="action-plan-refresh"
@@ -200,10 +209,12 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
         ) : null}
       </View>
 
-      {error && (
+      {(failure || error) && (
         <Surface style={styles.errorBanner} elevation={1}>
           {/* Card [J]: the raw error (often an English server text) stays in the log, not on screen. */}
-          <Text style={{ color: tokens.bad }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
+          <Text style={{ color: tokens.bad }} accessibilityLiveRegion="polite" testID="action-plan-error">
+            {failure ?? 'Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.'}
+          </Text>
         </Surface>
       )}
 

@@ -435,6 +435,30 @@ describe('useActionPlan', () => {
       });
     });
 
+    it('says why, only in our own words: our function\'s text, or that no answer came', async () => {
+      const { result } = open();
+      const busy = 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.';
+      const failed = (status: number | undefined, body: unknown) =>
+        Object.assign(new Error('Edge Function returned a non-2xx status code'), { context: { status, json: async () => body } });
+      const reasonOf = async (error: unknown) => {
+        let thrown: { reason?: string } = {};
+        await act(async () => {
+          const made = result.current.generatePlanForMatch('b1', 'm1').catch((e: unknown) => { thrown = e as { reason?: string }; });
+          answers[answers.length - 1]({ data: null, error });
+          await made;
+        });
+        return thrown.reason;
+      };
+      expect(await reasonOf(failed(503, { code: 'gemini_busy', error: busy }))).toBe(busy);
+      expect(await reasonOf(failed(503, { code: 'gemini_truncated', error: 'Az AI válasza félbeszakadt. Próbáld újra.' }))).toBe('Az AI válasza félbeszakadt. Próbáld újra.');
+      // the host's own failure, an unreadable body, and a fault of ours: the general text
+      expect(await reasonOf(failed(503, { code: 'BOOT_ERROR', error: 'Function failed to start' }))).toBeUndefined();
+      expect(await reasonOf(failed(503, null))).toBeUndefined();
+      expect(await reasonOf(failed(500, { error: 'Nem sikerült.' }))).toBeUndefined();
+      // the request never got an answer
+      expect(await reasonOf(new Error('Failed to send a request to the Edge Function'))).toBe('Nem értük el a szervert. Ellenőrizd az internetkapcsolatot, és próbáld újra.');
+    });
+
     it('a failure reaches both with the server\'s text, and the next press asks again', async () => {
       const { result } = open();
       // the body of a real response can be read only once
