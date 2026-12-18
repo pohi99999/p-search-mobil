@@ -31,7 +31,7 @@ describe('browserEnv.clearHash', () => {
     Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'web' });
     g.window = {
       location: { pathname: '/app', search: '?ref=mail', hash: SUCCESS, href: `https://x.test/app?ref=mail${SUCCESS}` },
-      history: { replaceState, pushState },
+      history: { replaceState, pushState, state: { id: 'entry-1' } },
     };
     replaceState.mockClear();
     pushState.mockClear();
@@ -46,7 +46,8 @@ describe('browserEnv.clearHash', () => {
     browserEnv.clearHash();
     expect(pushState).not.toHaveBeenCalled();
     expect(replaceState).toHaveBeenCalledTimes(1);
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/app?ref=mail');
+    // The entry keeps its state: the navigator's place in the history is in it.
+    expect(replaceState).toHaveBeenCalledWith({ id: 'entry-1' }, '', '/app?ref=mail');
     expect(JSON.stringify(replaceState.mock.calls)).not.toMatch(/ACCESS|REFRESH|#/);
   });
 

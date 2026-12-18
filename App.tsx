@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { Platform, View } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { EmailConfirmationGate } from './src/components/EmailConfirmationGate';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Provider as PaperProvider } from 'react-native-paper';
+import { ActivityIndicator, Provider as PaperProvider } from 'react-native-paper';
 import { appTheme, navigationColors } from './src/config/theme';
+import { linking } from './src/config/linking';
+import { tokens } from './src/config/tokens';
 import { useFonts } from 'expo-font';
 import { APP_FONT_FILES } from './src/config/fonts';
 import { Session } from '@supabase/supabase-js';
@@ -64,6 +67,9 @@ export default function App() {
   // load can never keep the app on a blank screen.
   useFonts(APP_FONT_FILES);
   const [session, setSession] = useState<Session | null>(null);
+  // Web: the navigator reads the address once, when it mounts. Until the stored session is read it knows the sign-in
+  // screen only, and the address of every other screen would be lost on a refresh.
+  const [sessionRead, setSessionRead] = useState(Platform.OS !== 'web');
   // Feature 6 (12-05): the web frame widens on the home screen only (its list and details side by side).
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const [routeName, setRouteName] = useState<string | undefined>(undefined);
@@ -84,9 +90,11 @@ export default function App() {
       logger.warn('Synchronous error during Mobile Ads SDK initialization:', error);
     }
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => setSession(session))
+      .catch((error) => logger.warn('The stored session could not be read:', error))
+      .finally(() => setSessionRead(true));
 
     supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
@@ -100,7 +108,8 @@ export default function App() {
       <ProfileProvider>
         <PaperProvider theme={theme}>
         <EmailConfirmationGate>
-        <NavigationContainer ref={navigationRef} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
+        {sessionRead ? (
+        <NavigationContainer ref={navigationRef} linking={Platform.OS === 'web' ? linking : undefined} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
           <WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && TABS.some((t) => t.route === routeName))}>
           <Stack.Navigator screenOptions={{ headerShown: false }} screenLayout={screenFrameLayout}>
             {session && session.user ? (
@@ -122,6 +131,11 @@ export default function App() {
           </Stack.Navigator>
           </WebFrame>
         </NavigationContainer>
+        ) : (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: tokens.bg }}>
+            <ActivityIndicator size="large" color={tokens.accentInk} accessibilityLabel="Betöltés" />
+          </View>
+        )}
         </EmailConfirmationGate>
         <WebNotifier />
         </PaperProvider>

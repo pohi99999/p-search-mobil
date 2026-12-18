@@ -2,8 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { RootStackNavigationProp } from '../types/navigation';
-import { TABS, type TabRoute } from './AppTabBar';
+import { openFromMenu, TABS, type MenuNavigation, type TabRoute } from './AppTabBar';
 import { LogoMark } from './brand/LogoMark';
 import { WEB_MAX_CONTENT_WIDTH } from './WebFrame';
 import { WIDE_MAX_WIDTH } from '../lib/layoutMode';
@@ -23,16 +22,6 @@ export const SIDE_RAIL_WIDTH = 88;
  * menu would leave 320 px for the grant's details, the narrow one leaves 456.
  */
 export const FULL_MENU_MIN_WIDTH = 1200;
-
-type MenuNavigation = Pick<RootStackNavigationProp, 'navigate' | 'popTo' | 'replace'>;
-
-/** The home screen stays in the stack, so the picked grant and the loaded list are there on the way back. */
-export function openFromMenu(navigation: MenuNavigation, current: TabRoute, target: TabRoute) {
-  if (target === current) return;
-  if (target === 'Home') navigation.popTo('Home');
-  else if (current === 'Home') navigation.navigate(target);
-  else navigation.replace(target);
-}
 
 interface Props {
   current: TabRoute;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -60,9 +60,22 @@ export function tabStack(route: TabRoute): { index: number; routes: { name: keyo
   return route === 'Home' ? { index: 0, routes: [{ name: 'Home' }] } : { index: 1, routes: [{ name: 'Home' }, { name: route }] };
 }
 
+export type MenuNavigation = Pick<RootStackNavigationProp, 'navigate' | 'popTo' | 'replace'>;
+
+/**
+ * The side menu's way, and the tab bar's in a browser. The home screen stays in the stack, so the picked grant and the
+ * loaded list are there on the way back.
+ */
+export function openFromMenu(navigation: MenuNavigation, current: TabRoute, target: TabRoute) {
+  if (target === current) return;
+  if (target === 'Home') navigation.popTo('Home');
+  else if (current === 'Home') navigation.navigate(target);
+  else navigation.replace(target);
+}
+
 interface Props {
   current: TabRoute;
-  navigation: Pick<RootStackNavigationProp, 'reset'>;
+  navigation: MenuNavigation & Pick<RootStackNavigationProp, 'reset'>;
 }
 
 export function AppTabBar({ current, navigation }: Props) {
@@ -75,7 +88,11 @@ export function AppTabBar({ current, navigation }: Props) {
           <Pressable
             key={t.route}
             onPress={() => {
-              if (!active) navigation.reset(tabStack(t.route));
+              if (active) return;
+              // The same stack either way. A reset leaves no entry in the browser's history, so Back left the site
+              // from every tab (measured 2026-12-18).
+              if (Platform.OS === 'web') openFromMenu(navigation, current, t.route);
+              else navigation.reset(tabStack(t.route));
             }}
             role="tab"
             accessibilityRole="tab"

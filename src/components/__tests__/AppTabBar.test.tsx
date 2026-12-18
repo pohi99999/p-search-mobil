@@ -1,7 +1,7 @@
 // Feature 5 (Péter 20014, 12-05): the bottom tab bar on a phone.
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { AppTabBar, TABS, tabStack, TAB_BAR_HEIGHT, TAB_ACTIVE, TAB_ACTIVE_BG, TAB_INK, TAB_LABEL_MAX_SCALE } from '../AppTabBar';
 import { tokens } from '../../config/tokens';
 import { contrastRatio } from '../../test-utils/contrast';
@@ -11,7 +11,7 @@ jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: 'MaterialCommun
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 24, left: 0, right: 0 }) }));
 
 const render = (current: (typeof TABS)[number]['route']) => {
-  const navigation = { reset: jest.fn() };
+  const navigation = { reset: jest.fn(), navigate: jest.fn(), popTo: jest.fn(), replace: jest.fn() };
   let t!: renderer.ReactTestRenderer;
   act(() => {
     t = renderer.create(<AppTabBar current={current} navigation={navigation as any} />);
@@ -44,6 +44,26 @@ describe('AppTabBar', () => {
     act(() => tab('Home').props.onPress());
     expect(navigation.reset).toHaveBeenCalledTimes(1);
     expect(tabStack('Home')).toEqual({ index: 0, routes: [{ name: 'Home' }] });
+  });
+
+  // Measured on the web build 2026-12-18: after a reset the browser's Back left the site from every tab.
+  it('in a browser a tab keeps the history: over the home screen, in another tab\'s place, back to the home', () => {
+    const os = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'web' });
+    try {
+      const home = render('Home');
+      act(() => home.tab('Settings').props.onPress());
+      act(() => home.tab('Home').props.onPress());
+      expect(home.navigation.navigate.mock.calls).toEqual([['Settings']]);
+      const settings = render('Settings');
+      act(() => settings.tab('FollowedGrants').props.onPress());
+      act(() => settings.tab('Home').props.onPress());
+      expect(settings.navigation.replace.mock.calls).toEqual([['FollowedGrants']]);
+      expect(settings.navigation.popTo.mock.calls).toEqual([['Home']]);
+      expect([home, settings].map((r) => r.navigation.reset.mock.calls.length)).toEqual([0, 0]);
+    } finally {
+      Object.defineProperty(Platform, 'OS', os);
+    }
   });
 
   it('the targets are at least 44 px tall, and the bar takes the bottom inset', () => {

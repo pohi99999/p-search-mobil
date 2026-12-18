@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Icon, IconButton, Text } from 'react-native-paper';
+import { ActivityIndicator, Button, Icon, IconButton, Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
+import { useMatch } from '../hooks/useMatch';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { useCallTexts } from '../lib/callTexts';
 import { conditionsUnread, grantEligibility } from '../lib/matchExclusion';
@@ -53,7 +54,33 @@ export function offerNoteText(trialAvailable: boolean, platform: string = Platfo
 }
 
 export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps) {
-  return <GrantDetailView match={route.params.match} rank={route.params.rank} navigation={navigation} />;
+  const { match, rank } = route.params;
+  if (typeof match === 'string') return <GrantDetailByAddress key={match} id={match} navigation={navigation} />;
+  return <GrantDetailView match={match} rank={rank} navigation={navigation} />;
+}
+
+/** Web: the details opened from their address (a refresh, a bookmark), where only the match's id is known. */
+function GrantDetailByAddress({ id, navigation }: { id: string; navigation: GrantDetailScreenProps['navigation'] }) {
+  const { load, retry } = useMatch(id);
+  // Not a new opening from the list, so it is not counted as one.
+  if (load.state === 'ready') return <GrantDetailView match={load.match} navigation={navigation} trackOpen={false} />;
+  if (load.state === 'loading') {
+    return (
+      <View style={styles.addressState}>
+        <ActivityIndicator size="large" color={tokens.accentInk} accessibilityLabel="A pályázat betöltése" />
+      </View>
+    );
+  }
+  const failed = load.state === 'error';
+  return (
+    <View style={styles.addressState}>
+      <Text role="heading" aria-level={1} variant="titleMedium" style={styles.addressText}>
+        {failed ? 'A pályázat most nem töltődött be.' : 'Ez a találat már nincs a listádon.'}
+      </Text>
+      {failed ? <Button mode="contained" onPress={retry} testID="grant-detail-retry">Újra</Button> : null}
+      <Button mode={failed ? 'text' : 'contained'} onPress={() => navigation.popTo('Home')} testID="grant-detail-home">Vissza a találatokhoz</Button>
+    </View>
+  );
 }
 
 export interface GrantDetailViewProps {
@@ -388,6 +415,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.bg,
   },
+  addressState: { flex: 1, backgroundColor: tokens.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  addressText: { color: tokens.ink, textAlign: 'center' },
   // Board B: no bar across the top, the back arrow and a quiet page name on the page colour.
   header: {
     flexDirection: 'row',
