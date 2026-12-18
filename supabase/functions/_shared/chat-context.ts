@@ -18,7 +18,9 @@
 // Plain TypeScript, no Deno API.
 
 import { type CompanyFields, companyRevenue, knownFigure } from './company-context.ts';
+import { TEGEZES_RULE } from './address.ts';
 import { CHAT_ANSWER_RULE } from './eligibility-answer.ts';
+import { FUNDING_WORD_RULE, fundingLabel, grantKind } from './grant-kind.ts';
 import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 
 /** The search's threshold, unchanged: 0.45 would have dropped 0 of 40 measured hits (see above). */
@@ -60,7 +62,7 @@ export function chatGrantContext(g: ChatGrant): string {
     `Pályázat címe: ${g.title || 'Nincs megadva'}`,
     `Kiíró/Szolgáltató: ${g.provider || 'Nincs megadva'}`,
     `Típus: ${g.grant_type || 'Nincs megadva'}`,
-    `Támogatás: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'a kiírás nem ad meg összeget'}`,
+    `${fundingLabel(grantKind(g.grant_type))}: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'a kiírás nem ad meg összeget'}`,
     ...(opens ? [`Benyújtás kezdete: ${opens} (előtte nem adható be)`] : []),
     `Beadási határidő: ${formatDeadlineHu(g.deadline) ?? 'a kiírás nem ad meg határidőt'}`,
     `Elfogadhatósági feltételek: ${g.eligibility_criteria || 'Nincs megadva'}`,
@@ -111,7 +113,7 @@ export function buildRagContext(opts: {
       const title = g.title || h.grant_title || 'Pályázat';
       const opens = formatDeadlineHu(g.opens_at ?? null);
       const deadline = formatDeadlineHu(g.deadline);
-      const dates = [opens && `a benyújtás kezdete: ${opens}`, deadline && `beadási határidő: ${deadline}`].filter(Boolean).join(', ');
+      const dates = [g.grant_type && `típus: ${g.grant_type}`, opens && `a benyújtás kezdete: ${opens}`, deadline && `beadási határidő: ${deadline}`].filter(Boolean).join(', ');
       return `- Pályázat címe: ${title}${dates ? ` (${dates})` : ''}\n  Tartalom: ${h.content}`;
     }).join('\n');
     for (const h of similar) {
@@ -122,9 +124,6 @@ export function buildRagContext(opts: {
 
   return { text, sources, similarCount: similar.length };
 }
-
-export const TEGEZES_RULE =
-  '- Tegezd a felhasználót, ahogy az alkalmazás is teszi (te, neked, tudsz, add meg). Magázó alakot (Ön, Önnek, tudná, adja meg, kérem) ne használj.';
 
 /** The chat bubble shows line breaks and bold, nothing else. */
 export const PLAIN_LINES_RULE =
@@ -174,6 +173,7 @@ SZABÁLYOK A PÁLYÁZATOKKAL KAPCSOLATBAN:
 - Soha ne találj ki nem létező pályázatokat! A válaszaidat alapozd a lenti hiteles forrásokra vagy az aktuálisan tárgyalt pályázat adataira.
 - Ha van aktuálisan tárgyalt pályázat, a kérdésekre CSAK annak adataiból és kiírás-részleteiből válaszolj. Ha a felhasználó más pályázatot keres, mondd meg, hogy azt a főoldali kereséssel találja meg.
 - A határidőt és az összeget pontosan úgy add meg, ahogy a lenti adatokban áll; ne számold át és ne kerekítsd.
+${FUNDING_WORD_RULE}
 ${CHAT_ANSWER_RULE}
 ${profileAskRule(ctx.profile ?? null)}
 ${PLAIN_LINES_RULE}

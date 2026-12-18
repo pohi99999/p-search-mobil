@@ -238,9 +238,9 @@ Deno.test('a figure given now: the answer goes out with the result for that one'
 });
 
 Deno.test('without a match, the similar grants have the closing that counts too', async () => {
-  const tables = { grant_windows: WINDOWS, grants: [G213] };
+  const tables = { grant_windows: WINDOWS, grants: [{ ...G213, grant_type: 'hitel' }] };
   const r = await chat({ matchBusinessId: null, tables, hits: [{ grant_id: 'g-1', content: 'Részlet.', similarity: 0.7 }] }, [says('Szia!')], {});
-  assertStringIncludes(r.prompts[0], '- Pályázat címe: GINOP Plusz 2.1.3 (beadási határidő: 2098. 02. 02. 12:00)\n  Tartalom: Részlet.');
+  assertStringIncludes(r.prompts[0], '- Pályázat címe: GINOP Plusz 2.1.3 (típus: hitel, beadási határidő: 2098. 02. 02. 12:00)\n  Tartalom: Részlet.');
 });
 
 // Ellenőr 11364 (E16, E17): Postgres quotes the refused value too.

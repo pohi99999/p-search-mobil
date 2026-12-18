@@ -24,6 +24,50 @@ const LOWER_START = /^(?:[,;]\s*)?[a-záéíóöőúüű]/;
 const capitalise = (s: string): string =>
   /^[a-záéíóöőúüű]+(?:[,;:!?]?(?=\s|$))/.test(s) ? s.charAt(0).toLocaleUpperCase("hu") + s.slice(1) : s;
 
+/** A step that asks for what our own first task already is: going through the conditions or the call. */
+const CHECK_SUBJECT = /jogosults|feltétel|felhívás|kiírás|pályázati\s+(?:útmutató|dokumentáció)/i;
+const CHECK_ACTION = /ellenőr|átnéz|nézd\s+(?:át|meg|végig)|átolvas|olvasd|áttekint|tekintsd\s+át|tanulmány|tisztáz|megismer|ismerd\s+meg/i;
+/**
+ * Every word a pure check may hold. The title is judged whole: one word outside the list ("gyűjtsd össze a
+ * mellékleteket", "regisztrálj", "műszaki", "szállító", "szerződés") makes it a step of its own. A repeat we miss is a
+ * step too many; a step taken for a repeat would be lost (Ellenőr 11856).
+ */
+const CHECK_WORD = new RegExp(`^(?:${[
+  'ellenőr[iz]\\p{L}*', '(?:át|végig)?(?:nézd|nézés\\p{L}*|nézni)', '(?:át|el|végig)?(?:olvasd|olvasás\\p{L}*|olvasni)', 'áttekint\\p{L}*', 'tekintsd',
+  '(?:át)?tanulmányoz\\p{L}*', 'tisztáz\\p{L}*', 'megismer\\p{L}*', 'ismerd', // what is done
+  'jogosults\\p{L}*', 'jogosult', 'feltétel\\p{L}*', 'felhívás\\p{L}*', 'kiírás\\p{L}*', 'útmutató\\p{L}*', // to what
+  'a', 'az', 'és', 'hogy', 'el', 'át', 'meg', 'végig', 'újra', 'való', 'vagy-e', 'megfelelsz-e', 'megfelel-e',
+  'pályázat(?:i|ra)?', 'részvételi', 'teljes', 'pontos', 'részletes(?:en)?', 'hivatalos', 'alapvető', 'általános', 'összes', 'figyelmesen', 'alaposan',
+  'cég(?:ed|ednek|ének)?', 'vállalkozás(?:od|odnak)?', '(?:hitel|tőke)?program\\p{L}*',
+].join('|')})$`, 'u');
+/** The money's own name belongs to the check with "program" or "jogosultság" only: "a hitel feltételei" can be the bank's. */
+const MONEY_WORD = /^(?:hitel(?:re)?|befektetés(?:i|re)|kockázati|tőke|tőkére|kockázatitőke)$/u;
+
+/** `names`: the programme's title, which may stand in the step ("Nézd át a Magvető Alap feltételeit"). */
+function repeatsTheCheck(title: string, names: readonly (string | null | undefined)[]): boolean {
+  let t = title;
+  for (const n of names) if (n?.trim()) t = t.split(n.trim()).join(' program ');
+  t = t.replace(/pályázati\s+dokumentáció\p{L}*/giu, 'kiírás'); // "dokumentáció" alone can be the company's own papers
+  if (!CHECK_SUBJECT.test(t) || !CHECK_ACTION.test(t) || /[\d…]/.test(t)) return false; // a cut title: the rest is not seen
+  const money = /program|jogosults/i.test(t);
+  return (t.toLocaleLowerCase('hu').match(/[\p{L}-]+/gu) ?? []).every((w) => CHECK_WORD.test(w) || (money && MONEY_WORD.test(w)));
+}
+
+/**
+ * Péter's live test on 2026-12-11: the first two tasks asked for nearly the same, since the model also starts with the
+ * conditions. Such a step is joined to our first task: its title and its sub-points move there (`joined`), so even a wrong
+ * match loses no text.
+ */
+export function joinCheckSteps(first: PlanTask | null, steps: readonly PlanTask[], names: readonly (string | null | undefined)[] = []): { first: PlanTask | null; joined: string; steps: PlanTask[] } {
+  const same = first ? steps.filter((s) => repeatsTheCheck(s.title, names)) : [];
+  const joined = same.flatMap((s) => [s.title, s.description]).filter(Boolean).join("\n");
+  return {
+    first: first && joined ? { ...first, description: `${first.description}\n${joined}` } : first,
+    joined,
+    steps: steps.filter((s) => !same.includes(s)),
+  };
+}
+
 /** Gemini often wraps the whole answer in ```markdown ... ```; the stored plan should not carry it. */
 export function stripMarkdownFence(md: string): string {
   const m = md.trim().match(/^```[a-z]*\s*\n([\s\S]*?)\n?```$/i);

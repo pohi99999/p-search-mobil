@@ -386,7 +386,7 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
     if (hitIds.length > 0) {
       const { data: grantsList, error: grantsError } = await supabaseClient
         .from('grants')
-        .select('id, title, deadline, source_closed_at, source_url')
+        .select('id, title, grant_type, deadline, source_closed_at, source_url')
         .in('id', hitIds);
       if (grantsError) console.error('Hiba a pályázatok lekérdezésekor:', grantsError);
       const windows = grantsList ? await loadGrantWindows(supabaseClient) : [];
