@@ -4,7 +4,7 @@ import { Text, TextInput, ActivityIndicator, Surface, IconButton } from 'react-n
 import { useProfile } from '../context/ProfileContext';
 import { useCopilotChat, Message } from '../hooks/useCopilotChat';
 import { useMatchGrant } from '../hooks/useMatchGrant';
-import { formatDeadline } from '../lib/deadline';
+import { grantDeadline } from '../lib/grantSchedule';
 import { splitBold } from '../lib/inlineBold';
 
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -89,7 +89,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
     sendText
   } = useCopilotChat(matchId, profile?.id);
   const grant = useMatchGrant(matchId);
-  const deadline = grant ? formatDeadline(grant.deadline) : null;
+  const deadline = grant ? grantDeadline(grant) : null;
   // Only about a grant, and only until the first question of this chat.
   const showStarters = !!matchId && !isTyping && !messages.some((m) => m.sender === 'user');
 
