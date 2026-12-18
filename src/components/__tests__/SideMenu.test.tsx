@@ -2,8 +2,8 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet, Text, useWindowDimensions } from 'react-native';
-import { FULL_MENU_MIN_WIDTH, openFromMenu, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
-import { TABS, type TabRoute } from '../AppTabBar';
+import { FULL_MENU_MIN_WIDTH, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
+import { openFromMenu, TABS, type TabRoute } from '../AppTabBar';
 import { withTabBar } from '../withTabBar';
 import { WEB_MAX_CONTENT_WIDTH } from '../WebFrame';
 import { WIDE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../../lib/layoutMode';

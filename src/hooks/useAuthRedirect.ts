@@ -17,7 +17,8 @@ export const browserEnv: AuthRedirectEnv = {
   getHash: () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.hash : ''),
   clearHash: () => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    // the entry's own state stays: the navigator keeps its place in the history there (config/linking.ts)
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
   },
 };
 

@@ -28,7 +28,8 @@ export type RootStackParamList = {
   CopilotChat: { matchId?: string } | undefined;
   // Card [B]: the match as the home list loaded it (grants(*) included), so the view needs no query.
   // [G2]: rank = its 1-based position in the home list, for the match_open / match_feedback events.
-  GrantDetail: { match: MatchWithGrant; rank?: number };
+  // Opened from its web address (config/linking.ts) it is the match's id alone, and the screen loads the rest.
+  GrantDetail: { match: MatchWithGrant | string; rank?: number };
   // Round 11-21 (#5): the followed grants with their deadlines.
   FollowedGrants: undefined;
 };
