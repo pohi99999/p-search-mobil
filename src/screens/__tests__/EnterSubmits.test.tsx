@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Platform } from 'react-native';
+import { Platform, TextInput as NativeTextInput } from 'react-native';
 import { TextInput } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthScreen } from '../AuthScreen';
@@ -86,7 +86,10 @@ describe('Enter on the sign-in screen', () => {
     act(() => { field(0).onChangeText(email); });
     act(() => { field(1).onChangeText(password); });
     const press = async (i: number, e = key()) => { await act(async () => { field(i).onKeyPress(e); }); return e; };
-    return { press, field };
+    // The mocked native field has one focus mock for all its instances; its contexts say which field got it (see AuthScreen.test).
+    const native = c.root.findAllByType(NativeTextInput).map((n) => n.instance);
+    const focused = () => native[0].focus.mock.contexts.map((ctx: unknown) => native.indexOf(ctx as any));
+    return { press, field, focused };
   };
 
   it.each([['the password field', 1], ['the e-mail field', 0]])('signs in once from %s', async (_name, i) => {
@@ -112,8 +115,9 @@ describe('Enter on the sign-in screen', () => {
   });
 
   it('from the e-mail field with no password yet it goes on to the password and marks nothing', async () => {
-    const { press, field } = await mount('signin', 'teszt@pelda.test', '');
+    const { press, field, focused } = await mount('signin', 'teszt@pelda.test', '');
     const e = await press(0);
+    expect(focused()).toEqual([1]);
     expect(supabase.auth.signInWithPassword).not.toHaveBeenCalled();
     expect([field(0).error, field(1).error]).toEqual([false, false]);
     expect(e.preventDefault).toHaveBeenCalledTimes(1);
