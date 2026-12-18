@@ -138,9 +138,12 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
         // Card [L]: the free daily chat cap answers 403 {code:'chat_daily_limit', error}; the server's Hungarian
         // text is shown as it is instead of the generic failure.
         const ctx = (invokeError as { context?: { status?: number; json?: () => Promise<{ code?: string; error?: string }> } }).context;
-        if (ctx?.status === 403 && ctx.json) {
+        // 63a125ae: no answer from the model comes as 503 {code:'gemini_...', error}, with what to do in Hungarian; "check
+        // your internet connection" would send the user after the wrong fault.
+        if ((ctx?.status === 403 || ctx?.status === 503) && ctx.json) {
           const body = await ctx.json().catch(() => null);
-          if (body?.code === 'chat_daily_limit' && body.error) throw Object.assign(new Error(body.error), { code: 'chat_daily_limit' });
+          const known = ctx.status === 403 ? body?.code === 'chat_daily_limit' : body?.code?.startsWith('gemini_');
+          if (known && body?.error) throw Object.assign(new Error(body.error), { code: body.code, context: ctx, serverText: body.error });
         }
         throw invokeError;
       }
@@ -171,7 +174,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
       const capHit = (err as { code?: string })?.code === 'chat_daily_limit';
       const code: ErrorCode = capHit ? 'chat_daily_limit' : status === 429 ? 'gemini_quota' : status === 503 ? 'gemini_busy' : status ? 'server' : 'network';
       track('chat_message_sent', { ok: false, error_code: code });
-      const errorMessageText = formatChatErrorMessage(err);
+      const errorMessageText = (err as { serverText?: string })?.serverText ?? formatChatErrorMessage(err);
 
       const errorMessage: Message = {
         id: newMessageId('err-'),

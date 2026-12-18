@@ -1,5 +1,6 @@
 // What the uploaded file really is, and why it could not be read (P-Search round 12-10, B3). Until now every failure
-// said "try again later", also for a file that will never work. Plain TypeScript, no Deno API.
+// said "try again later", also for a file that will never work.
+import { AiUnavailableError } from '../_shared/llm.ts';
 
 export type UploadErrorCode =
   | 'file_damaged'
@@ -34,7 +35,7 @@ export const UPLOAD_ERROR_STATUS: Record<UploadErrorCode, number> = {
 
 /**
  * The bare base64. In a browser expo-document-picker gives a whole data URL ("data:application/pdf;base64,JVBE..."),
- * and the app sent it on as it was: both models refused every upload made on the web.
+ * and the app sent it on as it was: the models refused every upload made on the web.
  */
 export function bareBase64(value: string): string {
   return value.replace(/^data:[^,]{0,200},/, '');
@@ -77,16 +78,18 @@ export function pdfPageCount(bytes: string): number | null {
 export const LONG_PDF_PAGES = 100;
 
 /**
- * Why both models failed, from the last error and the file. Only a 400 is a verdict on the file; an encrypted PDF is
- * still tried first, because one locked only against editing opens without a password and a reader may take it.
+ * Why the model gave nothing, from the error and the file. Only a refused request (400) is a verdict on the file; an
+ * encrypted PDF is still tried first, because one locked only against editing opens without a password.
  */
 export function readFailure(err: unknown, mime: string, bytes: string): UploadErrorCode {
-  const status = Number((err as { status?: unknown } | null)?.status ?? 0);
-  const message = err instanceof Error ? err.message : String(err);
-  // Our side: no capacity, an outage, a problem with our key.
-  if (status === 429 || status >= 500 || /api[ _]key/i.test(message)) return 'temporary';
+  const ai = err instanceof AiUnavailableError ? err : null;
+  // It answered twice, but not with figures: the file was readable for it, the content was not.
+  if (ai?.reason === 'claude_bad_json') return 'unreadable';
+  // A missing credit comes as a 400 too, and that is ours, like a limit, an outage or a problem with our key.
+  const refused = ai?.reason === 'claude_error' && ai.status === 400;
+  if (!refused && ai?.reason !== 'claude_timeout') return 'temporary';
   const pdf = mime === 'application/pdf';
-  if (pdf && status === 400 && isEncryptedPdf(bytes)) return 'pdf_password';
+  if (pdf && refused && isEncryptedPdf(bytes)) return 'pdf_password';
   if (pdf && (pdfPageCount(bytes) ?? 0) > LONG_PDF_PAGES) return 'too_long';
-  return status === 400 ? 'file_damaged' : 'temporary';
+  return refused ? 'file_damaged' : 'temporary';
 }

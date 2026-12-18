@@ -57,3 +57,14 @@ it('the free daily chat cap is recorded as chat_daily_limit, not as a network er
   expect(track).toHaveBeenCalledWith('chat_message_sent', { ok: false, error_code: 'chat_daily_limit' });
   expect(track).not.toHaveBeenCalledWith('chat_message_sent', { ok: false, error_code: 'network' });
 });
+
+it('a model without an answer is recorded as gemini_busy, its text shown or not (63a125ae)', async () => {
+  (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+    data: null,
+    error: { message: 'non-2xx', context: { status: 503, json: () => Promise.resolve({ code: 'gemini_truncated', error: 'Az AI válasza félbeszakadt. Próbáld újra.' }) } },
+  });
+  const { result } = renderHook(() => useCopilotChat('m-1', 'p-1'));
+  act(() => result.current.setInputText('Kérdés'));
+  await act(async () => { await result.current.handleSend(); });
+  expect(track).toHaveBeenCalledWith('chat_message_sent', { ok: false, error_code: 'gemini_busy' });
+});

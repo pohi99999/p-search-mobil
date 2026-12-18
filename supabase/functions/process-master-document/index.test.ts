@@ -4,7 +4,7 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 
 const USER = "00000000-0000-4000-8000-000000000001";
-const ENV: Record<string, string> = { SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service", GEMINI_API_KEY: "g" };
+const ENV: Record<string, string> = { SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service", ANTHROPIC_API_KEY: "k" };
 const PROFILE: Record<string, unknown> = {
   id: "b1", user_id: USER, company_name: "Minta Kft.", tax_number: null, yearly_revenue: null, net_revenue: 7341000, ebitda: 905000,
   equity: null, employee_count: 3, raw_ocr_json: { document_type: "balance_sheet", document_year: 2025 },
@@ -21,7 +21,7 @@ Deno.test("index.ts: a ledger of the same year fills only what the profile does 
   const fakeFetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.hostname !== "db.test") return json({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(LEDGER) }] }, finishReason: "STOP" }] });
+    if (url.hostname !== "db.test") return json({ content: [{ type: "text", text: JSON.stringify(LEDGER) }], stop_reason: "end_turn" });
     if (url.pathname === "/auth/v1/user") return json({ id: USER, aud: "authenticated" });
     if (url.pathname.includes("/rpc/")) return json([{ allowed: true }]);
     if (url.pathname.endsWith("/financial_documents")) return method === "POST" ? json({ id: "d1" }, 201) : method === "PATCH" ? new Response(null, { status: 204 }) : new Response(null, { headers: { "Content-Range": "*/0" } });

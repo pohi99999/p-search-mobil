@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { type DocumentDeps, handleDocument, MAX_ATTEMPTS_PER_DAY, type ProfileRow } from "./handler.ts";
 import { UPLOAD_ERROR_TEXT } from "./file-check.ts";
+import { AiUnavailableError } from "../_shared/llm.ts";
 
 // P-Search round 12-10, B1 + B3: the whole flow of an upload, with a fake database and a fake model. The figures are
 // made up; the shape (an annual report in thousands, EBITDA from two lines, a ledger in forints) is a real upload's.
@@ -23,7 +24,8 @@ const LOCKED_PDF = b64("%PDF-1.7\n1 0 obj <</Type /Pages /Count 4>> endobj trail
 const LONG_PDF = b64("%PDF-1.4\n1 0 obj <</Type /Pages /Count 340>> endobj 2 0 obj <</Type /Pages /Count 20>> endobj");
 const PNG = b64("\x89PNG\r\n\x1a\nrest");
 
-const status = (code: number, message = "Error fetching") => Object.assign(new Error(message), { status: code });
+const refused = () => new AiUnavailableError("claude_error", 400);
+const down = () => new AiUnavailableError("claude_busy", 529);
 
 function world(answer: unknown, over: Partial<DocumentDeps> & { profile?: ProfileRow | null; attempts?: number } = {}) {
   const w = {
@@ -157,14 +159,21 @@ Deno.test("the other company's name and tax number are not stored", async () => 
 Deno.test("each cause has its own answer, and a reading that gave nothing is given back", async () => {
   const none = { ...REPORT, net_revenue: null, operating_result: null, depreciation: null, equity: null, employee_count: null };
   const cases: [string, unknown, Record<string, unknown>, number][] = [
-    ["pdf_password", status(400), { file_base64: LOCKED_PDF }, 422],
+    ["pdf_password", refused(), { file_base64: LOCKED_PDF }, 422],
     ["pdf_password", none, { file_base64: LOCKED_PDF }, 422],
-    ["file_damaged", status(400), {}, 422],
-    ["too_long", new Error("timeout"), { file_base64: LONG_PDF }, 422],
-    ["temporary", status(503), {}, 503],
-    ["temporary", status(503), { file_base64: LOCKED_PDF }, 503],
-    ["temporary", status(503), { file_base64: LONG_PDF }, 503],
-    ["temporary", status(400, "API key not valid"), {}, 503],
+    ["file_damaged", refused(), {}, 422],
+    ["too_long", refused(), { file_base64: LONG_PDF }, 422],
+    ["too_long", new AiUnavailableError("claude_timeout"), { file_base64: LONG_PDF }, 422],
+    ["temporary", down(), {}, 503],
+    ["temporary", new AiUnavailableError("claude_timeout"), {}, 503],
+    ["temporary", new TypeError("ours"), {}, 503],
+    ["temporary", down(), { file_base64: LOCKED_PDF }, 503],
+    ["temporary", down(), { file_base64: LONG_PDF }, 503],
+    // Ours, though the status alone would blame the file: no credit is a 400 too, a bad key a 401.
+    ["temporary", new AiUnavailableError("claude_credit", 400), { file_base64: LOCKED_PDF }, 503],
+    ["temporary", new AiUnavailableError("claude_error", 401), { file_base64: LONG_PDF }, 503],
+    ["temporary", new AiUnavailableError("claude_no_key"), {}, 503],
+    ["unreadable", new AiUnavailableError("claude_bad_json", 200), {}, 422],
     ["unreadable", "Sajnos nem látom a számokat.", {}, 422],
     ["unreadable", none, {}, 422],
     ["not_financial", { ...none, document_type: "other" }, {}, 422],
@@ -220,16 +229,17 @@ Deno.test("a profile write that fails is an error, and the reading is given back
 });
 
 // What Gemini really answered on 2026-12-10 to an upload from the web: the refused file, whole, inside the message.
-const geminiEcho = (data: string) =>
-  Object.assign(status(400, `[GoogleGenerativeAI Error]: [400 Bad Request] Invalid value at 'contents[0].parts[1].inline_data.data' (TYPE_BYTES), Base64 decoding failed for "${data}"`), { name: "GoogleGenerativeAIFetchError" });
+// What a provider once answered: our helper does not let such a text through, and the handler must not rely on that.
+const providerEcho = (data: string) =>
+  Object.assign(new Error(`[400 Bad Request] Invalid value at 'contents[0].parts[1].inline_data.data' (TYPE_BYTES), Base64 decoding failed for "${data}"`), { name: "ProviderError", status: 400 });
 
 Deno.test("an error never carries the document: not in the answer, not in the row, not in the log", async () => {
   const pgEcho = Object.assign(new Error('invalid input syntax for type integer: "7341000"'), { name: "Error", code: "22P02" });
   const runs: [unknown, Partial<DocumentDeps>][] = [
-    [geminiEcho(PDF), {}],
-    [geminiEcho(`data:application/pdf;base64,${PDF}`), {}],
+    [providerEcho(PDF), {}],
+    [providerEcho(`data:application/pdf;base64,${PDF}`), {}],
     [REPORT, { updateProfile: () => Promise.reject(pgEcho) }],
-    [REPORT, { updateDocument: () => Promise.reject(geminiEcho(PDF)) }],
+    [REPORT, { updateDocument: () => Promise.reject(providerEcho(PDF)) }],
     [`MINTA MŰHELY árbevétele 7341000`, {}],
   ];
   for (const [answer, over] of runs) {
@@ -245,9 +255,9 @@ Deno.test("an error never carries the document: not in the answer, not in the ro
 });
 
 Deno.test("the log still says what went wrong: our code, the error's class and its status", async () => {
-  const { w, call } = world(geminiEcho(PDF));
+  const { w, call } = world(refused());
   await call({ review: true });
-  assert(w.lines.includes("process-master-document hiba: file_damaged (GoogleGenerativeAIFetchError 400)"), w.lines.join("\n"));
+  assert(w.lines.includes("process-master-document hiba: file_damaged (AiUnavailableError 400 gemini_busy)"), w.lines.join("\n"));
   assertEquals(w.docs[0].error_message, `file_damaged: ${UPLOAD_ERROR_TEXT.file_damaged}`);
 });
 

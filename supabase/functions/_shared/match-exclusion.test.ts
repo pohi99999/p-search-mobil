@@ -99,17 +99,19 @@ async function search(w: World) {
     },
   };
   const realFetch = globalThis.fetch;
+  const realGet = Deno.env.get;
+  Deno.env.get = (name) => (name === "ANTHROPIC_API_KEY" ? "k" : undefined);
   globalThis.fetch = ((url: unknown, init?: RequestInit) => {
     const body = String(init?.body ?? "");
     if (String(url).includes("embedContent")) {
       embedded.push(JSON.parse(body).content.parts[0].text);
       return Promise.resolve(new Response(JSON.stringify({ embedding: { values: Array(768).fill(0.1) } }), { status: 200 }));
     }
-    const prompt = JSON.parse(body).contents[0].parts[0].text as string;
+    const prompt = JSON.parse(body).messages[0].content as string;
     prompts.push(prompt);
     if (w.score === null) return Promise.resolve(new Response("{}", { status: 400 }));
     const scored = [...prompt.matchAll(/^id: (.+)$/gm)].map((m) => ({ grant_id: m[1], match_score: w.score ?? 70, match_reasoning: "Illik." }));
-    return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(scored) }] }, finishReason: "STOP" }] }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(scored) }], stop_reason: "end_turn" }), { status: 200 }));
   }) as typeof fetch;
   try {
     // deno-lint-ignore no-explicit-any
@@ -117,6 +119,7 @@ async function search(w: World) {
     return { summary, stored: tables.grant_matches, prompts, embedded, sent: prompts.flatMap((p) => [...p.matchAll(/^id: (.+)$/gm)].map((m) => m[1])) };
   } finally {
     globalThis.fetch = realFetch;
+    Deno.env.get = realGet;
   }
 }
 

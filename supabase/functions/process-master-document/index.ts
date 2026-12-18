@@ -1,6 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.112.3";
-import { GoogleGenerativeAI } from "npm:@google/generative-ai";
 import { extractJson } from "../_shared/llm.ts";
 import { consumeDailyOcr } from "../_shared/daily-ocr.ts";
 import { refundDailyOcr } from "../_shared/daily-search-refund.ts";
@@ -8,16 +7,13 @@ import { handleDocument, type ProfileRow } from "./handler.ts";
 
 /**
  * Reads an uploaded financial statement. The logic and its tests are in handler.ts (the flow), statement.ts (the
- * prompt and the numbers) and file-check.ts (the file and the error texts); this file only wires Supabase and the models.
+ * prompt and the numbers) and file-check.ts (the file and the error texts); this file only wires Supabase and the model.
  *
- * Env: ALLOWED_ORIGIN, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY, and _shared/llm.ts's.
+ * Env: ALLOWED_ORIGIN, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and _shared/llm.ts's.
  */
 
 /** A database error as its code only: Postgres quotes the refused value in the message. */
 const dbError = (error: { code?: string }) => Object.assign(new Error("database"), { code: error.code });
-
-// On gemini-2.5-flash the thinking counts against this cap too: with the former 1024 the answer could be cut short.
-const FALLBACK_MAX_TOKENS = 8192;
 
 serve((req) => {
   const env = (name: string) => Deno.env.get(name) ?? "";
@@ -71,17 +67,6 @@ serve((req) => {
       const { error } = await admin.from("business_profiles").update(patch).eq("id", id);
       if (error) throw dbError(error);
     },
-    // d8ff4f1b: Claude first (PDF as a document, the images as images), this SDK call is the fallback.
-    extract: (prompt, file) =>
-      extractJson(prompt, file, async () => {
-        const apiKey = env("GEMINI_API_KEY");
-        if (!apiKey) throw new Error("GEMINI_API_KEY nincs beállítva a Supabase Secrets-ben");
-        const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
-          model: "gemini-2.5-flash",
-          generationConfig: { temperature: 0.1, maxOutputTokens: FALLBACK_MAX_TOKENS, responseMimeType: "application/json" },
-        });
-        const result = await model.generateContent([prompt, { inlineData: { mimeType: file.mimeType, data: file.base64 } }]);
-        return result.response.text();
-      }, FALLBACK_MAX_TOKENS),
+    extract: (prompt, file) => extractJson(prompt, file),
   });
 });
