@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { computeNextScanAt, runMatchingForProfile } from '../_shared/matching.ts';
+import { wordSearchOn } from '../_shared/grant-search.ts';
 import { effectiveScanFrequency, effectiveTier } from '../_shared/entitlement.ts';
 
 /**
@@ -70,8 +71,9 @@ serve(async (req) => {
       return json({ error: 'Hozzáférés megtagadva' }, 401);
     }
 
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!geminiApiKey) {
+    const byWords = wordSearchOn((name) => Deno.env.get(name));
+    const geminiApiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
+    if (!geminiApiKey && !byWords) {
       console.error('GEMINI_API_KEY nincs beállítva.');
       return json({ error: 'A szolgáltatás átmenetileg nem elérhető.' }, 503);
     }
@@ -135,7 +137,7 @@ serve(async (req) => {
 
       for (const business of businesses ?? []) {
         try {
-          const summary = await runMatchingForProfile(admin, business.id, geminiApiKey);
+          const summary = await runMatchingForProfile(admin, business.id, geminiApiKey, byWords);
           totalMatches += summary.inserted;
         } catch (err) {
           // One company's failure must not abort the whole scheduled batch.

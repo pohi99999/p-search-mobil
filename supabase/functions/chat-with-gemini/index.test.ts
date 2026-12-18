@@ -9,7 +9,7 @@ const OWN_PROFILE = 'bp-own';
 const OTHER_PROFILE = 'bp-other';
 
 // deno-lint-ignore no-explicit-any
-type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }> };
+type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }>; found?: any[]; foundError?: unknown };
 
 function setup(w: World) {
   const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[] };
@@ -31,7 +31,7 @@ function setup(w: World) {
     return table === 'grants' && select.includes('title') ? rows.map((r) => Object.fromEntries(select.split(', ').map((c) => [c, r[c] ?? null]))) : rows;
   };
   const serviceClient = {
-    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
+    rpc: (name: string) => { calls.rpc.push(name); if (name === 'match_grant_chunks' && w.search) return w.search(); if (name === 'search_grants') return Promise.resolve({ data: w.foundError ? null : w.found ?? [], error: w.foundError ?? null }); return Promise.resolve({ data: name === 'match_grant_chunks' ? w.hits ?? [] : [{ allowed: true }], error: null }); },
     from: (table: string) => {
       let select = '';
       const f: Record<string, string> = {};
@@ -261,4 +261,36 @@ Deno.test('a knowledge search that fails in the database, or throws, does not pu
     assertEquals([res.status, body.reply, body.debug[field]], [200, 'Szia!', 'failed']);
     assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
   }
+});
+
+// Card 63a125ae: with GRANT_SEARCH=words the question is looked for in the calls' own text, and is sent to no one but Claude.
+Deno.test('the search by words: no embedding, the found open calls are the knowledge and the sources', async () => {
+  const reply = { content: [{ type: 'text', text: JSON.stringify({ reply: 'Szia!' }) }], stop_reason: 'end_turn' };
+  const row = (id: string, title: string, over = {}) => ({ id, title, description: `Leírás ${id}`, eligibility_criteria: null, amount_min: null, amount_max: 1, deadline: null, source_closed_at: null, source_url: null, ...over });
+  const { deps, calls } = setup({
+    matchBusinessId: null,
+    found: [{ grant_id: 'g-2', rank: 1 }, { grant_id: 'g-1', rank: 0.5 }],
+    tables: { grants: [row('g-1', 'Első'), row('g-2', 'Második')], grant_windows: [] },
+  });
+  const urls: string[] = [];
+  const words: Deps = { ...withKey(deps), env: (n) => (n === 'GRANT_SEARCH' ? 'words' : withKey(deps).env(n)) };
+  const res = await withModel((url) => { urls.push(new URL(url).hostname); return new Response(JSON.stringify(reply)); }, () => handler(req({ message: 'Gépre van valami?' }), words));
+  const body = await res.json();
+  assertEquals([res.status, body.sources], [200, ['Második', 'Első']]);
+  assertEquals(urls, ['api.anthropic.com']);
+  assertEquals(calls.rpc, ['consume_daily_chat', 'search_grants']);
+
+  // With a discussed grant its own text is the knowledge, as before: nothing is searched.
+  const own = setup({ matchBusinessId: OWN_PROFILE });
+  await withModel(() => new Response(JSON.stringify(reply)), () => handler(req({ message: 'Gépre van valami?', match_id: 'm-own' }), { ...words, createClient: own.deps.createClient }));
+  assertEquals(own.calls.rpc, ['consume_daily_chat']);
+});
+
+Deno.test('the search by words fails: the chat answers without the knowledge, and the error text stays inside', async () => {
+  const reply = { content: [{ type: 'text', text: JSON.stringify({ reply: 'Szia!' }) }], stop_reason: 'end_turn' };
+  const { deps } = setup({ matchBusinessId: null, foundError: { code: 'PGRST202', message: QUOTED } });
+  const words: Deps = { ...withKey(deps), env: (n) => (n === 'GRANT_SEARCH' ? 'words' : withKey(deps).env(n)) };
+  const body = await (await withModel(() => new Response(JSON.stringify(reply)), () => handler(req({ message: 'Gépre van valami?' }), words))).json();
+  assertEquals([body.reply, body.debug.rpc_error, body.sources], ['Szia!', 'failed', []]);
+  assert(!JSON.stringify(body).includes('TITKOS-KERDES'), JSON.stringify(body));
 });
