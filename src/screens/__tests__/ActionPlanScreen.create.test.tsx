@@ -4,7 +4,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button } from 'react-native-paper';
+import { Button, Snackbar } from 'react-native-paper';
 import { ActionPlanScreen } from '../ActionPlanScreen';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 
@@ -158,6 +158,54 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     await open({ matchId: 'm-1' });
     await open({});
     expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  describe('why the plan could not be made', () => {
+    const BUSY = 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.';
+    const banner = (tree: renderer.ReactTestRenderer) => tree.root.findAllByProps({ testID: 'action-plan-error' })[0]?.props.children;
+    const snackbar = (tree: renderer.ReactTestRenderer) => tree.root.findByType(Snackbar).props;
+    const press = async (tree: renderer.ReactTestRenderer) => {
+      const button = tree.root.findAllByType(Button).find((b) => b.props.children === 'Akcióterv készítése')!;
+      await act(async () => { button.props.onPress(); });
+    };
+
+    it('stays on the screen until the next try, and the button is there for it', async () => {
+      mockGenerate.mockRejectedValueOnce(Object.assign(new Error(BUSY), { reason: BUSY }));
+      const { tree, update } = await open({ matchId: 'm-1' });
+      await press(tree);
+      await update({ error: BUSY }); // the real hook keeps it as its error
+      expect(banner(tree)).toBe(BUSY);
+      expect(snackbar(tree).visible).toBe(false);
+      let done!: () => void;
+      mockGenerate.mockReturnValueOnce(new Promise<void>((r) => { done = r; }));
+      await press(tree);
+      await update({ error: null });
+      expect(banner(tree)).toBeUndefined();
+      await act(async () => { done(); });
+    });
+
+    it('goes away with a refresh', async () => {
+      mockGenerate.mockRejectedValueOnce(Object.assign(new Error(BUSY), { reason: BUSY }));
+      const { tree } = await open({ matchId: 'm-1' });
+      await press(tree);
+      expect(banner(tree)).toBe(BUSY);
+      await act(async () => { tree.root.findAllByProps({ testID: 'action-plan-refresh' })[0].props.onPress(); });
+      expect(banner(tree)).toBeUndefined();
+    });
+
+    it('an error without a reason for the user is not shown as it is', async () => {
+      mockGenerate.mockRejectedValueOnce(new Error('duplicate key value'));
+      const { tree, update } = await open({ matchId: 'm-1' });
+      await press(tree);
+      await update({ error: 'duplicate key value' });
+      expect(banner(tree)).toMatch(/^Valami nem sikerült/);
+      expect(snackbar(tree)).toMatchObject({ visible: true, children: 'Nem sikerült elkészíteni az akciótervet. Kérlek, próbáld újra később.' });
+      // the next failure has a reason: the old message does not stand beside it
+      mockGenerate.mockRejectedValueOnce(Object.assign(new Error(BUSY), { reason: BUSY }));
+      await press(tree);
+      expect(banner(tree)).toBe(BUSY);
+      expect(snackbar(tree).visible).toBe(false);
+    });
   });
 
   // Ellenőr 11556: the open screen gets another grant (a link, or popTo), so it is not built again by the navigator.

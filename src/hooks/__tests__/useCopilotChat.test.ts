@@ -130,4 +130,14 @@ describe('useCopilotChat when the model gives no answer', () => {
     expect(await ask(503, null)).toMatch(/^Sajnálom/);
     expect(await ask(500, { code: 'gemini_busy', error: 'belső részlet' })).toMatch(/^Sajnálom/);
   });
+
+  it('sends the user after the connection only when no answer came', async () => {
+    for (const status of [403, 500, 503]) {
+      expect(await ask(status, { error: 'belső részlet' })).toBe('Sajnálom, a Copilot most nem tudott válaszolni. Próbáld újra egy kicsit később.');
+    }
+    invoke.mockResolvedValue({ data: null, error: new Error('Failed to send a request to the Edge Function') });
+    const { result } = renderHook(() => useCopilotChat('match-42', 'profile-7'));
+    await act(async () => { await result.current.sendText('Kérdés'); });
+    expect(result.current.messages[result.current.messages.length - 1].text).toContain('Ellenőrizd az internetkapcsolatot');
+  });
 });

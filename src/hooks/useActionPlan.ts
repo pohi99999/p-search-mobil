@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { track } from '../services/events';
 import { ActionPlan, ActionTask, ActionTaskStatus } from '../types/database';
-import { getErrorMessage } from '../utils/error';
+import { getErrorMessage, NO_ANSWER_TEXT } from '../utils/error';
 import { sortTasksByDue } from '../lib/taskDue';
 
 /** Asks the server for the plan; throws the server's Hungarian text where it has one. */
@@ -30,18 +30,23 @@ async function requestPlan(businessProfileId: string, matchId: string | string[]
     // 429 daily AI quota / 503 AI overloaded (card 6303fd73): show the server's Hungarian text.
     if (status === 429 || status === 503) {
       let serverMessage = '';
+      let ours = false;
       try {
         const ctx = (invokeError as { context?: { json?: () => Promise<{ code?: string; error?: string }> } }).context;
         const body = ctx?.json ? await ctx.json() : {};
         serverMessage = body?.error ?? '';
+        ours = body?.code?.startsWith('gemini_') ?? false;
       } catch { /* fall through */ }
-      throw new Error(
+      const aiError = new Error(
         serverMessage ||
           (status === 429
             ? 'A napi AI-keret elfogyott, holnap 09:00 után próbáld újra.'
             : 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.'),
       );
+      // `reason` is what the screen shows: only the text our own function wrote, never the host's.
+      throw ours && serverMessage ? Object.assign(aiError, { reason: serverMessage }) : aiError;
     }
+    if (!status) throw Object.assign(new Error(getErrorMessage(invokeError)), { reason: NO_ANSWER_TEXT });
     throw invokeError;
   }
   if (data?.error) throw new Error(data.error);
