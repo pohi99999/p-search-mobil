@@ -82,7 +82,7 @@ beforeEach(() => {
     select: jest.fn().mockReturnThis(),
     eq: jest.fn().mockReturnThis(),
     single: jest.fn().mockResolvedValue({ data: { search_frequency: 'weekly', last_scan_at: null, next_scan_at: null }, error: null }),
-    update: jest.fn(),
+    update: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ error: null }) })),
   });
 });
 
@@ -166,10 +166,7 @@ describe('SettingsScreen daily scan for a free account', () => {
     });
     return update;
   };
-  const save = async (c: renderer.ReactTestRenderer) => {
-    const button = c.root.findAll((n) => typeof n.type !== 'string' && n.props.children === 'Mentés' && typeof n.props.onPress === 'function')[0];
-    await act(async () => { await button.props.onPress(); });
-  };
+  const tap = (c: renderer.ReactTestRenderer, value: string) => act(async () => { byTestID(c, `frequency-${value}`)[0].props.onPress(); });
 
   beforeEach(() => { mockBilling.isPro = false; mockBilling.isLoading = false; });
   afterEach(() => { mockBilling.isPro = true; mockBilling.isLoading = false; });
@@ -186,13 +183,13 @@ describe('SettingsScreen daily scan for a free account', () => {
     expect(rows(c).map((r) => r.props.accessibilityState.checked)).toEqual([false, true, false]);
   });
 
-  it('a free account with "daily" stored sees weekly, the next scan in 7 days, and the stored choice is kept', async () => {
+  it('a free account with "daily" stored sees weekly, and opening the screen keeps the stored choice; the next scan after a tap is in 7 days', async () => {
     const update = withStored('daily');
     const c = await render();
     expect(rows(c).map((r) => r.props.accessibilityState.checked)).toEqual([false, true, false]);
-    await save(c);
     // Ellenőr #272 H1: never a silent downgrade of the stored value; the server runs a free 'daily' weekly.
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ search_frequency: 'daily' }));
+    expect(update).not.toHaveBeenCalled();
+    await tap(c, 'weekly');
     const next = new Date(update.mock.calls[0][0].next_scan_at).getTime();
     const days = (next - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(6.9);
@@ -211,30 +208,29 @@ describe('SettingsScreen daily scan for a free account', () => {
   });
 
   // Ellenőr #272 H1: until the billing answers (or when it failed) a Pro account must not lose its daily scan.
-  it('billing not answered yet: the daily row is not locked, the stored daily shows and is saved as daily', async () => {
+  it('billing not answered yet: the daily row is not locked, the stored daily shows, and a tap on it writes nothing', async () => {
     mockBilling.isLoading = true;
     const update = withStored('daily');
     const c = await render();
     const [daily] = rows(c);
     expect(daily.props.title).toBe('Naponta');
     expect(rows(c).map((r) => r.props.accessibilityState.checked)).toEqual([true, false, false]);
-    await save(c);
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ search_frequency: 'daily' }));
+    await tap(c, 'daily');
+    expect(update).not.toHaveBeenCalled();
   });
 
-  it('billing failed (answered "not Pro"): the stored daily is still kept on save', async () => {
+  it('billing failed (answered "not Pro"): the screen shows weekly and writes nothing by itself', async () => {
     mockBilling.isLoading = false;
     const update = withStored('daily');
     const c = await render();
-    await save(c);
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ search_frequency: 'daily' }));
+    expect(rows(c).map((r) => r.props.accessibilityState.checked)).toEqual([false, true, false]);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('a free account that picks weekly saves weekly', async () => {
     const update = withStored('daily');
     const c = await render();
-    await act(async () => { rows(c)[1].props.onPress(); });
-    await save(c);
+    await tap(c, 'weekly');
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ search_frequency: 'weekly' }));
   });
 });
@@ -286,43 +282,47 @@ describe('SettingsScreen navigation rows are named buttons', () => {
 
 // Round 6 item 9 (Kenshin, measured on a stub 2026-11-25): when the schedule could not be read, the screen showed
 // "Még nem futott / Nincs ütemezve" under a default "Hetente", and Mentés stayed active, so a save would have
-// overwritten the stored cadence with the default. Now the block says it failed, offers a retry, and Mentés waits.
+// overwritten the stored cadence with the default. Now the block says it failed, offers a retry, and no choice is saved.
 describe('SettingsScreen when the schedule cannot be read', () => {
   const textOf = (c: renderer.ReactTestRenderer) =>
     c.root
       .findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string')
       .map((n) => n.props.children as string)
       .join(' | ');
-  const saveButton = (c: renderer.ReactTestRenderer) =>
-    c.root.findAll((n) => n.props.accessibilityLabel === 'Keresési beállítások mentése' && typeof n.type !== 'string')[0];
+  const tapManual = (c: renderer.ReactTestRenderer) => act(async () => { byTestID(c, 'frequency-manual')[0].props.onPress(); });
+  const update = jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ error: null }) }));
+
+  beforeEach(() => update.mockClear());
 
   const readFails = () =>
     (supabase.from as jest.Mock).mockReturnValue({
       select: jest.fn().mockReturnThis(),
       eq: jest.fn().mockReturnThis(),
       single: jest.fn().mockResolvedValue({ data: null, error: { message: 'boom' } }),
-      update: jest.fn(),
+      update,
     });
 
-  it('says it failed instead of showing defaults, and Mentés is disabled', async () => {
+  it('says it failed instead of showing defaults, and a tapped choice is not saved', async () => {
     readFails();
     const c = await render();
     const text = textOf(c);
     expect(text).toContain('Nem sikerült betölteni a keresési beállításokat.');
     expect(text).not.toContain('Még nem futott');
     expect(text).not.toContain('Nincs ütemezve');
-    expect(saveButton(c).props.disabled).toBe(true);
+    await tapManual(c);
+    expect(update).not.toHaveBeenCalled();
+    expect(byTestID(c, 'frequency-manual')[0].props.accessibilityState.checked).toBe(false);
     expect(byTestID(c, 'settings-schedule-retry').length).toBeGreaterThan(0);
   });
 
-  it('a retry that reads the schedule shows it and enables Mentés', async () => {
+  it('a retry that reads the schedule shows it, and a choice is saved again', async () => {
     readFails();
     const c = await render();
     (supabase.from as jest.Mock).mockReturnValue({
       select: jest.fn().mockReturnThis(),
       eq: jest.fn().mockReturnThis(),
-      single: jest.fn().mockResolvedValue({ data: { search_frequency: 'manual', last_scan_at: null, next_scan_at: null }, error: null }),
-      update: jest.fn(),
+      single: jest.fn().mockResolvedValue({ data: { search_frequency: 'weekly', last_scan_at: null, next_scan_at: null }, error: null }),
+      update,
     });
     await act(async () => {
       byTestID(c, 'settings-schedule-retry')[0].props.onPress();
@@ -331,8 +331,58 @@ describe('SettingsScreen when the schedule cannot be read', () => {
     const text = textOf(c);
     expect(text).not.toContain('Nem sikerült betölteni a keresési beállításokat.');
     expect(text).toContain('Még nem futott');
-    expect(saveButton(c).props.disabled).toBe(false);
+    await tapManual(c);
+    expect(update).toHaveBeenCalledTimes(1);
     expect(byTestID(c, 'frequency-manual')[0].props.accessibilityState.checked).toBe(true);
     expect(byTestID(c, 'settings-schedule-retry')).toHaveLength(0);
+  });
+});
+
+// Round 12-18 (Lumen): the frequency saves on the tap.
+describe('SettingsScreen saves the chosen frequency at once', () => {
+  const inTwoDays = new Date(Date.now() + 2 * 86_400_000).toISOString();
+  const stored = (next_scan_at: string, answer: () => Promise<unknown> = async () => ({ error: null })) => {
+    const update = jest.fn((_row: { search_frequency: string; next_scan_at: string | null }) => ({ eq: jest.fn(answer) }));
+    (supabase.from as jest.Mock).mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      single: jest.fn().mockResolvedValue({ data: { search_frequency: 'weekly', last_scan_at: null, next_scan_at }, error: null }),
+      update,
+    });
+    return update;
+  };
+  const tap = (c: renderer.ReactTestRenderer, value: string) => act(async () => { byTestID(c, `frequency-${value}`)[0].props.onPress(); });
+  const checked = (c: renderer.ReactTestRenderer) => ['daily', 'weekly', 'manual'].filter((v) => byTestID(c, `frequency-${v}`)[0].props.accessibilityState.checked);
+
+  it('a wrong tap taken back leaves the coming scan where it was, not a week from now', async () => {
+    const update = stored(inTwoDays);
+    const c = await render();
+    await tap(c, 'manual');
+    await tap(c, 'weekly');
+    expect(update.mock.calls.map(([row]) => row)).toEqual([
+      { search_frequency: 'manual', next_scan_at: null },
+      { search_frequency: 'weekly', next_scan_at: inTwoDays },
+    ]);
+  });
+
+  it('a scan time already past is not put back: it has run since', async () => {
+    const update = stored('2026-01-01T08:00:00Z');
+    const c = await render();
+    await tap(c, 'manual');
+    await tap(c, 'weekly');
+    expect(new Date(update.mock.calls[1][0].next_scan_at!).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('a second tap while the first is being saved changes nothing: the screen never shows what was not sent', async () => {
+    let done!: (v: unknown) => void;
+    const update = stored(inTwoDays, () => new Promise((resolve) => { done = resolve; }));
+    const c = await render();
+    await tap(c, 'manual');
+    await tap(c, 'daily');
+    expect(checked(c)).toEqual(['manual']);
+    expect(update).toHaveBeenCalledTimes(1);
+    await act(async () => { done({ error: null }); });
+    await tap(c, 'daily');
+    expect(checked(c)).toEqual(['daily']);
   });
 });

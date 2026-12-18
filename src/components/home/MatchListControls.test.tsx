@@ -58,6 +58,8 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     expect(chips.map((c) => c.props.accessibilityLabel)).toEqual(['Rendezés: Ajánlott', 'Rendezés: Határidő', 'Rendezés: Összeg']);
     expect(chips.map((c) => c.props.accessibilityState.selected)).toEqual([false, true, false]);
     for (const c of chips) expect(flat(c.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    // Round 12-18: the press target is Paper's inner part, as tall as the label with its margins (20 px line); it was 32.
+    for (const c of chips) expect(20 + 2 * flat(c.props.textStyle).marginVertical).toBeGreaterThanOrEqual(44);
     act(() => chips[2].props.onPress());
     expect(onSort).toHaveBeenCalledWith('amount');
   });

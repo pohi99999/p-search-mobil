@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import {
   ActivityIndicator,
@@ -85,6 +85,8 @@ export const DAILY_PRO_DESCRIPTION = 'A napi figyelés a Pro-előfizetés része
 export const effectiveFrequency = (frequency: SearchFrequency, isPro: boolean): SearchFrequency =>
   frequency === 'daily' && !isPro ? 'weekly' : frequency;
 
+const LOAD_FAILED = 'Nem sikerült betölteni a beállításokat. Kérjük, próbáld újra később.';
+
 const isSearchFrequency = (value: string | null): value is SearchFrequency =>
   value === 'daily' || value === 'weekly' || value === 'manual';
 
@@ -116,9 +118,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
     : 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.';
   const [loading, setLoading] = useState(true);
-  // Round 6 item 9: the schedule could not be read; the block says so and Mentés waits, so no default is saved over it.
+  // Round 6 item 9: the schedule could not be read; the block says so and no choice is saved over it.
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** The schedule as it was read. */
+  const loaded = useRef<ProfileSchedule | null>(null);
   const [selectedFrequency, setSelectedFrequency] = useState<SearchFrequency>('weekly');
   const [lastScanAt, setLastScanAt] = useState<string | null>(null);
   const [nextScanAt, setNextScanAt] = useState<string | null>(null);
@@ -163,6 +167,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       if (error) throw error;
 
       const profileSchedule = data as ProfileSchedule | null;
+      loaded.current = profileSchedule;
       const fetchedFrequency = profileSchedule?.search_frequency ?? null;
       setSelectedFrequency(isSearchFrequency(fetchedFrequency) ? fetchedFrequency : 'weekly');
       setLastScanAt(profileSchedule?.last_scan_at ?? null);
@@ -171,7 +176,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     } catch (err: unknown) {
       logger.error('SettingsScreen betöltési hiba:', getErrorMessage(err));
       setLoadFailed(true);
-      showSnackbar('Nem sikerült betölteni a beállításokat. Kérjük, próbáld újra később.');
+      showSnackbar(LOAD_FAILED);
     } finally {
       setLoading(false);
     }
@@ -181,9 +186,23 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     loadSettings();
   }, [loadSettings]);
 
-  const handleSave = async () => {
+  // Round 12-18 (Lumen): the choice was lost without a word when the user left without pressing Mentés, while the
+  // digest switch below saves at once. Now the choice saves itself, and a failed save puts the former one back.
+  const chooseFrequency = async (next: SearchFrequency) => {
+    if (loadFailed) {
+      showSnackbar(LOAD_FAILED);
+      return;
+    }
+    // The stored choice, not the one shown: only a tap on the weekly row turns a stored 'daily' into 'weekly', never
+    // the screen by itself (Ellenőr #272 H1).
+    if (saving || next === selectedFrequency) return;
+    const before = selectedFrequency;
     setSaving(true);
-    const computedNextScanAt = computeNextScanAt(shownFrequency);
+    setSelectedFrequency(next);
+    // Back to the loaded choice after a wrong tap: its coming scan stays where it was, not a week from now.
+    const { search_frequency, next_scan_at } = loaded.current ?? {};
+    const keepsScan = next === search_frequency && next_scan_at && new Date(next_scan_at) > new Date();
+    const nextScan = keepsScan ? next_scan_at : computeNextScanAt(next);
 
     try {
       const {
@@ -196,21 +215,16 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 
       const { error } = await supabase
         .from('profiles')
-        .update({
-          // Ellenőr #272 H1: what the user chose (or what was stored), never a silent downgrade of a stored 'daily': a
-          // Pro account whose billing did not answer would lose its daily scan. The server runs a free 'daily' weekly
-          // anyway (effectiveScanFrequency); the next scan time follows the cadence shown.
-          search_frequency: selectedFrequency,
-          next_scan_at: computedNextScanAt,
-        })
+        .update({ search_frequency: next, next_scan_at: nextScan })
         .eq('id', session.user.id);
 
       if (error) throw error;
 
-      setNextScanAt(computedNextScanAt);
+      setNextScanAt(nextScan);
       showSnackbar('Keresési ütemezés sikeresen mentve.');
     } catch (err: unknown) {
       logger.error('SettingsScreen mentési hiba:', getErrorMessage(err));
+      setSelectedFrequency(before);
       showSnackbar('Nem sikerült menteni a beállításokat. Kérjük, próbáld újra később.');
     } finally {
       setSaving(false);
@@ -338,7 +352,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     title={title}
                     description={description}
                     descriptionNumberOfLines={3}
-                    onPress={() => (proLocked ? navigation.navigate('Paywall') : setSelectedFrequency(option.value))}
+                    onPress={() => (proLocked ? navigation.navigate('Paywall') : void chooseFrequency(option.value))}
                     accessibilityRole="radio"
                     accessibilityState={{ checked }}
                     aria-checked={checked}
@@ -356,20 +370,6 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             </View>
           </Card.Content>
         </Card>
-
-        {/* Round 6 (Lumen P2-3): Mentés sits right under the choice it saves; it was under the read-only status block,
-            a screen away from the radios on a phone. */}
-        <Button
-          contentStyle={styles.target44}
-          mode="contained"
-          onPress={handleSave}
-          loading={saving}
-          disabled={saving || loadFailed}
-          style={styles.saveButton}
-          accessibilityLabel="Keresési beállítások mentése"
-        >
-          Mentés
-        </Button>
 
         <Surface style={styles.infoSurface} elevation={1}>
           <Text variant="titleMedium" style={styles.infoTitle}>
@@ -625,11 +625,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: tokens.ink,
     marginLeft: 16,
-  },
-  saveButton: {
-    backgroundColor: tokens.fill,
-    // The save button sat flush against the privacy card below it (review P1-8).
-    marginBottom: 24,
   },
   // the "Pro is still billed" note in the delete card: amber of a warning, AA (#5D4037 on #FFF8E1)
   proWarning: {

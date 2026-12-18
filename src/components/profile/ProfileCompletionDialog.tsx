@@ -81,7 +81,8 @@ export function ProfileCompletionDialog({ visible, profileId, missing, onSaved, 
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 16 },
-  box: { borderRadius: 12, padding: 16, maxHeight: '90%', backgroundColor: tokens.surface },
+  // On a laptop it was as wide as the window (1248 px at 1280, round 12-18); 560 is the list's filter sheet's width.
+  box: { width: '100%', maxWidth: 560, alignSelf: 'center', borderRadius: 12, padding: 16, maxHeight: '90%', backgroundColor: tokens.surface },
   title: { fontWeight: 'bold', marginBottom: 8 },
   lead: { color: tokens.ink2, marginBottom: 12 },
   input: { marginBottom: 10 },
