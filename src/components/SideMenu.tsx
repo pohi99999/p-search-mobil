@@ -94,18 +94,18 @@ export function SideMenu({ current, navigation, isPro, searching = false, onSear
 }
 
 /**
- * The menu, and right beside it the screen: the home's two columns, or the reading width. Not in the middle of the rest:
+ * The menu, and right beside it the screen: two columns (the home, the action plan), or the reading width. Not in the middle of the rest:
  * the widths differ, so its left edge would move on every change of screen (at 1920 px from 432 to 592 px).
  *
  * `shown` false: the screen alone, at the same place in the tree, so a window made narrower or a tablet turned round does
  * not start the screen again (it lost an open dialog and a running PDF's state; Ellenőr, 12-24). `below`: the tab bar
  * under a narrow screen.
  */
-export function SideMenuLayout({ children, shown = true, below, ...menu }: Props & { children: React.ReactNode; shown?: boolean; below?: React.ReactNode }) {
+export function SideMenuLayout({ children, shown = true, twoColumns = false, below, ...menu }: Props & { children: React.ReactNode; shown?: boolean; twoColumns?: boolean; below?: React.ReactNode }) {
   return (
     <View style={shown ? styles.row : styles.fill}>
       {shown ? <SideMenu {...menu} /> : null}
-      <View style={shown ? [styles.page, menu.current === 'Home' && styles.pageHome] : styles.fill} testID="side-menu-page">
+      <View style={shown ? [styles.page, twoColumns && styles.pageTwoColumns] : styles.fill} testID="side-menu-page">
         {children}
       </View>
       {below}
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   row: { flex: 1, flexDirection: 'row', backgroundColor: tokens.bg },
   page: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, maxWidth: WEB_MAX_CONTENT_WIDTH },
-  pageHome: { maxWidth: WIDE_MAX_WIDTH },
+  pageTwoColumns: { maxWidth: WIDE_MAX_WIDTH },
   menu: { flexShrink: 0, backgroundColor: tokens.surface, borderRightWidth: 1, borderRightColor: tokens.line },
   menuFull: { minWidth: SIDE_MENU_WIDTH },
   menuRail: { minWidth: SIDE_RAIL_WIDTH },

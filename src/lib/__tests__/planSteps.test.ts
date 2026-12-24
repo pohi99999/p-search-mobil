@@ -1,4 +1,4 @@
-import { stepStates } from '../planSteps';
+import { helpQuestion, stepStates } from '../planSteps';
 
 const t = (...statuses: ('todo' | 'in_progress' | 'done')[]) => statuses.map((status) => ({ status }));
 
@@ -20,5 +20,18 @@ describe('stepStates (B) Idővonal, PR 4)', () => {
   it('all done: no current step; no steps: nothing', () => {
     expect(stepStates(t('done', 'done'))).toEqual(['done', 'done']);
     expect(stepStates([])).toEqual([]);
+  });
+});
+
+describe('helpQuestion', () => {
+  it.each([
+    ['Iratok összegyűjtése', 'Iratok összegyűjtése?'],
+    ['Iratok összegyűjtése.', 'Iratok összegyűjtése?'],
+    ['Megvan minden irat?', 'Megvan minden irat?'],
+    ['Iratok összegyűjtése... ', 'Iratok összegyűjtése?'],
+    ['Beadás (e-papír)', 'Beadás (e-papír)?'],
+    ['1. kör: iratok', '1. kör: iratok?'],
+  ])('"%s" gets exactly one mark at the end', (title, end) => {
+    expect(helpQuestion(title)).toBe(`Hogyan kezdjek hozzá ehhez a lépéshez: ${end}`);
   });
 });

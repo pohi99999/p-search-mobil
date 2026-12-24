@@ -9,10 +9,10 @@ import { useLayoutMode } from '../lib/layoutMode';
 type Navigation = Pick<RootStackNavigationProp, 'reset' | 'navigate' | 'popTo' | 'replace'>;
 
 /** A screen beside the menu. Its search runs on the home screen: 'idle' starts none beside a running one. */
-function WithSideMenu({ route, navigation, shown, below, children }: { route?: TabRoute; navigation: Navigation; shown: boolean; below?: React.ReactNode; children: React.ReactNode }) {
+function WithSideMenu({ route, navigation, shown, twoColumns, below, children }: { route?: TabRoute; navigation: Navigation; shown: boolean; twoColumns?: boolean; below?: React.ReactNode; children: React.ReactNode }) {
   const { isPro } = useBilling();
   return (
-    <SideMenuLayout current={route} shown={shown} below={below} navigation={navigation} isPro={isPro} onSearch={() => navigation.popTo('Home', { search: 'idle' })}>
+    <SideMenuLayout current={route} shown={shown} twoColumns={twoColumns} below={below} navigation={navigation} isPro={isPro} onSearch={() => navigation.popTo('Home', { search: 'idle' })}>
       {children}
     </SideMenuLayout>
   );
@@ -46,13 +46,14 @@ export function withTabBar<P extends { navigation: Navigation }>(Screen: React.C
 /**
  * Round 12-24 (D3, Péter 22213): a screen that is none of the four main ones, with the side menu on a wide window, so
  * the page does not jump to the middle when it opens. On a phone and in a narrower window it is the screen alone; in a
- * browser the screen keeps its place in the tree, so it goes on where it was when the window crosses the limit.
+ * browser the screen keeps its place in the tree, so it goes on where it was when the window crosses the limit. It gets
+ * the width of two columns; a screen that shows one keeps to the reading width itself.
  */
 export function withSideMenu<P extends { navigation: Navigation }>(Screen: React.ComponentType<P>) {
   function BesideMenu(props: P) {
     const wide = useLayoutMode() === 'wide';
     if (!wide && Platform.OS !== 'web') return <Screen {...props} />;
-    return <WithSideMenu navigation={props.navigation} shown={wide}><Screen {...props} /></WithSideMenu>;
+    return <WithSideMenu navigation={props.navigation} shown={wide} twoColumns><Screen {...props} /></WithSideMenu>;
   }
   return BesideMenu;
 }

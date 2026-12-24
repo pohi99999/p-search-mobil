@@ -114,9 +114,9 @@ describe('SideMenu', () => {
     expect(contrastRatio(tokens.ink, tokens.surface2)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('the screen has the home width or the reading width, and starts at the menu on each', () => {
-    const page = (current: TabRoute) => StyleSheet.flatten(mount(<SideMenuLayout current={current} navigation={nav()} isPro><Text>x</Text></SideMenuLayout>).host('side-menu-page').props.style);
-    expect(page('Home').maxWidth).toBe(WIDE_MAX_WIDTH);
+  it('the screen has the width of two columns or the reading width, and starts at the menu on each', () => {
+    const page = (current: TabRoute, twoColumns = false) => StyleSheet.flatten(mount(<SideMenuLayout current={current} twoColumns={twoColumns} navigation={nav()} isPro><Text>x</Text></SideMenuLayout>).host('side-menu-page').props.style);
+    expect(page('Home', true).maxWidth).toBe(WIDE_MAX_WIDTH);
     expect(page('Settings').maxWidth).toBe(WEB_MAX_CONTENT_WIDTH);
     for (const t of TABS) {
       const { margin, marginLeft, marginHorizontal, alignSelf } = page(t.route);
@@ -155,12 +155,12 @@ describe('withSideMenu', () => {
   const Page = () => <Text testID="page">x</Text>;
   const wrapped = (n = nav()) => { const Plan = withSideMenu(Page); return mount(<Plan navigation={n as never} />); };
 
-  it('wide: the menu beside the screen in the reading width; its search runs on the home screen', () => {
+  it('wide: the menu beside the screen, with room for two columns; its search runs on the home screen', () => {
     const n = nav();
     const { host, button } = wrapped(n);
     expect(host('page')).toBeDefined();
     expect(host('side-menu')).toBeDefined();
-    expect(StyleSheet.flatten(host('side-menu-page').props.style).maxWidth).toBe(WEB_MAX_CONTENT_WIDTH);
+    expect(StyleSheet.flatten(host('side-menu-page').props.style).maxWidth).toBe(WIDE_MAX_WIDTH);
     act(() => { button('home-search-button').props.onPress(); });
     expect(n.popTo).toHaveBeenCalledWith('Home', { search: 'idle' });
   });
