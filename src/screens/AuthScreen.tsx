@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, type TextInput as RNTextInput, type TextInputKeyPressEvent } from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, TextInput as RNTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -11,6 +11,7 @@ import { AuthTextButton } from '../components/auth/AuthTextButton';
 import { LegalLink } from '../components/LegalLink';
 import { notify } from '../lib/notify';
 import { isSubmitEnter } from '../lib/enterKey';
+import { useAutofilled } from '../hooks/useAutofilled';
 import { useLayoutMode } from '../lib/layoutMode';
 import { FREE_DAILY_SEARCHES } from '../lib/planLimits';
 import { rememberSignedIn, useSignedInBefore } from '../lib/signedInBefore';
@@ -92,6 +93,10 @@ export const RESET_SENT_MESSAGE = 'Ha van ilyen fiók, elküldtük a jelszó-vis
 export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // Paper lifts the label of a field that has a value. For a text only the browser knows of, it gets a space to lift the
+  // label for, and the input itself keeps the app's value: writing into it would wipe what the browser filled in.
+  const emailFilled = useAutofilled('auth-email');
+  const passwordFilled = useAutofilled('auth-password');
   const [loading, setLoading] = useState(false);
   // Sign-up first, except on a device that has been signed in before; once the user picks a tab, that counts.
   const signedInBefore = useSignedInBefore();
@@ -266,7 +271,8 @@ export function AuthScreen() {
               // another address: the "not confirmed" note was about the previous one
               if (unconfirmed) { setUnconfirmed(false); setResendStatus(null); }
             }}
-            value={email}
+            value={email || (emailFilled ? ' ' : '')}
+            render={(props) => <RNTextInput {...props} value={email} />}
             onKeyPress={nextOnEnter}
             ref={emailRef}
             error={!!emailError}
@@ -295,7 +301,8 @@ export function AuthScreen() {
               setPassword(text);
               if (passwordError) setPasswordError(null);
             }}
-            value={password}
+            value={password || (passwordFilled ? ' ' : '')}
+            render={(props) => <RNTextInput {...props} value={password} />}
             onKeyPress={submitOnEnter}
             ref={passwordRef}
             error={!!passwordError}
