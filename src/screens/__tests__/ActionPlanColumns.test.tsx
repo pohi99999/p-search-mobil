@@ -159,15 +159,21 @@ describe('a window that crosses the limit', () => {
     expect(screen.input().props.value).toBe('');
   });
 
-  it('what was said on the chat screen is read when the plan is in front again', async () => {
+  it('a step closed on the chat screen shows as done in the plan, and what was said there stands in the chat beside it', async () => {
     const screen = await open(1440);
     await screen.resize(800);
-    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(JSON.stringify([{ id: 'a1', sender: 'ai', text: 'A másik képernyőn írtam.', created_at: '2026-12-24T11:00:00Z' }]));
-    const [event, listener] = screen.navigation.addListener.mock.calls[0];
-    expect(event).toBe('focus');
-    await act(async () => { listener(); });
+    let chat!: renderer.ReactTestRenderer;
+    await act(async () => { chat = renderer.create(<CopilotPanel matchId="m-1" profileId="bp-1" />); });
+    mounted.push(chat);
+    mockInvoke.mockImplementation(async () => {
+      mockSteps[0].status = 'done';
+      return { data: { reply: 'Rendben, lezártam.', database_updated: true }, error: null };
+    });
+    await act(async () => { chat.root.findAllByType(TextInput)[0].props.onChangeText('Az iratok megvannak.'); });
+    await act(async () => { chat.root.findAll((n) => n.props.accessibilityLabel === 'Üzenet küldése' && typeof n.props.onPress === 'function')[0].props.onPress(); });
     await screen.resize(1440);
-    expect(screen.shows('A másik képernyőn írtam.')).toBe(true);
+    expect(screen.shows('Rendben, lezártam.')).toBe(true);
+    expect(screen.done('t-1')).toBe(true);
   });
 });
 

@@ -67,12 +67,11 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   // answer on its way are there when the window is wide again.
   const [chatOpened, setChatOpened] = useState(false);
   if (docked && !chatOpened) setChatOpened(true);
-  // On the narrow window the chat has its own screen: it gets the question begun here, and what was said there is read back.
+  // On the narrow window the chat has its own screen: it gets the question begun here, and the two pass on what is said.
   const openChat = (forMatch: string) => {
     handDraft(forMatch, (forMatch === matchId && chat.current?.takeDraft()) || '');
     navigation.navigate('CopilotChat', { matchId: forMatch });
   };
-  useEffect(() => (chatOpened ? navigation.addListener('focus', () => chat.current?.reload()) : undefined), [chatOpened, navigation]);
 
   // Card [J]: the hook's error (load, task update or generation; often a raw server text) is no longer shown
   // on screen, so it goes to the log here.

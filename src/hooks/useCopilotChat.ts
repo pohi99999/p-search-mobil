@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { track, type ErrorCode } from '../services/events';
@@ -40,6 +40,12 @@ export const clearStoredChatHistory = async (): Promise<void> => {
 let handedDraft: { matchId: string | null; text: string } | null = null;
 export const handDraft = (matchId: string | null, text: string) => { handedDraft = text ? { matchId, text } : null; };
 
+// Two chats about one grant can live at once: the one beside the plan, hidden on a window made narrow, and the chat screen
+// opened over it. Each saves its whole list in the same place, so each must have every message: what is said in one is
+// passed on to the other at once, an answer that arrives after its own screen was left too.
+type Said = { from: object; key: string; message: Message; dataChanged: boolean };
+const listeners = new Set<(said: Said) => void>();
+
 /** `onDataChanged`: the answer also changed the user's data on the server (it closed a step of the plan). */
 export function useCopilotChat(matchId: string | null, profileId: string | undefined, onDataChanged?: () => void) {
   const [messages, setMessages] = useState<Message[]>([
@@ -55,9 +61,20 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
   const [isTyping, setIsTyping] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const hasLoadedHistoryRef = useRef(false);
-  const [reads, setReads] = useState(0);
-  /** Reads the stored conversation again: another chat about the same grant may have gone on with it. */
-  const reload = () => { if (!isTyping) setReads((n) => n + 1); };
+  const userIdRef = useRef<string | null>(null);
+  /** What was said since the stored conversation began to load: the loaded list must not take its place. */
+  const saidRef = useRef<Message[]>([]);
+  const add = useCallback((message: Message) => {
+    saidRef.current.push(message);
+    setMessages(prev => [...prev, message]);
+  }, []);
+  /** Adds the message here and in the other open chat about the same grant. */
+  const say = (message: Message, dataChanged = false) => {
+    add(message);
+    if (!userIdRef.current) return;
+    const key = getChatHistoryStorageKey(userIdRef.current, matchId);
+    listeners.forEach((hear) => hear({ from: saidRef, key, message, dataChanged }));
+  };
 
   // Bejelentkezett felhasználó azonosítójának lekérése, hogy a cache kulcsa
   // felhasználónként elkülönüljön (elkerülve a kijelentkezés utáni "átszivárgást")
@@ -80,12 +97,26 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     };
   }, []);
 
+  useEffect(() => {
+    userIdRef.current = userId;
+    if (!userId) return;
+    const key = getChatHistoryStorageKey(userId, matchId);
+    const hear = (said: Said) => {
+      if (said.from === saidRef || said.key !== key) return;
+      add(said.message);
+      if (said.dataChanged) onDataChanged?.();
+    };
+    listeners.add(hear);
+    return () => { listeners.delete(hear); };
+  }, [userId, matchId, onDataChanged, add]);
+
   // Korábbi beszélgetés-előzmény betöltése eszközön tárolt cache-ből
   useEffect(() => {
     hasLoadedHistoryRef.current = false;
     // Ismeretlen felhasználó esetén nem töltünk be és nem is mentünk előzményt,
     // nehogy egy másik felhasználó beszélgetése szivárogjon át (nincs fallback kulcs).
     if (!userId) return;
+    saidRef.current = [];
     const loadHistory = async () => {
       try {
         const stored = await AsyncStorage.getItem(getChatHistoryStorageKey(userId, matchId));
@@ -93,7 +124,8 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
           const parsed: unknown = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
             // a chat saved before 12-10 starts with the old greeting, under the old name
-            setMessages((parsed as Message[]).map((m) => (m.id === 'welcome' ? { ...m, text: COPILOT_WELCOME } : m)));
+            const saved = (parsed as Message[]).map((m) => (m.id === 'welcome' ? { ...m, text: COPILOT_WELCOME } : m));
+            setMessages([...saved, ...saidRef.current.filter((m) => !saved.some((s) => s.id === m.id))]);
           }
         }
       } catch (err) {
@@ -103,7 +135,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
       }
     };
     loadHistory();
-  }, [matchId, userId, reads]);
+  }, [matchId, userId]);
 
   // Beszélgetés-előzmény mentése eszközön tárolt cache-be minden változáskor
   useEffect(() => {
@@ -130,7 +162,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
         created_at: new Date().toISOString()
       };
 
-      setMessages(prev => [...prev, userMessage]);
+      say(userMessage);
       setInputText(draft => (draft.trim() === userText ? '' : draft));
       setIsTyping(true);
 
@@ -175,7 +207,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
         sources: sources
       };
 
-      setMessages(prev => [...prev, aiResponse]);
+      say(aiResponse, data?.database_updated === true);
       track('chat_message_sent', { ok: true });
       if (data?.database_updated === true) onDataChanged?.();
     } catch (err: unknown) {
@@ -193,7 +225,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
         sender: 'ai',
         created_at: new Date().toISOString()
       };
-      setMessages(prev => [...prev, errorMessage]);
+      say(errorMessage);
     } finally {
       setIsTyping(false);
     }
@@ -209,7 +241,6 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     isTyping,
     setIsTyping,
     handleSend,
-    sendText,
-    reload
+    sendText
   };
 }

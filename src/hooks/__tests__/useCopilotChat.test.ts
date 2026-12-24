@@ -4,7 +4,8 @@
 // Jest runs on Node, where `crypto` exists, so every earlier test passed. These tests remove the
 // global the way the device lacks it.
 import { renderHook, act } from '../../test-utils/renderHook';
-import { useCopilotChat } from '../useCopilotChat';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getChatHistoryStorageKey, useCopilotChat } from '../useCopilotChat';
 import { supabase } from '../../lib/supabase';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -139,5 +140,135 @@ describe('useCopilotChat when the model gives no answer', () => {
     const { result } = renderHook(() => useCopilotChat('match-42', 'profile-7'));
     await act(async () => { await result.current.sendText('Kérdés'); });
     expect(result.current.messages[result.current.messages.length - 1].text).toContain('Ellenőrizd az internetkapcsolatot');
+  });
+});
+
+// #429: on a window made narrow the chat beside the plan stays alive, hidden, under the chat screen. Each saved its own
+// list over the other's, so a question asked while an answer was on its way took one of the two exchanges away for good.
+describe('two open chats about the same grant', () => {
+  const getSession = supabase.auth.getSession as jest.Mock;
+  const signedIn = (id: string) => ({ data: { session: { user: { id } } } });
+  let device: Map<string, string>;
+  let answers: Record<string, (text: string, more?: object) => Promise<void>>;
+
+  beforeEach(() => {
+    device = new Map();
+    answers = {};
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) => device.get(key) ?? null);
+    (AsyncStorage.setItem as jest.Mock).mockImplementation(async (key: string, value: string) => { device.set(key, value); });
+    invoke.mockImplementation((_name: string, { body }: { body: { message: string } }) => new Promise((resolve) => {
+      answers[body.message] = (reply, more) => act(async () => { resolve({ data: { reply, ...more }, error: null }); });
+    }));
+  });
+  afterEach(() => {
+    (AsyncStorage.getItem as jest.Mock).mockReset().mockResolvedValue(null);
+    (AsyncStorage.setItem as jest.Mock).mockReset().mockResolvedValue(undefined);
+    getSession.mockReset().mockResolvedValue(signedIn('u-1'));
+  });
+
+  const open = async (matchId: string | null = 'm-1', onDataChanged?: () => void) => {
+    const chat = renderHook(() => useCopilotChat(matchId, 'p-1', onDataChanged));
+    await act(async () => {});
+    return {
+      ...chat,
+      ask: (text: string) => act(async () => { void chat.result.current.sendText(text); }),
+      said: () => chat.result.current.messages.slice(1).map((m) => m.text),
+    };
+  };
+  const stored = (user = 'u-1', matchId: string | null = 'm-1') =>
+    (JSON.parse(device.get(getChatHistoryStorageKey(user, matchId)) ?? '[]') as { text: string }[]).slice(1).map((m) => m.text);
+
+  it('asked again on the chat screen after the first answer came: both answers stay', async () => {
+    const beside = await open();
+    await beside.ask('Első?');
+    const screen = await open();
+    await answers['Első?']('Első válasz.');
+    expect(screen.said()).toEqual(['Első?', 'Első válasz.']);
+    await screen.ask('Második?');
+    await answers['Második?']('Második válasz.');
+    const all = ['Első?', 'Első válasz.', 'Második?', 'Második válasz.'];
+    expect(screen.said()).toEqual(all);
+    expect(beside.said()).toEqual(all);
+    expect(stored()).toEqual(all);
+    beside.unmount(); screen.unmount();
+  });
+
+  it('left the chat screen before the first answer came: the exchange made there stays', async () => {
+    const beside = await open();
+    await beside.ask('Első?');
+    const screen = await open();
+    await screen.ask('Második?');
+    await answers['Második?']('Második válasz.');
+    screen.unmount();
+    await answers['Első?']('Első válasz.');
+    const all = ['Első?', 'Második?', 'Második válasz.', 'Első válasz.'];
+    expect(beside.said()).toEqual(all);
+    expect(stored()).toEqual(all);
+    beside.unmount();
+  });
+
+  it('an answer that comes after its own chat screen was left stands in the chat beside the plan', async () => {
+    const beside = await open();
+    const screen = await open();
+    await screen.ask('Kérdés?');
+    screen.unmount();
+    await answers['Kérdés?']('Válasz.');
+    expect(beside.said()).toEqual(['Kérdés?', 'Válasz.']);
+    expect(stored()).toEqual(['Kérdés?', 'Válasz.']);
+    beside.unmount();
+  });
+
+  it.each([['without it', true], ['with it', false]])('an answer that comes while the other chat loads the list %s is there once', async (_name, early) => {
+    const key = getChatHistoryStorageKey('u-1', 'm-1');
+    const beside = await open();
+    await beside.ask('Első?');
+    const before = device.get(key);
+    let loaded!: () => void;
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(() => new Promise((resolve) => { loaded = () => resolve(early ? before : device.get(key)); }));
+    const screen = await open();
+    await answers['Első?']('Első válasz.');
+    await act(async () => { loaded(); });
+    expect(screen.said()).toEqual(['Első?', 'Első válasz.']);
+    expect(stored()).toEqual(['Első?', 'Első válasz.']);
+    beside.unmount(); screen.unmount();
+  });
+
+  it('a failed answer reaches both chats too', async () => {
+    const beside = await open();
+    const screen = await open();
+    invoke.mockResolvedValue({ data: null, error: new Error('Failed to send a request to the Edge Function') });
+    await screen.ask('Kérdés?');
+    expect(beside.said()).toEqual(screen.said());
+    expect(beside.said()).toHaveLength(2);
+    beside.unmount(); screen.unmount();
+  });
+
+  it('a step closed in one chat is told to the other, once, and only when something changed', async () => {
+    const changedBeside = jest.fn(); const changedScreen = jest.fn();
+    const beside = await open('m-1', changedBeside);
+    const screen = await open('m-1', changedScreen);
+    await screen.ask('Kész?');
+    await answers['Kész?']('Igen.', { database_updated: true });
+    expect(changedBeside).toHaveBeenCalledTimes(1);
+    expect(changedScreen).toHaveBeenCalledTimes(1);
+    await screen.ask('Mennyi?');
+    await answers['Mennyi?']('Harminc.');
+    expect(changedBeside).toHaveBeenCalledTimes(1);
+    beside.unmount(); screen.unmount();
+  });
+
+  it('nothing goes to the chat of another grant or of another user', async () => {
+    const mine = await open('m-1');
+    const otherGrant = await open('m-2');
+    getSession.mockResolvedValue(signedIn('u-2'));
+    const otherUser = await open('m-1');
+    await mine.ask('Titkos?');
+    await answers['Titkos?']('Válasz.');
+    expect(mine.said()).toEqual(['Titkos?', 'Válasz.']);
+    expect(otherGrant.said()).toEqual([]);
+    expect(otherUser.said()).toEqual([]);
+    expect(stored('u-1', 'm-2')).toEqual([]);
+    expect(stored('u-2', 'm-1')).toEqual([]);
+    mine.unmount(); otherGrant.unmount(); otherUser.unmount();
   });
 });

@@ -75,8 +75,6 @@ export interface CopilotPanelHandle {
   suggest: (question: string) => void;
   /** Takes the unsent text out of the input. */
   takeDraft: () => string;
-  /** Reads the stored conversation again, after another chat about the same grant. */
-  reload: () => void;
 }
 
 interface CopilotPanelProps {
@@ -104,8 +102,7 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
     setInputText,
     isTyping,
     handleSend,
-    sendText,
-    reload
+    sendText
   } = useCopilotChat(matchId, profileId, onDataChanged);
 
   const suggested = useRef('');
@@ -122,7 +119,6 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
       else inputRef.current?.focus();
     },
     takeDraft: () => { setInputText(''); return inputText; },
-    reload,
   }));
   useEffect(() => {
     if (isTyping || !focusLater.current) return;
