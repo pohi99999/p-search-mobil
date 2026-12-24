@@ -84,7 +84,7 @@ Ha a tájékoztató érdemben változik, az alkalmazásban és ezen az oldalon j
 
 # P-Search – Privacy Policy
 
-**Effective:** October 25, 2026 · **Version:** 1.3
+**Effective:** December 24, 2026 · **Version:** 1.4
 
 This policy applies to the P-Search (Grant Finder) mobile app (Android, package `com.pohankaestarsa.psearch`). It explains what personal data we process, why, for how long, who we share it with, and your rights.
 
@@ -109,6 +109,7 @@ This policy applies to the P-Search (Grant Finder) mobile app (Android, package 
 | Internal new-sign-up notice | company name, industry code, headcount, revenue, goals | notifying the controller of a new user, monitoring service quality | Art. 6(1)(f) – legitimate interest |
 | Crash reports | error message, device model, OS version, performance samples | fixing bugs | Art. 6(1)(f) – legitimate interest |
 | Usage events | your account identifier, the type and time of an action (e.g. a search started, a match opened, a “useful / not relevant” feedback), numbers and yes/no flags, the app version and platform; NO typed text, company data or document content | improving the service, measuring how relevant the matches are | Art. 6(1)(f) – legitimate interest |
+| AI answer reports | your account identifier, the reason for the report, your note (if any), for Copilot the text of the reported answer, for an action plan, a document or the reasoning of a match only its identifier, the app version and platform | investigating wrong or objectionable AI content | Art. 6(1)(f) - legitimate interest |
 
 The app does **not** request location, contacts, camera or microphone, and uses no third-party analytics tracker: usage is measured in our own database with the content-free events above.
 
@@ -140,6 +141,7 @@ Transfers to the USA rely on the EU–US Data Privacy Framework and/or the Europ
 - **Subscription and accounting records:** as long as required by law (for accounting/tax purposes up to 8 years).
 - **Crash reports (Sentry):** up to 90 days.
 - **Usage events:** 12 months, or until you delete your account if that comes first.
+- **AI answer reports:** 6 months, or until you delete your account if that comes first.
 - **Ad data:** under Google AdMob's own policies.
 
 ## 6. Your rights
