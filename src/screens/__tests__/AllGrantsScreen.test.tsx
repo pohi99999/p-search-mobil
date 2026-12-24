@@ -258,11 +258,12 @@ describe('the calls a company cannot apply to (card b560b412)', () => {
     await showList();
     await type('gép');
     expect(listed()).toEqual(['late', 'state']);
-    expect(texts()).toContain('1 találat a 3 közül');
+    expect(texts()).toContain('1 találat a cégeknek szólók között, 1 az egyéb kiírások között');
     await type('vízum');
     // Found only among the others: the heading stands alone, and it is not "nothing found".
     expect(listed()).toEqual(['state']);
     expect(heading()).toHaveLength(1);
+    expect(texts()).toContain('0 találat a cégeknek szólók között, 1 az egyéb kiírások között');
     expect(texts()).not.toContain(ALL_GRANTS_NONE);
     await type('');
     await press('all-grants-within-30');
@@ -273,6 +274,7 @@ describe('the calls a company cannot apply to (card b560b412)', () => {
     await showList();
     await type('innovációs');
     expect(listed()).toEqual(['soon']);
+    expect(texts()).toContain('1 találat a 3 közül');
     expect(heading()).toHaveLength(0);
   });
 

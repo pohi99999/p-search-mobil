@@ -9,7 +9,7 @@ describe('searchFunnel', () => {
     const f = searchFunnel({ ...base, searching: true, lastSearch: { matchesFound: 4, candidatesConsidered: 12 } })!;
     expect(f.state).toBe('searching');
     expect(f.steps).toEqual([
-      { key: 'open', label: 'nyitott kiírás', value: 63 },
+      { key: 'open', label: 'nyitott kiírás cégeknek', value: 63 },
       { key: 'closest', label: 'értékeljük', value: 'running' },
       { key: 'fits', label: 'illik hozzád', value: 'unknown' },
     ]);
@@ -21,7 +21,7 @@ describe('searchFunnel', () => {
     const f = searchFunnel({ ...base, lastSearch: { matchesFound: 4, candidatesConsidered: 12 } })!;
     expect(f.state).toBe('done');
     expect(f.steps).toEqual([
-      { key: 'open', label: 'nyitott kiírás', value: 63 },
+      { key: 'open', label: 'nyitott kiírás cégeknek', value: 63 },
       { key: 'closest', label: 'AI értékelte', value: 12 },
       { key: 'fits', label: 'illik hozzád', value: 4 },
     ]);
@@ -42,7 +42,7 @@ describe('searchFunnel', () => {
 
   it('a search that found nothing over a list of earlier matches speaks of this search only, without their deadline', () => {
     const f = searchFunnel({ ...base, lastSearch: { matchesFound: 0, candidatesConsidered: 12 } })!;
-    expect(f.steps.map((s) => [s.label, s.value])).toEqual([['nyitott kiírás', 63], ['AI értékelte', 12], ['új találat', 0]]);
+    expect(f.steps.map((s) => [s.label, s.value])).toEqual([['nyitott kiírás cégeknek', 63], ['AI értékelte', 12], ['új találat', 0]]);
     expect(f.note).toBe('Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.');
     expect(f.spoken).toBe('A 12 legközelebbit az AI értékelte. Ez a keresés nem hozott új találatot. A korábbi találataid lent vannak.');
     expect(f.spoken).not.toContain('illik');
