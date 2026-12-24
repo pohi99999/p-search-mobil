@@ -23,7 +23,7 @@ interface ActionPlanCardProps {
   /** The grant's deadline (from the detail view): the hero counts the days to it. Unknown: no day count. */
   deadline?: string | null;
   /** "Segítség" on the current step: the Copilot on this plan's grant. */
-  onHelp?: () => void;
+  onHelp?: (task: ActionTask) => void;
   profile: BusinessProfile | null;
   pdfLoading: boolean;
   setPdfLoading: (loading: boolean) => void;

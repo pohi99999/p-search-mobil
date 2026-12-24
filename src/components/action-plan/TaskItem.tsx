@@ -17,7 +17,7 @@ interface TaskItemProps {
   isLast: boolean;
   onSetStatus: (task: ActionTask, next: ActionTaskStatus) => void;
   /** "Segítség": the Copilot on this grant; without a match there is none. */
-  onHelp?: () => void;
+  onHelp?: (task: ActionTask) => void;
 }
 
 /** The node's x centre on the line; the screen's line and the 44 px target share it. */
@@ -101,7 +101,7 @@ export const TaskItem = memo(({ task, index, state, isLast, onSetStatus, onHelp 
               <Button
                 mode="outlined"
                 icon="message-text-outline"
-                onPress={onHelp}
+                onPress={() => onHelp(task)}
                 contentStyle={styles.target48}
                 labelStyle={styles.actionLabel}
                 accessibilityLabel={`Segítség a Copilottól ehhez a lépéshez: ${task.title}`}

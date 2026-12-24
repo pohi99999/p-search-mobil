@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, FlatList, Pressable, type TextInputKeyPressEvent } from 'react-native';
+import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import { View, StyleSheet, FlatList, Pressable, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface } from 'react-native-paper';
 import { useCopilotChat, Message } from '../../hooks/useCopilotChat';
 import { splitBold } from '../../lib/inlineBold';
@@ -13,7 +13,7 @@ import { tokens } from '../../config/tokens';
  */
 export const STARTER_QUESTIONS = ['Milyen feltételeknek kell megfelelnem?', 'Milyen iratok kellenek?', 'Mennyi önerő kell?'];
 
-const MessageItem = React.memo(({ item }: { item: Message }) => {
+const MessageItem = React.memo(({ item, docked }: { item: Message; docked: boolean }) => {
   const isUser = item.sender === 'user';
   const isError = item.id.startsWith('err-');
 
@@ -25,11 +25,14 @@ const MessageItem = React.memo(({ item }: { item: Message }) => {
       <Surface style={[
         styles.bubble,
         isUser ? styles.userBubble : styles.aiBubble,
+        docked && styles.bubbleDocked,
+        docked && isUser && styles.userBubbleDocked,
         isError && styles.errorBubble
       ]} elevation={1}>
         <Text style={[
           styles.messageText,
           isUser ? styles.userText : styles.aiText,
+          docked && isUser && styles.userTextDocked,
           isError && styles.errorText
         ]}>
           {/* The AI's "**bold**" shows as bold, without the asterisks; the user's own text stays as typed. */}
@@ -56,7 +59,8 @@ const MessageItem = React.memo(({ item }: { item: Message }) => {
 
         <Text style={[
           styles.timestampText,
-          isUser ? styles.userTimestamp : styles.aiTimestamp
+          isUser ? styles.userTimestamp : styles.aiTimestamp,
+          docked && isUser && styles.userTimestampDocked
         ]}>
           {new Date(item.created_at).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' })}
         </Text>
@@ -66,20 +70,66 @@ const MessageItem = React.memo(({ item }: { item: Message }) => {
 });
 MessageItem.displayName = 'MessageItem';
 
+export interface CopilotPanelHandle {
+  /** Writes the question into the input and puts the cursor there, unsent. A text the user has started stays as it is. */
+  suggest: (question: string) => void;
+  /** Takes the unsent text out of the input. */
+  takeDraft: () => string;
+  /** Reads the stored conversation again, after another chat about the same grant. */
+  reload: () => void;
+}
+
+interface CopilotPanelProps {
+  matchId: string | null;
+  profileId: string | undefined;
+  /** Beside other content: wider bubbles in the narrower column, and the user's own ones in the night blue. */
+  docked?: boolean;
+  /** False while the column is hidden: a hidden list loses its place, so it goes to the last message when it is back. */
+  shown?: boolean;
+  /** An answer changed the user's data on the server (it closed a step of the plan). */
+  onDataChanged?: () => void;
+  ref?: React.Ref<CopilotPanelHandle>;
+}
+
 /**
- * The conversation and its input, without a header (round 12-24, D3): the chat screen has its own above it, and so can
- * another screen that shows the chat beside its content. It fills the column it is put in.
+ * The conversation and its input, without a header (round 12-24, D3): the chat screen has its own above it, and so has
+ * the action plan, which shows the chat beside the steps. It fills the column it is put in.
  */
-export function CopilotPanel({ matchId, profileId }: { matchId: string | null; profileId: string | undefined }) {
+export function CopilotPanel({ matchId, profileId, docked = false, shown = true, onDataChanged, ref }: CopilotPanelProps) {
   const flatListRef = useRef<FlatList<Message>>(null);
+  const inputRef = useRef<NativeTextInput>(null);
   const {
     messages,
     inputText,
     setInputText,
     isTyping,
     handleSend,
-    sendText
-  } = useCopilotChat(matchId, profileId);
+    sendText,
+    reload
+  } = useCopilotChat(matchId, profileId, onDataChanged);
+
+  const suggested = useRef('');
+  // The input is disabled while an answer is being written and cannot take the cursor; it gets it right after.
+  const focusLater = useRef(false);
+  useImperativeHandle(ref, () => ({
+    suggest: (question) => {
+      // An earlier suggestion nobody touched is not the user's text: the one for the next step takes its place.
+      if (!inputText.trim() || inputText === suggested.current) {
+        suggested.current = question;
+        setInputText(question);
+      }
+      if (isTyping) focusLater.current = true;
+      else inputRef.current?.focus();
+    },
+    takeDraft: () => { setInputText(''); return inputText; },
+    reload,
+  }));
+  useEffect(() => {
+    if (isTyping || !focusLater.current) return;
+    focusLater.current = false;
+    inputRef.current?.focus();
+  }, [isTyping]);
+
   // Only about a grant, and only until the first question of this chat.
   const showStarters = !!matchId && !isTyping && !messages.some((m) => m.sender === 'user');
 
@@ -97,7 +147,7 @@ export function CopilotPanel({ matchId, profileId }: { matchId: string | null; p
         flatListRef.current?.scrollToEnd({ animated: true });
       }, 100);
     }
-  }, [messages, isTyping]);
+  }, [messages, isTyping, shown]);
 
   return (
     <>
@@ -105,7 +155,7 @@ export function CopilotPanel({ matchId, profileId }: { matchId: string | null; p
         ref={flatListRef}
         data={messages}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <MessageItem item={item} />}
+        renderItem={({ item }) => <MessageItem item={item} docked={docked} />}
         contentContainerStyle={styles.listContent}
         ListFooterComponent={
           isTyping ? (
@@ -135,6 +185,7 @@ export function CopilotPanel({ matchId, profileId }: { matchId: string | null; p
 
       <View style={styles.inputContainer}>
         <TextInput
+          ref={inputRef}
           mode="outlined"
           value={inputText}
           onChangeText={setInputText}
@@ -213,6 +264,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.fill,
     borderBottomRightRadius: 4,
   },
+  bubbleDocked: {
+    maxWidth: '92%',
+  },
+  userBubbleDocked: {
+    backgroundColor: tokens.hero,
+  },
   aiBubble: {
     backgroundColor: tokens.surface,
     borderBottomLeftRadius: 4,
@@ -228,6 +285,9 @@ const styles = StyleSheet.create({
   },
   userText: {
     color: tokens.onFill,
+  },
+  userTextDocked: {
+    color: tokens.onHero,
   },
   aiText: {
     color: tokens.ink,
@@ -245,6 +305,9 @@ const styles = StyleSheet.create({
   },
   userTimestamp: {
     color: tokens.onFill,
+  },
+  userTimestampDocked: {
+    color: tokens.onHero2,
   },
   aiTimestamp: {
     color: tokens.ink3,

@@ -35,7 +35,13 @@ export const clearStoredChatHistory = async (): Promise<void> => {
   }
 };
 
-export function useCopilotChat(matchId: string | null, profileId: string | undefined) {
+// A question begun in the chat beside the plan, for the chat screen that opens in its place on a window made narrow. It is
+// taken once, by the next chat, and is kept nowhere else (not in the address, not on the device).
+let handedDraft: { matchId: string | null; text: string } | null = null;
+export const handDraft = (matchId: string | null, text: string) => { handedDraft = text ? { matchId, text } : null; };
+
+/** `onDataChanged`: the answer also changed the user's data on the server (it closed a step of the plan). */
+export function useCopilotChat(matchId: string | null, profileId: string | undefined, onDataChanged?: () => void) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'welcome',
@@ -44,10 +50,14 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
       created_at: new Date().toISOString()
     }
   ]);
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(() => (handedDraft?.matchId === matchId ? handedDraft.text : ''));
+  useEffect(() => { handedDraft = null; }, []);
   const [isTyping, setIsTyping] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const hasLoadedHistoryRef = useRef(false);
+  const [reads, setReads] = useState(0);
+  /** Reads the stored conversation again: another chat about the same grant may have gone on with it. */
+  const reload = () => { if (!isTyping) setReads((n) => n + 1); };
 
   // Bejelentkezett felhasználó azonosítójának lekérése, hogy a cache kulcsa
   // felhasználónként elkülönüljön (elkerülve a kijelentkezés utáni "átszivárgást")
@@ -93,7 +103,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
       }
     };
     loadHistory();
-  }, [matchId, userId]);
+  }, [matchId, userId, reads]);
 
   // Beszélgetés-előzmény mentése eszközön tárolt cache-be minden változáskor
   useEffect(() => {
@@ -167,6 +177,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
 
       setMessages(prev => [...prev, aiResponse]);
       track('chat_message_sent', { ok: true });
+      if (data?.database_updated === true) onDataChanged?.();
     } catch (err: unknown) {
       logger.error('Chat error details:', err);
       // Only a code, never the text: the message body stays out of the event log (card [G]).
@@ -198,6 +209,7 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     isTyping,
     setIsTyping,
     handleSend,
-    sendText
+    sendText,
+    reload
   };
 }

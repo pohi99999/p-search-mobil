@@ -124,7 +124,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   // returns at the same place, so it stays while the list loads. In a browser the list keeps its place in the tree when
   // the window crosses the limit, so it stays where it was scrolled to.
   const beside = (page: React.ReactElement) => compact && Platform.OS !== 'web' ? page : (
-    <SideMenuLayout current="Home" shown={!compact} navigation={navigation} isPro={isPro} searching={Boolean(searching)} onSearch={failedKind || (loading && !searching) ? undefined : startSearch}>
+    <SideMenuLayout current="Home" shown={!compact} twoColumns navigation={navigation} isPro={isPro} searching={Boolean(searching)} onSearch={failedKind || (loading && !searching) ? undefined : startSearch}>
       {page}
     </SideMenuLayout>
   );

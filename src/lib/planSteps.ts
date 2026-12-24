@@ -1,5 +1,10 @@
 import type { ActionTask } from '../types/database';
 
+/** The question "Segítség" writes beside the plan. The title's own closing mark goes: "…összegyűjtése.?" would be two. */
+export function helpQuestion(title: string): string {
+  return `Hogyan kezdjek hozzá ehhez a lépéshez: ${title.replace(/[\s.,;:!?…]+$/, '')}?`;
+}
+
 /** Where a step of the plan stands on the "Út a beadásig" line. */
 export type StepState = 'done' | 'current' | 'todo';
 

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { track } from '../services/events';
 import { ActionPlan, ActionTask, ActionTaskStatus } from '../types/database';
 import { getErrorMessage, NO_ANSWER_TEXT } from '../utils/error';
+import { logger } from '../utils/logger';
 import { sortTasksByDue } from '../lib/taskDue';
 
 /** Asks the server for the plan; throws the server's Hungarian text where it has one. */
@@ -82,20 +83,32 @@ export const useActionPlan = (businessProfileId?: string) => {
 
   // Only the last read counts: one sent before a plan was saved can answer after the one that has it.
   const lastRead = useRef(0);
+  // Counts the steps' own changes, at their start and at their end: a quiet read that ran beside one may have the old state.
+  const writes = useRef(0);
 
-  const fetchPlansAndTasks = useCallback(async () => {
+  /** `quiet`: the plan on the screen stays while it is read again, and stays as it is if the read fails. */
+  const fetchPlansAndTasks = useCallback(async (quiet = false) => {
     if (!businessProfileId) return;
     const read = ++lastRead.current;
-    setLoading(true);
-    setError(null);
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
+    // 1. Lekérdezzük az akcióterveket a cégprofilhoz
+    const readPlans = () => supabase
+      .from('action_plans')
+      .select('*, action_tasks(*)')
+      .eq('business_profile_id', businessProfileId)
+      .order('created_at', { ascending: false })
+      .order('order_index', { referencedTable: 'action_tasks', ascending: true });
     try {
-      // 1. Lekérdezzük az akcióterveket a cégprofilhoz
-      const { data: plansData, error: plansError } = await supabase
-        .from('action_plans')
-        .select('*, action_tasks(*)')
-        .eq('business_profile_id', businessProfileId)
-        .order('created_at', { ascending: false })
-        .order('order_index', { referencedTable: 'action_tasks', ascending: true });
+      let before = writes.current;
+      let answer = await readPlans();
+      while (quiet && before !== writes.current && read === lastRead.current) {
+        before = writes.current;
+        answer = await readPlans();
+      }
+      const { data: plansData, error: plansError } = answer;
 
       if (read !== lastRead.current) return;
       if (plansError) throw plansError;
@@ -119,14 +132,19 @@ export const useActionPlan = (businessProfileId?: string) => {
         setTasks({});
       }
     } catch (err: unknown) {
-      if (read === lastRead.current) setError(getErrorMessage(err) || 'Hiba történt az akciótervek betöltése során.');
+      if (quiet) logger.warn('The plan could not be read again after the chat:', err);
+      else if (read === lastRead.current) setError(getErrorMessage(err) || 'Hiba történt az akciótervek betöltése során.');
     } finally {
       if (read === lastRead.current) setLoading(false);
     }
   }, [businessProfileId]);
 
+  /** Round 12-24 (D3): the chat beside the plan can close a step; a loading screen in its place would lose the user's place. */
+  const refreshQuietly = useCallback(() => fetchPlansAndTasks(true), [fetchPlansAndTasks]);
+
   const updateTaskStatus = useCallback(async (taskId: string, planId: string, newStatus: ActionTaskStatus) => {
     setError(null);
+    writes.current++;
     try {
       const { error: updateError } = await supabase
         .from('action_tasks')
@@ -150,6 +168,8 @@ export const useActionPlan = (businessProfileId?: string) => {
     } catch (err: unknown) {
       setError(getErrorMessage(err) || 'Nem sikerült frissíteni a feladat állapotát.');
       throw err;
+    } finally {
+      writes.current++;
     }
   }, []);
 
@@ -176,6 +196,7 @@ export const useActionPlan = (businessProfileId?: string) => {
     loading,
     error,
     refetch: fetchPlansAndTasks,
+    refreshQuietly,
     updateTaskStatus,
     generatePlanForMatch,
     isPlanRunning
