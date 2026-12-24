@@ -1,10 +1,10 @@
 // Round 12-10 (Péter 20778): the side menu of a wide browser window, on the four main screens.
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { StyleSheet, Text, useWindowDimensions } from 'react-native';
-import { FULL_MENU_MIN_WIDTH, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
+import { Platform, StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { FULL_MENU_MIN_WIDTH, MENU_ROUTES, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
 import { openFromMenu, TABS, type TabRoute } from '../AppTabBar';
-import { withTabBar } from '../withTabBar';
+import { withSideMenu, withTabBar } from '../withTabBar';
 import { WEB_MAX_CONTENT_WIDTH } from '../WebFrame';
 import { WIDE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../../lib/layoutMode';
 import { LIST_PANE_WIDTH } from '../../screens/HomeScreen';
@@ -82,6 +82,19 @@ describe('SideMenu', () => {
     expect(n.navigate).toHaveBeenCalledWith('FollowedGrants');
   });
 
+  it('beside a screen that is none of the four: no place is marked, and each opens on top of it, so Back returns there', () => {
+    const n = nav();
+    const { t, button } = mount(<SideMenu navigation={n} isPro onSearch={jest.fn()} />);
+    expect(t.root.findAll((x) => x.props['aria-current'] === 'page')).toHaveLength(0);
+    for (const route of ['FollowedGrants', 'DocumentUpload', 'Settings'] as const) {
+      act(() => { button(`menu-${route}`).props.onPress(); });
+      expect(n.navigate).toHaveBeenLastCalledWith(route);
+    }
+    act(() => { button('menu-Home').props.onPress(); });
+    expect(n.popTo).toHaveBeenCalledWith('Home');
+    expect(n.replace).not.toHaveBeenCalled();
+  });
+
   it('narrow under FULL_MENU_MIN_WIDTH, so the details beside the list keep at least 450 px', () => {
     const menuWidth = (w: number) => { windowOf(w); return StyleSheet.flatten(mount(<SideMenu current="Home" navigation={nav()} isPro />).host('side-menu').props.style).minWidth; };
     expect(menuWidth(FULL_MENU_MIN_WIDTH)).toBe(SIDE_MENU_WIDTH);
@@ -134,5 +147,66 @@ describe('withTabBar', () => {
     const { host } = wrapped(route);
     expect(host('app-tab-bar')).toBeDefined();
     expect(host('side-menu')).toBeUndefined();
+  });
+});
+
+// Round 12-24 (D3): the action plan has the menu too, though the menu does not lead to it.
+describe('withSideMenu', () => {
+  const Page = () => <Text testID="page">x</Text>;
+  const wrapped = (n = nav()) => { const Plan = withSideMenu(Page); return mount(<Plan navigation={n as never} />); };
+
+  it('wide: the menu beside the screen in the reading width; its search runs on the home screen', () => {
+    const n = nav();
+    const { host, button } = wrapped(n);
+    expect(host('page')).toBeDefined();
+    expect(host('side-menu')).toBeDefined();
+    expect(StyleSheet.flatten(host('side-menu-page').props.style).maxWidth).toBe(WEB_MAX_CONTENT_WIDTH);
+    act(() => { button('home-search-button').props.onPress(); });
+    expect(n.popTo).toHaveBeenCalledWith('Home', { search: 'idle' });
+  });
+
+  it('compact: the screen alone, without the menu and without the bottom bar it never had', () => {
+    mockMode = 'compact';
+    const { t, host } = wrapped();
+    expect(t.toJSON()).toMatchObject({ props: { testID: 'page' } });
+    expect(host('side-menu')).toBeUndefined();
+    expect(host('app-tab-bar')).toBeUndefined();
+  });
+
+  // Ellenőr, 12-24: another tree on each side of 1024 px started the screen again, with its open dialog and running PDF lost.
+  it.each(['plan', 'Home', 'FollowedGrants', 'DocumentUpload', 'Settings'] as const)('a browser window that crosses the limit, both ways, leaves the screen as it was (%s)', (screen) => {
+    const os = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'web' });
+    try {
+      let mounts = 0;
+      let busy: () => void = () => {};
+      const Working = (_: { navigation: never }) => {
+        const [state, setState] = React.useState('idle');
+        busy = () => setState('busy');
+        React.useEffect(() => { mounts += 1; }, []);
+        return <Text testID="page">{state}</Text>;
+      };
+      const Plan = (screen === 'plan' ? withSideMenu(Working as never) : withTabBar(Working as never, screen)) as React.ComponentType<{ navigation: never }>;
+      const n = nav() as never;
+      const { t, host } = mount(<Plan navigation={n} />);
+      act(() => busy());
+      for (const [mode, menu] of [['compact', false], ['wide', true], ['compact', false]] as const) {
+        mockMode = mode;
+        act(() => { t.update(<Plan navigation={n} />); });
+        // the home screen places its menu itself
+        expect(Boolean(host('side-menu'))).toBe(menu && screen !== 'Home');
+        expect(Boolean(host('app-tab-bar'))).toBe(!menu && screen !== 'plan');
+        expect(host('page').props.children).toBe('busy');
+      }
+      // Narrow: nothing around the screen has a width, a colour or a direction of its own.
+      if (screen !== 'Home') expect(StyleSheet.flatten(host('side-menu-page').props.style)).toEqual({ flex: 1 });
+      expect(mounts).toBe(1);
+    } finally {
+      Object.defineProperty(Platform, 'OS', os);
+    }
+  });
+
+  it('the frame fills the window on the four main screens and the plan, on no other', () => {
+    expect([...MENU_ROUTES].sort()).toEqual(['ActionPlan', 'DocumentUpload', 'FollowedGrants', 'Home', 'Settings']);
   });
 });

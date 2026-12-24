@@ -32,8 +32,8 @@ import { BillingProvider } from './src/context/BillingContext';
 import { ProfileProvider } from './src/context/ProfileContext';
 import { WebNotifier } from './src/components/WebNotifier';
 import { WebFrame } from './src/components/WebFrame';
-import { withTabBar } from './src/components/withTabBar';
-import { TABS } from './src/components/AppTabBar';
+import { withSideMenu, withTabBar } from './src/components/withTabBar';
+import { MENU_ROUTES } from './src/components/SideMenu';
 import { useLayoutMode } from './src/lib/layoutMode';
 import { screenFrameLayout } from './src/components/ScreenFrame';
 
@@ -57,6 +57,7 @@ const HomeTab = withTabBar(HomeScreen, 'Home');
 const FollowedTab = withTabBar(FollowedGrantsScreen, 'FollowedGrants');
 const DocumentsTab = withTabBar(DocumentUploadScreen, 'DocumentUpload');
 const SettingsTab = withTabBar(SettingsScreen, 'Settings');
+const PlanBesideMenu = withSideMenu(ActionPlanScreen);
 
 // The full colour scheme lives in src/config/theme.ts (round 6: no MD3 default purple, the brand blue AA as text).
 const theme = appTheme;
@@ -111,7 +112,7 @@ export default function App() {
         <EmailConfirmationGate>
         {sessionRead ? (
         <NavigationContainer ref={navigationRef} linking={Platform.OS === 'web' ? linking : undefined} theme={navigationTheme} onReady={syncRoute} onStateChange={syncRoute}>
-          <WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && TABS.some((t) => t.route === routeName))}>
+          <WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && MENU_ROUTES.includes(routeName ?? ''))}>
           <Stack.Navigator screenOptions={{ headerShown: false }} screenLayout={screenFrameLayout}>
             {session && session.user ? (
               <>
@@ -121,7 +122,7 @@ export default function App() {
                 <Stack.Screen name="Settings" component={SettingsTab} options={{ title: SCREEN_TITLES.Settings }} />
                 <Stack.Screen name="DocumentUpload" component={DocumentsTab} options={{ title: SCREEN_TITLES.DocumentUpload }} />
                 <Stack.Screen name="GrantDetail" component={GrantDetailScreen} options={{ title: SCREEN_TITLES.GrantDetail }} />
-                <Stack.Screen name="ActionPlan" component={ActionPlanScreen} options={{ title: SCREEN_TITLES.ActionPlan }} />
+                <Stack.Screen name="ActionPlan" component={PlanBesideMenu} options={{ title: SCREEN_TITLES.ActionPlan }} />
                 <Stack.Screen name="CopilotChat" component={CopilotChatScreen} options={{ title: SCREEN_TITLES.CopilotChat }} />
                 <Stack.Screen name="FollowedGrants" component={FollowedTab} options={{ title: SCREEN_TITLES.FollowedGrants }} />
                 <Stack.Screen name="AllGrants" component={AllGrantsScreen} options={{ title: SCREEN_TITLES.AllGrants }} />

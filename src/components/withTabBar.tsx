@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import type { RootStackNavigationProp } from '../types/navigation';
 import { AppTabBar, type TabRoute } from './AppTabBar';
 import { SideMenuLayout } from './SideMenu';
@@ -8,11 +8,11 @@ import { useLayoutMode } from '../lib/layoutMode';
 
 type Navigation = Pick<RootStackNavigationProp, 'reset' | 'navigate' | 'popTo' | 'replace'>;
 
-/** A main screen beside the menu. Its search runs on the home screen: 'idle' starts none beside a running one. */
-function WithSideMenu({ route, navigation, children }: { route: TabRoute; navigation: Navigation; children: React.ReactNode }) {
+/** A screen beside the menu. Its search runs on the home screen: 'idle' starts none beside a running one. */
+function WithSideMenu({ route, navigation, shown, below, children }: { route?: TabRoute; navigation: Navigation; shown: boolean; below?: React.ReactNode; children: React.ReactNode }) {
   const { isPro } = useBilling();
   return (
-    <SideMenuLayout current={route} navigation={navigation} isPro={isPro} onSearch={() => navigation.popTo('Home', { search: 'idle' })}>
+    <SideMenuLayout current={route} shown={shown} below={below} navigation={navigation} isPro={isPro} onSearch={() => navigation.popTo('Home', { search: 'idle' })}>
       {children}
     </SideMenuLayout>
   );
@@ -21,26 +21,40 @@ function WithSideMenu({ route, navigation, children }: { route: TabRoute; naviga
 /**
  * Feature 5: one of the four main screens with the bottom tab bar under it, in the compact layout; on a wide window
  * with the side menu (round 12-10). The bar takes the bottom safe-area inset. The home screen places the menu itself:
- * its button shows the running search.
+ * its button shows the running search. The screen keeps its place in the tree in both layouts (see SideMenuLayout).
  */
 export function withTabBar<P extends { navigation: Navigation }>(Screen: React.ComponentType<P>, route: TabRoute) {
   function WithTabBar(props: P) {
-    const mode = useLayoutMode();
-    if (mode !== 'compact') {
-      if (route === 'Home') return <Screen {...props} />;
-      return <WithSideMenu route={route} navigation={props.navigation}><Screen {...props} /></WithSideMenu>;
+    const wide = useLayoutMode() === 'wide';
+    const tabBar = wide ? null : <AppTabBar current={route} navigation={props.navigation} />;
+    if (route !== 'Home') {
+      return <WithSideMenu route={route} navigation={props.navigation} shown={wide} below={tabBar}><Screen {...props} /></WithSideMenu>;
     }
     return (
       <View style={styles.fill}>
         <View style={styles.fill}>
           <Screen {...props} />
         </View>
-        <AppTabBar current={route} navigation={props.navigation} />
+        {tabBar}
       </View>
     );
   }
   WithTabBar.displayName = `withTabBar(${route})`;
   return WithTabBar;
+}
+
+/**
+ * Round 12-24 (D3, Péter 22213): a screen that is none of the four main ones, with the side menu on a wide window, so
+ * the page does not jump to the middle when it opens. On a phone and in a narrower window it is the screen alone; in a
+ * browser the screen keeps its place in the tree, so it goes on where it was when the window crosses the limit.
+ */
+export function withSideMenu<P extends { navigation: Navigation }>(Screen: React.ComponentType<P>) {
+  function BesideMenu(props: P) {
+    const wide = useLayoutMode() === 'wide';
+    if (!wide && Platform.OS !== 'web') return <Screen {...props} />;
+    return <WithSideMenu navigation={props.navigation} shown={wide}><Screen {...props} /></WithSideMenu>;
+  }
+  return BesideMenu;
 }
 
 const styles = StyleSheet.create({

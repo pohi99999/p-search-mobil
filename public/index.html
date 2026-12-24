@@ -31,6 +31,15 @@
         flex: 1;
       }
     </style>
+    <!-- The scrollbar's room stays, bar or no bar. Coming back to a list, the browser laid it out without the bar first and
+         then with it: the narrower text took one more line, and scroll anchoring put the list 24-26 px lower on every
+         return (Ellenőr, 12-24; Windows-like scrollbars, Chrome). No effect where the bar lies over the page (phones). -->
+    <style id="list-scrollbar">
+      #root [data-testid="home-list"],
+      #root [data-testid="all-grants-list"] {
+        scrollbar-gutter: stable;
+      }
+    </style>
     <!-- Chrome shows a saved password without telling the page: the start of these empty animations does
          (src/hooks/useAutofilled.ts), so the field's label can leave the filled text. -->
     <style id="autofill">
