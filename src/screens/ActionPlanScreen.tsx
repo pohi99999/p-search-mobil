@@ -12,6 +12,7 @@ import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
 import { PlanExclusionBand } from '../components/action-plan/PlanExclusionBand';
 import { usePlanEligibility } from '../hooks/usePlanEligibility';
 import { useProfileGate } from '../hooks/useProfileGate';
+import { storedMatchId } from '../lib/listedGrant';
 import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
 
@@ -24,7 +25,7 @@ export function ActionPlanScreen(props: ActionPlanScreenProps) {
 }
 
 function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
-  const matchId = route?.params?.matchId;
+  const matchId = storedMatchId(route?.params?.matchId);
   // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
   const deadline = route?.params?.deadline;
   const { profile, setProfile, loading: profileLoading } = useProfile();

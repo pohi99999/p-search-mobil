@@ -239,6 +239,21 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     });
   });
 
+  // Card d6969957: a call from the full list has no stored match, so a plan for it can only fail on the server.
+  it('a typed address of a call without a match shows the plans there are, and offers and starts none for that call', async () => {
+    mockPlan = { plans: [], loading: true, error: null };
+    const { tree, navigation, update } = await open({ matchId: 'kiiras-g1', create: true });
+    await update({ loading: false });
+    const labels = tree.root.findAllByType(Button).map((b) => b.props.children);
+    expect(labels).toEqual(['Pályázatok keresése']);
+    expect(tree.root.findAll((n) => n.props.testID === 'ask-copilot-button')).toHaveLength(0);
+    expect(mockGenerate).not.toHaveBeenCalled();
+    await act(async () => { tree.root.findByType(Button).props.onPress(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Home');
+    await update({ plans: [{ id: 'p-1', match_id: 'm-1' }] });
+    expect(mockCard).toHaveBeenCalled();
+  });
+
   it('missing company data are asked first, as with the button', async () => {
     let asked: (() => void) | null = null;
     mockGate = (a) => { asked = a; };

@@ -150,6 +150,20 @@ describe('the Copilot says what it is about (A5)', () => {
     expect(tree.root.findAll((n) => n.props.testID === 'copilot-grant-title')[0].props.children).toBe('Kérdezz a felkészülésről');
   });
 
+  // Card d6969957: a call from the full list has no stored match, so the server could not tell which call is meant.
+  it('a typed address of a call without a match opens the general chat, not one about "a kiválasztott pályázat"', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    const props: any = { route: { params: { matchId: 'kiiras-g1' } }, navigation: { navigate: jest.fn(), goBack: jest.fn() } };
+    await act(async () => { tree = renderer.create(<CopilotChatScreen {...props} />); });
+    mounted.push(tree);
+    expect(tree.root.findAll((n) => n.props.testID === 'copilot-grant-title')[0].props.children).toBe('Kérdezz a felkészülésről');
+    expect(tree.root.findAll((n) => n.props.testID === 'copilot-starters')).toHaveLength(0);
+    expect(supabase.from).not.toHaveBeenCalled();
+    await act(async () => { tree.root.findByType(TextInput).props.onChangeText('Mi kell a beadáshoz?'); });
+    await act(async () => { tree.root.findAll((n) => n.props.accessibilityLabel === 'Üzenet küldése' && typeof n.props.onPress === 'function')[0].props.onPress(); });
+    expect(invoke.mock.calls[0][1].body.match_id).toBeNull();
+  });
+
   it('one name in the header, the greeting, the browser tab and the error; no question asks for a verdict', async () => {
     const { texts } = await open();
     expect(texts()[0]).toBe('Copilot');

@@ -16,6 +16,14 @@ export function listedGrantId(matchId: string): string | null {
   return matchId.startsWith(PREFIX) ? matchId.slice(PREFIX.length) : null;
 }
 
+/**
+ * The match a screen may ask the server about. A typed address can carry a stand-in's id, or none: both mean that no
+ * stored match is chosen.
+ */
+export function storedMatchId(param: string | null | undefined): string | undefined {
+  return param && listedGrantId(param) === null ? param : undefined;
+}
+
 export function isListedOnly(match: { id: string }): boolean {
   return listedGrantId(match.id) !== null;
 }

@@ -4,6 +4,7 @@ import { Text, TextInput, ActivityIndicator, Surface, IconButton } from 'react-n
 import { useProfile } from '../context/ProfileContext';
 import { useCopilotChat, Message } from '../hooks/useCopilotChat';
 import { useMatchGrant } from '../hooks/useMatchGrant';
+import { storedMatchId } from '../lib/listedGrant';
 import { grantDeadline } from '../lib/grantSchedule';
 import { splitBold } from '../lib/inlineBold';
 import { hasDesktopKeyboard, isSubmitEnter } from '../lib/enterKey';
@@ -78,7 +79,7 @@ MessageItem.displayName = 'MessageItem';
 
 export function CopilotChatScreen({ route, navigation }: Props) {
   const { profile } = useProfile();
-  const matchId = route?.params?.matchId || null;
+  const matchId = storedMatchId(route?.params?.matchId) ?? null;
   const flatListRef = useRef<FlatList<Message>>(null);
 
   const {
