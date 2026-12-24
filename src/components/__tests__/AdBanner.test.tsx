@@ -34,7 +34,20 @@ describe('AdBanner', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Platform.OS = 'android';
+    process.env.EXPO_PUBLIC_ADS_ON = 'true';
     mockInsets.bottom = 0;
+  });
+  afterAll(() => { delete process.env.EXPO_PUBLIC_ADS_ON; });
+
+  it('asks for no ad and takes no room while the ads are off, for a free user on Android too', () => {
+    delete process.env.EXPO_PUBLIC_ADS_ON;
+    const onHeightChange = jest.fn();
+    jest.spyOn(BillingContext, 'useBilling').mockReturnValue({ isPro: false } as never);
+    let root: renderer.ReactTestRenderer | undefined;
+    act(() => { root = renderer.create(<AdBanner onHeightChange={onHeightChange} />); });
+    expect(root!.toJSON()).toBeNull();
+    expect(BannerAd).not.toHaveBeenCalled();
+    expect(onHeightChange).toHaveBeenLastCalledWith(0);
   });
 
   it('renders nothing on non-android (web/iOS)', () => {
