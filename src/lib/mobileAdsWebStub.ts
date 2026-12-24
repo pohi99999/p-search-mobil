@@ -6,8 +6,8 @@
 // actually used by the app (App.tsx, AdBanner.tsx, HomeScreen.tsx,
 // useInterstitialAd.ts) so ads simply no-op on web instead of breaking the
 // Metro web bundle. It is wired in via metro.config.js's resolver, which
-// redirects `react-native-google-mobile-ads` imports to this file only when
-// bundling for the "web" platform.
+// redirects `react-native-google-mobile-ads` imports to this file when
+// bundling for the "web" platform, and for a phone while the ads are off.
 
 export const BannerAdSize = {
   BANNER: 'BANNER',

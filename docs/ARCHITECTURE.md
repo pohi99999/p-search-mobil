@@ -506,7 +506,8 @@ from the code.
 
 ### 4.2 AdMob
 - **Off by default:** `adsOn()` (src/config/ads.ts) is true only on Android with `EXPO_PUBLIC_ADS_ON=true`. Off, the SDK is
-  not started, no ad is requested, and no text promises an ad-free Pro.
+  not started, no ad is requested, no text promises an ad-free Pro, and the package holds neither the SDK nor its
+  permissions (app.config.js, package.json `expo.autolinking`, metro.config.js; the way back: RELEASE_CHECKLIST.md, section 4).
 - **Dependency:** `react-native-google-mobile-ads` (package.json:27).
 - **Config plugin:** Android app ID set in app.json:36-40.
 - **SDK init:** App.tsx:51-52.

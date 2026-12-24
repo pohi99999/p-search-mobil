@@ -34,7 +34,15 @@ Ez a lépéssorozat pontosan azokat a hibákat fogja meg, amik a 2026-08-13-i au
 
 - [ ] `app.json` és `eas.json` bundle ID / package neve egyezzen a Play Console-ban látottal.
 - [ ] Android keystore/signing credential megvan az EAS projektben (`npx eas credentials`).
-- [ ] Hirdetés: `EXPO_PUBLIC_ADS_ON` csak hozzájárulás-kérővel (UMP, a73cda82) lehet `true`.
+- [ ] Hirdetés: `EXPO_PUBLIC_ADS_ON` csak hozzájárulás-kérővel (UMP, a73cda82) lehet `true`. Nélküle a hirdetési SDK, a beállításai és az engedélyei
+  sincsenek a csomagban. A visszakapcsolás egy PR-ban, együtt:
+  1. a hozzájárulás-kérő kész (a73cda82), és az `app.json` `androidAppId`-ja a saját AdMob-azonosító, nem a Google mintája;
+  2. `EXPO_PUBLIC_ADS_ON=true` az `eas.json` production profiljában, és a `react-native-google-mobile-ads` kikerül a `package.json`
+     `expo.autolinking.android.exclude` listájából. A kettő együtt hozza vissza az SDK-t, a beállításait és a négy hirdetési engedélyt; ha csak az
+     egyik változik, az `app.config.js` hibával megállítja a buildet. Az `ads-switch` tesztben a kikapcsolt állapotot rögzítő sorok ekkor íródnak át;
+  3. a feltöltés előtt a Play Console hirdetésazonosító-nyilatkozata, a "Hirdetések" kérdés, az adatbiztonsági űrlap és az adatvédelmi tájékoztató
+     is a hirdetéses állapotot írja le.
+- [ ] Engedélyek: a kész `.aab` jegyzékében nincs a tiltott engedélyek közül egy sem (`npx expo config --type public`, `blockedPermissions`).
 - [ ] Production AdMob és RevenueCat kulcsok be vannak-e állítva (nem teszt/placeholder értékek) — ellenőrizd `.env`-ben és/vagy EAS secrets-ben.
 - [ ] `npx eas build --platform android --profile production` — sikeres build.
 - [ ] `npx eas submit --platform android` — sikeres submit a megfelelő Play Store track-re.
