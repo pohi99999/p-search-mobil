@@ -6,7 +6,8 @@ import { CopilotChatScreen } from '../CopilotChatScreen';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
 
-jest.mock('../../hooks/useMatchGrant', () => ({ useMatchGrant: () => null }));
+jest.mock('../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../hooks/useMatchGrant',() => ({ useMatchGrant: () => null }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: jest.fn(), navigate: jest.fn() }), useRoute: () => ({ params: undefined }) }));
 jest.mock('../../context/BillingContext', () => ({
   useBilling: () => ({ packages: [], purchasePackage: jest.fn(), restorePurchases: jest.fn(), isLoading: false, isPro: false }),

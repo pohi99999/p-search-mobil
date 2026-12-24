@@ -3,6 +3,7 @@ import { View, StyleSheet, FlatList, Pressable, type TextInput as NativeTextInpu
 import { Text, TextInput, ActivityIndicator, Surface } from 'react-native-paper';
 import { useCopilotChat, Message } from '../../hooks/useCopilotChat';
 import { AboutProButton } from '../AboutProButton';
+import { AiReport } from '../AiReport';
 import { splitBold } from '../../lib/inlineBold';
 import { hasDesktopKeyboard, isSubmitEnter } from '../../lib/enterKey';
 import { BRAND_BLUE } from '../../config/brand';
@@ -14,9 +15,11 @@ import { tokens } from '../../config/tokens';
  */
 export const STARTER_QUESTIONS = ['Milyen feltételeknek kell megfelelnem?', 'Milyen iratok kellenek?', 'Mennyi önerő kell?'];
 
-const MessageItem = React.memo(({ item, docked, onAboutPro }: { item: Message; docked: boolean; onAboutPro?: () => void }) => {
+const MessageItem = React.memo(({ item, docked, matchId, onAboutPro }: { item: Message; docked: boolean; matchId: string | null; onAboutPro?: () => void }) => {
   const isUser = item.sender === 'user';
   const isError = item.id.startsWith('err-');
+  // The greeting and the error messages are the app's own words, not the AI's.
+  const canReport = !isUser && !isError && item.id !== 'welcome';
 
   return (
     <View style={[
@@ -60,13 +63,19 @@ const MessageItem = React.memo(({ item, docked, onAboutPro }: { item: Message; d
           </View>
         )}
 
-        <Text style={[
-          styles.timestampText,
-          isUser ? styles.userTimestamp : styles.aiTimestamp,
-          docked && isUser && styles.userTimestampDocked
-        ]}>
-          {new Date(item.created_at).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' })}
-        </Text>
+        <View style={canReport ? styles.answerFoot : null}>
+          {canReport ? (
+            <AiReport subject={{ surface: 'copilot', text: item.text, matchId }} style={styles.report} />
+          ) : null}
+          <Text style={[
+            styles.timestampText,
+            isUser ? styles.userTimestamp : styles.aiTimestamp,
+            docked && isUser && styles.userTimestampDocked,
+            canReport && styles.timestampInRow,
+          ]}>
+            {new Date(item.created_at).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' })}
+          </Text>
+        </View>
       </Surface>
     </View>
   );
@@ -156,7 +165,7 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
         ref={flatListRef}
         data={messages}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <MessageItem item={item} docked={docked} onAboutPro={onAboutPro} />}
+        renderItem={({ item }) => <MessageItem item={item} docked={docked} matchId={matchId} onAboutPro={onAboutPro} />}
         contentContainerStyle={styles.listContent}
         ListFooterComponent={
           isTyping ? (
@@ -299,10 +308,26 @@ const styles = StyleSheet.create({
   errorText: {
     color: tokens.bad,
   },
+  // The button is 44 px tall; the margin lets it use the bubble's own bottom padding.
+  answerFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: -10,
+  },
+  // Its icon starts where the answer's text does.
+  report: {
+    marginLeft: -8,
+  },
   timestampText: {
     fontSize: 12,
     marginTop: 4,
     alignSelf: 'flex-end',
+  },
+  timestampInRow: {
+    alignSelf: 'center',
+    marginTop: 0,
   },
   userTimestamp: {
     color: tokens.onFill,

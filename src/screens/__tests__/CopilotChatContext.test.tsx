@@ -7,6 +7,7 @@ import renderer, { act } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text, TextInput } from 'react-native-paper';
 import { CopilotChatScreen } from '../CopilotChatScreen';
+import { AiReport } from '../../components/AiReport';
 import { STARTER_QUESTIONS } from '../../components/copilot/CopilotPanel';
 import { COPILOT_WELCOME } from '../../hooks/useCopilotChat';
 import { SCREEN_TITLES } from '../../config/screenTitles';
@@ -219,5 +220,21 @@ describe('the Copilot says what it is about (A5)', () => {
     expect(StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style).minHeight).toBeGreaterThanOrEqual(44);
     expect(contrastRatio(tokens.accentInk, tokens.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.accentInk, tokens.surface2)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('every answer of the AI can be reported, and only those: not the greeting, the user\'s words or an error (Marveen 13740)', async () => {
+    const at = '2026-12-01T10:00:00.000Z';
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(JSON.stringify([
+      { id: 'welcome', text: COPILOT_WELCOME, sender: 'ai', created_at: at },
+      { id: 'q', text: 'Kérdés', sender: 'user', created_at: at },
+      { id: 'a1', text: 'Első válasz', sender: 'ai', created_at: at },
+      { id: 'err-1', text: 'Hiba történt', sender: 'ai', created_at: at },
+      { id: 'a2', text: 'Második válasz', sender: 'ai', created_at: at },
+    ]));
+    const { tree } = await open();
+    expect(tree.root.findAllByType(AiReport).map((r) => r.props.subject)).toEqual([
+      { surface: 'copilot', text: 'Első válasz', matchId: 'm-1' },
+      { surface: 'copilot', text: 'Második válasz', matchId: 'm-1' },
+    ]);
   });
 });

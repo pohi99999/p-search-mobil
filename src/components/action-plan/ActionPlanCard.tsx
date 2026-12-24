@@ -6,6 +6,7 @@ import { ActionPlan, ActionTask, ActionTaskStatus, BusinessProfile } from '../..
 import { generateAndSharePDF } from '../../utils/documentGenerator';
 import { logger } from '../../utils/logger';
 import { errorCode, track } from '../../services/events';
+import { AiReport } from '../AiReport';
 import { TaskItem } from './TaskItem';
 import { useProfileGate } from '../../hooks/useProfileGate';
 import { exclusionReasonOfMatch } from '../../lib/matchExclusionReason';
@@ -202,6 +203,12 @@ export function ActionPlanCard({
           {pdfLoading ? 'Generálás...' : plan.ai_context?.generated_document_html ? 'Újragenerálás' : 'PDF készítése'}
         </Button>
       </View>
+      <View style={styles.reports}>
+        <AiReport subject={{ surface: 'action_plan', planId: plan.id, matchId: plan.match_id }} />
+        {plan.ai_context?.generated_document_html ? (
+          <AiReport subject={{ surface: 'document', planId: plan.id, matchId: plan.match_id }} />
+        ) : null}
+      </View>
       <Text variant="bodySmall" style={styles.created}>
         Létrehozva: {new Date(plan.created_at).toLocaleDateString('hu-HU')}
       </Text>
@@ -275,6 +282,12 @@ const styles = StyleSheet.create({
   },
   pdfButton: {
     borderRadius: 12,
+  },
+  reports: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 8,
+    marginLeft: -8,
   },
   created: {
     color: tokens.ink3,
