@@ -7,8 +7,9 @@ import { FlatList } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ALL_GRANTS_NONE, AllGrantsScreen } from '../AllGrantsScreen';
+import { ALL_GRANTS_NONE, AllGrantsScreen, OTHER_CALLS_NOTE, OTHER_CALLS_TITLE } from '../AllGrantsScreen';
 import { GrantDetailScreen, NOT_A_MATCH } from '../GrantDetailScreen';
+import { MatchListControls } from '../../components/home/MatchListControls';
 import { NO_SCORE } from '../../components/MatchCard';
 import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
@@ -207,6 +208,83 @@ describe('the full list of open calls', () => {
     mockFailing = null;
     await press('all-grants-retry');
     expect(listed()).toHaveLength(3);
+  });
+});
+
+describe('the calls a company cannot apply to (card b560b412)', () => {
+  const STATE = 'non-profit szervezet államháztartáson belül, költségvetési szerv';
+  const heading = () => tree!.root.findAll((n) => n.props.testID === 'all-grants-others' && typeof n.type === 'string');
+  /** The titles and the heading in the order they are drawn. */
+  const drawn = () => texts().split(' | ').filter((t) => t === OTHER_CALLS_TITLE || mockTables.grants.some((g) => g.title === t));
+
+  beforeEach(() => {
+    mockTables.grants.push(
+      grant('state', 'Vízumrendszer fejlesztése', 5, { eligibility_criteria: STATE, description: 'Gépek a határra.' }),
+      grant('frame', 'Hitelprogram - technikai felhívás', 400, { eligibility_criteria: 'kisvállalkozás' }),
+    );
+  });
+
+  it('stand at the end under their own heading, though one closes first; nothing is left out', async () => {
+    await showList();
+    expect(listed()).toEqual(['soon', 'late', 'none', 'state', 'frame']);
+    expect(drawn()).toEqual(['Innovációs felhívás', 'Beruházási hitel', 'Határidő nélküli hitel', OTHER_CALLS_TITLE, 'Vízumrendszer fejlesztése', 'Hitelprogram - technikai felhívás']);
+    expect(heading()).toHaveLength(1);
+    expect(texts()).toContain(OTHER_CALLS_NOTE);
+  });
+
+  it('are not in the number, here or on the home screen, and the two are the same', async () => {
+    await showList();
+    expect(texts()).toContain('3 találat');
+    expect((await fetchGrantFreshness())?.openCount).toBe(3);
+  });
+
+  it('nor in the numbers of the kind filter, which filters both parts', async () => {
+    await showList();
+    const filter = () => tree!.root.findByType(MatchListControls).props;
+    expect(filter().kinds.map((k: Row) => [k.kind, k.count])).toEqual([['grant', 1], ['loan', 2]]);
+    await act(async () => filter().onKind('loan'));
+    expect(listed()).toEqual(['late', 'none', 'state', 'frame']);
+  });
+
+  it('a call moves over when the source changes who it is for, and both numbers follow', async () => {
+    mockTables.grants[0].eligibility_criteria = STATE;
+    await showList();
+    expect(listed()).toEqual(['soon', 'none', 'state', 'late', 'frame']);
+    expect(texts()).toContain('2 találat');
+    expect((await fetchGrantFreshness())?.openCount).toBe(2);
+  });
+
+  it('the search and the filters look in both parts, and the order is the same in both', async () => {
+    await showList();
+    await type('gép');
+    expect(listed()).toEqual(['late', 'state']);
+    expect(texts()).toContain('1 találat a 3 közül');
+    await type('vízum');
+    // Found only among the others: the heading stands alone, and it is not "nothing found".
+    expect(listed()).toEqual(['state']);
+    expect(heading()).toHaveLength(1);
+    expect(texts()).not.toContain(ALL_GRANTS_NONE);
+    await type('');
+    await press('all-grants-within-30');
+    expect(listed()).toEqual(['soon', 'state']);
+  });
+
+  it('no heading when nothing stands under it', async () => {
+    await showList();
+    await type('innovációs');
+    expect(listed()).toEqual(['soon']);
+    expect(heading()).toHaveLength(0);
+  });
+
+  it('a submission window with its own amount does not part the list from the number', async () => {
+    mockTables.grants.push(grant('member', 'Klaszter minősítés', 90, { source_url: 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=GINOP_PLUSZ-2.1.3-24' }));
+    mockTables.grant_windows = [
+      { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '1. szakasz', opens_at: inDays(-30), closes_at: inDays(5), amount_min: 1_000_000, amount_max: 5_000_000, checked_on: '2026-12-10' },
+    ];
+    await showList();
+    expect(listed().slice(0, 3)).toEqual(['soon', 'late', 'none']);
+    expect(listed()).toContain('member');
+    expect((await fetchGrantFreshness())?.openCount).toBe(3);
   });
 });
 
