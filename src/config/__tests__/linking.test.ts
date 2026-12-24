@@ -28,6 +28,27 @@ describe('web addresses', () => {
     expect(Object.values(SCREEN_PATHS).map((p) => p.split('/')[0]).filter((p) => taken.includes(p))).toEqual([]);
   });
 
+  // Measured live on 2026-12-24: every address but "/" was a 404 when opened or refreshed. With cleanUrls the host serves
+  // index.html as "/" only, and a rewrite to "/index.html" found nothing.
+  it('the host serves the app at every address, and no page in place of a missing file', () => {
+    const host = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'vercel.json'), 'utf8')) as {
+      cleanUrls: boolean;
+      rewrites: { source: string; destination: string }[];
+    };
+    expect(host.cleanUrls).toBe(true);
+    expect(host.rewrites.map((r) => r.destination)).toEqual(['/']);
+    const served = (path: string) => new RegExp(`^${host.rewrites[0].source}$`).test(path);
+    const addresses = Object.values(SCREEN_PATHS).flatMap((p) => {
+      const [screen, param] = p.split('/');
+      return param ? [`/${screen}`, `/${screen}/${ID}`, `/${screen}/kiiras-${ID}`] : [`/${screen}`];
+    });
+    expect(addresses).toContain(`/akcioterv/${ID}`);
+    expect(addresses.filter((p) => !served(p))).toEqual([]);
+    // A script asked for by a page opened before a release: HTML in its place would break the page without a word.
+    const files = ['/_expo/static/js/web/index-0.js', '/_expo/static/js/web/index-0', '/assets/node_modules/x/icon.png', '/favicon.ico', '/robots.txt'];
+    expect(files.filter(served)).toEqual([]);
+  });
+
   it('a screen opened from its address has the home screen under it, so its back arrow works', () => {
     expect(routesOf('/')).toEqual([HOME]);
     expect(routesOf('/beallitasok')).toEqual([HOME, { name: 'Settings' }]);
