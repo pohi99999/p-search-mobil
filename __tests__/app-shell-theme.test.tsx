@@ -68,6 +68,18 @@ describe('the frame around the screens', () => {
     lists.forEach((id, i) => expect(screens[i]).toContain(`testID="${id}"`));
   });
 
+  // Measured in Chrome (12-24); here only that neither of the two clipped boxes is left out again.
+  it('the web shell lets the accent of a capital show over a field\'s label', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const rule = html.match(/<style id="field-labels">([^{]*)\{([^}]*)\}/);
+    expect(rule?.[1].split(',').map((s) => s.trim())).toEqual([
+      '#root [data-testid$="-label-active"]',
+      '#root [data-testid$="-label-inactive"]',
+      '#root div:has(> div > div > [data-testid$="-label-active"])',
+    ]);
+    expect(rule?.[2].replace(/\s+/g, ' ').trim()).toBe('overflow: clip; overflow-clip-margin: 4px;');
+  });
+
   it('the web shell paints the page colour (tokens.bg) before the app runs', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
     const rule = html.match(/html,\s*body\s*\{([^}]*)\}/);

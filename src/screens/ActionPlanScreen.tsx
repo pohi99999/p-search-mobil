@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, Button, Surface, Snackbar, ActivityIndicator, IconButton } from 'react-native-paper';
+import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { ActionTask, ActionTaskStatus } from '../types/database';
@@ -9,6 +10,7 @@ import { useInterstitialAd } from '../hooks/useInterstitialAd';
 import type { ActionPlanScreenProps } from "../types/navigation";
 import { logger } from '../utils/logger';
 import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
+import { AboutProButton } from '../components/AboutProButton';
 import { PlanExclusionBand } from '../components/action-plan/PlanExclusionBand';
 import { usePlanEligibility } from '../hooks/usePlanEligibility';
 import { useProfileGate } from '../hooks/useProfileGate';
@@ -21,6 +23,9 @@ import { handDraft } from '../hooks/useCopilotChat';
 import { useMatchGrant } from '../hooks/useMatchGrant';
 import { useLayoutMode } from '../lib/layoutMode';
 import { helpQuestion } from '../lib/planSteps';
+
+/** Under the empty list of plans, on a free account. */
+export const PLAN_IS_PRO = 'Akcióterv a P-Search Pro előfizetéssel készíthető.';
 
 /**
  * One state per grant: the navigator may give the open screen another grant (popTo, a link), and the progress, the
@@ -39,6 +44,9 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const grant = useMatchGrant(wide && matchId && !givenDeadline ? matchId : null);
   const deadline = givenDeadline ?? grant?.deadline;
   const { profile, setProfile, loading: profileLoading } = useProfile();
+  // Free only once the billing has answered: it starts as "not Pro" on every account.
+  const { isPro, isLoading: billingLoading } = useBilling();
+  const free = !isPro && !billingLoading;
   const [pdfLoading, setPdfLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
@@ -186,7 +194,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
           <View style={styles.chatHeader}>
             <Text role="heading" aria-level={2} variant="titleMedium" style={styles.chatTitle}>Copilot</Text>
           </View>
-          <CopilotPanel ref={chat} matchId={matchId} profileId={profile.id} docked shown={docked} onDataChanged={refreshQuietly} />
+          <CopilotPanel ref={chat} matchId={matchId} profileId={profile.id} docked shown={docked} onAboutPro={free ? () => openPaywall(matchId) : undefined} onDataChanged={refreshQuietly} />
         </View>
       ) : null}
     </View>
@@ -283,6 +291,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                 <Button
                   mode="contained"
                   style={styles.primaryButton}
+                  contentStyle={styles.target44}
                   onPress={createPlan}
                 >
                   Akcióterv készítése
@@ -296,10 +305,12 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
               </Text>
               <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                 Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
+                {free ? ` ${PLAN_IS_PRO}` : null}
               </Text>
-              <Button mode="contained" style={styles.primaryButton} onPress={() => navigation.navigate('Home')}>
+              <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => navigation.navigate('Home')}>
                 Pályázatok keresése
               </Button>
+              {free ? <AboutProButton onPress={() => openPaywall()} testID="action-plan-about-pro" /> : null}
             </>
           )}
         </View>

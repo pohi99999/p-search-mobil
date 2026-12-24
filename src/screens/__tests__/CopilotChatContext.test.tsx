@@ -17,6 +17,8 @@ import { contrastRatio } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn().mockResolvedValue(undefined) }));
+const mockBilling = { isPro: false, isLoading: false };
+jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => ({ profile: { id: 'bp-1' } }) }));
 jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 const mockSingle = jest.fn();
@@ -41,10 +43,41 @@ async function open() {
   const texts = () => tree.root.findAllByType(Text).map((t) => [t.props.children].flat(3).filter((c: unknown) => typeof c === 'string').join(''));
   const byId = (id: string) => tree.root.findAll((n) => n.props.testID === id);
   const question = (q: string) => tree.root.findAll((n) => n.props.accessibilityLabel === `Kérdés küldése: ${q}` && typeof n.props.onPress === 'function')[0];
-  return { tree, texts, byId, question };
+  return { tree, texts, byId, question, navigate: props.navigation.navigate as jest.Mock };
 }
 
 describe('the Copilot says what it is about (A5)', () => {
+  // Ellenőr's walkthrough, 12-24: "Holnap újra kérdezhetsz" had no way to the Pro, which has no daily limit.
+  describe('the message about the used-up day', () => {
+    const limit = { data: null, error: { context: { status: 403, json: async () => ({ code: 'chat_daily_limit', error: 'Sajnálom, a mai napra elérted a Copilot-üzenetek keretét (5). Holnap újra kérdezhetsz.' }) } } };
+    afterEach(() => Object.assign(mockBilling, { isPro: false, isLoading: false }));
+
+    it('leads a free account to what the Pro gives', async () => {
+      invoke.mockResolvedValue(limit);
+      const { question, texts, byId, navigate } = await open();
+      await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+      expect(texts().join(' ')).toContain('Holnap újra kérdezhetsz.');
+      act(() => { byId('copilot-about-pro')[0].props.onPress(); });
+      expect(navigate).toHaveBeenCalledWith('Paywall');
+    });
+
+    it.each([['a Pro account', { isPro: true, isLoading: false }], ['an account not known yet', { isPro: false, isLoading: true }]])('has no such button on %s', async (_name, billing) => {
+      Object.assign(mockBilling, billing);
+      invoke.mockResolvedValue(limit);
+      const { question, texts, byId } = await open();
+      await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+      expect(texts().join(' ')).toContain('Holnap újra kérdezhetsz.');
+      expect(byId('copilot-about-pro')).toHaveLength(0);
+    });
+
+    it('any other failure has none', async () => {
+      invoke.mockResolvedValue({ data: null, error: { context: { status: 503, json: async () => ({ code: 'gemini_busy', error: 'A Copilot most túlterhelt.' }) } } });
+      const { question, byId } = await open();
+      await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+      expect(byId('copilot-about-pro')).toHaveLength(0);
+    });
+  });
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 11, 10, 12));

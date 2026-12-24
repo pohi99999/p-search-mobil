@@ -12,6 +12,8 @@ export interface Message {
   sender: 'user' | 'ai';
   created_at: string;
   sources?: string[];
+  /** The free day's messages are used up: the Pro has no such limit. */
+  dailyLimit?: true;
 }
 
 export const MAX_HISTORY_MESSAGES = 50;
@@ -223,7 +225,8 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
         id: newMessageId('err-'),
         text: errorMessageText,
         sender: 'ai',
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
+        ...(capHit ? { dailyLimit: true as const } : {})
       };
       say(errorMessage);
     } finally {

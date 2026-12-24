@@ -5,7 +5,8 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button, Snackbar } from 'react-native-paper';
-import { ActionPlanScreen } from '../ActionPlanScreen';
+import { ActionPlanScreen, PLAN_IS_PRO } from '../ActionPlanScreen';
+import { ABOUT_PRO } from '../../components/AboutProButton';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 
 jest.mock('../../hooks/usePlanEligibility', () => ({ usePlanEligibility: () => () => null }));
@@ -18,6 +19,8 @@ jest.mock('../../hooks/useActionPlan', () => ({
 }));
 // one object for every render, as the real context gives
 const mockProfile = { profile: { id: 'bp-1' }, loading: false };
+const mockBilling = { isPro: false, isLoading: false };
+jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => mockProfile }));
 let mockGate: (action: () => void) => void;
 jest.mock('../../hooks/useProfileGate', () => ({ useProfileGate: () => ({ gate: (a: () => void) => mockGate(a), dialog: null }) }));
@@ -57,6 +60,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     mockGenerate.mockResolvedValue(undefined);
     mockRunning.mockReturnValue(false);
     mockGate = (a) => a();
+    Object.assign(mockBilling, { isPro: false, isLoading: false });
     // the first render of the real hook: nothing read yet, and nothing loading yet either
     mockPlan = { plans: [], loading: false, error: null };
   });
@@ -245,13 +249,32 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     const { tree, navigation, update } = await open({ matchId: 'kiiras-g1', create: true });
     await update({ loading: false });
     const labels = tree.root.findAllByType(Button).map((b) => b.props.children);
-    expect(labels).toEqual(['Pályázatok keresése']);
+    expect(labels).toEqual(['Pályázatok keresése', ABOUT_PRO]);
     expect(tree.root.findAll((n) => n.props.testID === 'ask-copilot-button')).toHaveLength(0);
     expect(mockGenerate).not.toHaveBeenCalled();
-    await act(async () => { tree.root.findByType(Button).props.onPress(); });
+    await act(async () => { tree.root.findAllByType(Button)[0].props.onPress(); });
     expect(navigation.navigate).toHaveBeenCalledWith('Home');
     await update({ plans: [{ id: 'p-1', match_id: 'm-1' }] });
     expect(mockCard).toHaveBeenCalled();
+  });
+
+  // Ellenőr's walkthrough, 12-24: the empty list promised a plan to a free account without a word about the Pro.
+  it('the empty list tells a free account that a plan is Pro, and leads there', async () => {
+    mockPlan = { plans: [], loading: true, error: null };
+    const { tree, navigation, update } = await open({});
+    await update({ loading: false });
+    expect(JSON.stringify(tree.toJSON())).toContain(PLAN_IS_PRO);
+    await act(async () => { tree.root.findAll((n) => n.props.testID === 'action-plan-about-pro')[0].props.onPress(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: undefined, deadline: null });
+  });
+
+  it.each([['a Pro account', { isPro: true, isLoading: false }], ['an account not known yet', { isPro: false, isLoading: true }]])('the empty list says nothing of it to %s', async (_name, billing) => {
+    Object.assign(mockBilling, billing);
+    mockPlan = { plans: [], loading: true, error: null };
+    const { tree, update } = await open({});
+    await update({ loading: false });
+    expect(tree.root.findAllByType(Button).map((b) => b.props.children)).toEqual(['Pályázatok keresése']);
+    expect(JSON.stringify(tree.toJSON())).not.toContain(PLAN_IS_PRO);
   });
 
   it('missing company data are asked first, as with the button', async () => {

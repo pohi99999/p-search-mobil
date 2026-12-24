@@ -58,7 +58,10 @@ const HomeTab = withTabBar(HomeScreen, 'Home');
 const FollowedTab = withTabBar(FollowedGrantsScreen, 'FollowedGrants');
 const DocumentsTab = withTabBar(DocumentUploadScreen, 'DocumentUpload');
 const SettingsTab = withTabBar(SettingsScreen, 'Settings');
-const PlanBesideMenu = withSideMenu(ActionPlanScreen);
+const PlanBesideMenu = withSideMenu(ActionPlanScreen, true);
+const ChatBesideMenu = withSideMenu(CopilotChatScreen);
+const AllGrantsBesideMenu = withSideMenu(AllGrantsScreen);
+const PaywallBesideMenu = withSideMenu(PaywallScreen);
 
 // The full colour scheme lives in src/config/theme.ts (round 6: no MD3 default purple, the brand blue AA as text).
 const theme = appTheme;
@@ -121,14 +124,14 @@ export default function App() {
               <>
                 <Stack.Screen name="Home" component={HomeTab} options={{ title: SCREEN_TITLES.Home }} />
                 <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ title: SCREEN_TITLES.Onboarding }} />
-                <Stack.Screen name="Paywall" component={PaywallScreen} options={{ presentation: 'modal', title: SCREEN_TITLES.Paywall }} />
+                <Stack.Screen name="Paywall" component={PaywallBesideMenu} options={{ presentation: 'modal', title: SCREEN_TITLES.Paywall }} />
                 <Stack.Screen name="Settings" component={SettingsTab} options={{ title: SCREEN_TITLES.Settings }} />
                 <Stack.Screen name="DocumentUpload" component={DocumentsTab} options={{ title: SCREEN_TITLES.DocumentUpload }} />
                 <Stack.Screen name="GrantDetail" component={GrantDetailScreen} options={{ title: SCREEN_TITLES.GrantDetail }} />
                 <Stack.Screen name="ActionPlan" component={PlanBesideMenu} options={{ title: SCREEN_TITLES.ActionPlan }} />
-                <Stack.Screen name="CopilotChat" component={CopilotChatScreen} options={{ title: SCREEN_TITLES.CopilotChat }} />
+                <Stack.Screen name="CopilotChat" component={ChatBesideMenu} options={{ title: SCREEN_TITLES.CopilotChat }} />
                 <Stack.Screen name="FollowedGrants" component={FollowedTab} options={{ title: SCREEN_TITLES.FollowedGrants }} />
-                <Stack.Screen name="AllGrants" component={AllGrantsScreen} options={{ title: SCREEN_TITLES.AllGrants }} />
+                <Stack.Screen name="AllGrants" component={AllGrantsBesideMenu} options={{ title: SCREEN_TITLES.AllGrants }} />
               </>
             ) : (
               // Its own layout: the night-blue panel runs up behind the status bar, so the screen takes the inset itself.

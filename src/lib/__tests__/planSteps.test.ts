@@ -25,13 +25,13 @@ describe('stepStates (B) Idővonal, PR 4)', () => {
 
 describe('helpQuestion', () => {
   it.each([
-    ['Iratok összegyűjtése', 'Iratok összegyűjtése?'],
-    ['Iratok összegyűjtése.', 'Iratok összegyűjtése?'],
-    ['Megvan minden irat?', 'Megvan minden irat?'],
-    ['Iratok összegyűjtése... ', 'Iratok összegyűjtése?'],
-    ['Beadás (e-papír)', 'Beadás (e-papír)?'],
-    ['1. kör: iratok', '1. kör: iratok?'],
-  ])('"%s" gets exactly one mark at the end', (title, end) => {
+    ['Iratok összegyűjtése', '„Iratok összegyűjtése”?'],
+    ['Iratok összegyűjtése.', '„Iratok összegyűjtése”?'],
+    ['Megvan minden irat?', '„Megvan minden irat”?'],
+    ['Iratok összegyűjtése... ', '„Iratok összegyűjtése”?'],
+    ['Beadás (e-papír)', '„Beadás (e-papír)”?'],
+    ['1. kör: iratok', '„1. kör: iratok”?'],
+  ])('"%s" stands in quotes, with exactly one mark at the end', (title, end) => {
     expect(helpQuestion(title)).toBe(`Hogyan kezdjek hozzá ehhez a lépéshez: ${end}`);
   });
 });

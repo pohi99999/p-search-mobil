@@ -24,7 +24,7 @@ export const SIDE_RAIL_WIDTH = 88;
 export const FULL_MENU_MIN_WIDTH = 1200;
 
 /** The screens with the menu beside them on a wide window; the web frame gives them the whole window. */
-export const MENU_ROUTES: readonly string[] = [...TABS.map((t) => t.route), 'ActionPlan'];
+export const MENU_ROUTES: readonly string[] = [...TABS.map((t) => t.route), 'ActionPlan', 'CopilotChat', 'AllGrants', 'Paywall'];
 
 interface Props {
   /** The place the open screen is; none beside a screen the menu does not lead to (the action plan). */

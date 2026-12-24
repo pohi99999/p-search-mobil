@@ -6,6 +6,7 @@ import { CopilotChatScreen } from '../CopilotChatScreen';
 import { tokens } from '../../config/tokens';
 
 jest.mock('../../hooks/useMatchGrant', () => ({ useMatchGrant: () => null }));
+jest.mock('../../context/BillingContext', () => ({ useBilling: () => ({ isPro: false, isLoading: false }) }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => ({ profile: { id: 'bp1' } }) }));
 jest.mock('../../hooks/useCopilotChat', () => ({
   useCopilotChat: () => ({

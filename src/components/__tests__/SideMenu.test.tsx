@@ -153,16 +153,20 @@ describe('withTabBar', () => {
 // Round 12-24 (D3): the action plan has the menu too, though the menu does not lead to it.
 describe('withSideMenu', () => {
   const Page = () => <Text testID="page">x</Text>;
-  const wrapped = (n = nav()) => { const Plan = withSideMenu(Page); return mount(<Plan navigation={n as never} />); };
+  const wrapped = (n = nav(), twoColumns?: boolean) => { const Plan = withSideMenu(Page, twoColumns); return mount(<Plan navigation={n as never} />); };
 
-  it('wide: the menu beside the screen, with room for two columns; its search runs on the home screen', () => {
+  it('wide: the menu beside the screen, in the reading width; its search runs on the home screen', () => {
     const n = nav();
     const { host, button } = wrapped(n);
     expect(host('page')).toBeDefined();
     expect(host('side-menu')).toBeDefined();
-    expect(StyleSheet.flatten(host('side-menu-page').props.style).maxWidth).toBe(WIDE_MAX_WIDTH);
+    expect(StyleSheet.flatten(host('side-menu-page').props.style).maxWidth).toBe(WEB_MAX_CONTENT_WIDTH);
     act(() => { button('home-search-button').props.onPress(); });
     expect(n.popTo).toHaveBeenCalledWith('Home', { search: 'idle' });
+  });
+
+  it('wide: a screen of two columns gets the room for them', () => {
+    expect(StyleSheet.flatten(wrapped(nav(), true).host('side-menu-page').props.style).maxWidth).toBe(WIDE_MAX_WIDTH);
   });
 
   it('compact: the screen alone, without the menu and without the bottom bar it never had', () => {
@@ -206,7 +210,7 @@ describe('withSideMenu', () => {
     }
   });
 
-  it('the frame fills the window on the four main screens and the plan, on no other', () => {
-    expect([...MENU_ROUTES].sort()).toEqual(['ActionPlan', 'DocumentUpload', 'FollowedGrants', 'Home', 'Settings']);
+  it('the frame fills the window on every screen with the menu, on no other', () => {
+    expect([...MENU_ROUTES].sort()).toEqual(['ActionPlan', 'AllGrants', 'CopilotChat', 'DocumentUpload', 'FollowedGrants', 'Home', 'Paywall', 'Settings']);
   });
 });

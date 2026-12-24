@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, TextInput as RNTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,8 @@ import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
 import { LegalLink } from '../components/LegalLink';
 import { notify } from '../lib/notify';
+import { forgetAccountDeleted, wasAccountDeleted } from '../lib/accountDeleted';
+import { bringIntoView } from '../lib/bringIntoView';
 import { isSubmitEnter } from '../lib/enterKey';
 import { useAutofilled } from '../hooks/useAutofilled';
 import { useLayoutMode } from '../lib/layoutMode';
@@ -22,6 +24,8 @@ import { tokens } from '../config/tokens';
 export const AUTH_FREE_LINE = `Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`;
 export const SIGN_UP_BUTTON = 'Regisztrálok ingyen';
 export const SIGN_IN_BUTTON = 'Bejelentkezés';
+/** After the account was deleted in the settings, which leads here. */
+export const ACCOUNT_DELETED = 'A fiókodat töröltük.';
 
 /** The minimum the sign-up check below enforces; shown under the password field before the user types. */
 export const PASSWORD_MIN_LENGTH = 8;
@@ -112,6 +116,11 @@ export function AuthScreen() {
   const [resendStatus, setResendStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const emailRef = useRef<RNTextInput>(null);
   const passwordRef = useRef<RNTextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const unconfirmedRef = useRef<View>(null);
+  const [accountDeleted] = useState(wasAccountDeleted);
+  useEffect(forgetAccountDeleted, []);
+  useEffect(() => { if (unconfirmed) bringIntoView(unconfirmedRef.current, scrollRef.current); }, [unconfirmed]);
   const wide = useLayoutMode() === 'wide';
   const insets = useSafeAreaInsets();
 
@@ -188,6 +197,7 @@ export function AuthScreen() {
     } else if (data.session == null) {
       // The way back is a sign-in: after the confirmation mail this device opens on that tab.
       void rememberSignedIn();
+      changeMode('signin');
       notify('Sikeres regisztráció!', 'Kérlek ellenőrizd az e-mail fiókodat a megerősítő linkért.');
     }
     // vc23 (Lumen L8): with a session the app goes on to the company profile by itself; the bare
@@ -252,10 +262,16 @@ export function AuthScreen() {
         contentContainerStyle={[styles.scrollContent, wide && styles.scrollContentWide]}
         keyboardShouldPersistTaps="handled"
         testID="auth-scroll"
+        ref={scrollRef}
       >
       <AuthHero wide={wide} insets={insets} />
       <View style={[styles.panel, wide && styles.panelWide, { paddingBottom: insets.bottom + (wide ? 32 : 12) }]} testID="auth-panel">
         <View style={[styles.form, wide && styles.formWide]} testID="auth-form">
+          {accountDeleted && (
+            <Text variant="bodyMedium" style={styles.notice} role="status" accessibilityLiveRegion="polite" testID="auth-account-deleted">
+              {ACCOUNT_DELETED}
+            </Text>
+          )}
           <AuthModeTabs mode={isLogin ? 'signin' : 'signup'} onChange={changeMode} />
           {!isLogin && (
             <View style={styles.free} testID="auth-free-line">
@@ -355,7 +371,7 @@ export function AuthScreen() {
           </Button>
 
           {isLogin && unconfirmed && (
-            <View style={styles.unconfirmed} testID="auth-unconfirmed">
+            <View style={styles.unconfirmed} ref={unconfirmedRef} testID="auth-unconfirmed">
               <Text variant="bodyMedium" role="alert" accessibilityLiveRegion="polite" style={styles.unconfirmedText} testID="auth-unconfirmed-text">
                 <Text style={styles.noticeTitle}>{UNCONFIRMED_TITLE}</Text>
                 {`\n${UNCONFIRMED_MESSAGE}`}

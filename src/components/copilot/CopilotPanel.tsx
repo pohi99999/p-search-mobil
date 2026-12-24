@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useRef } from 'react';
 import { View, StyleSheet, FlatList, Pressable, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface } from 'react-native-paper';
 import { useCopilotChat, Message } from '../../hooks/useCopilotChat';
+import { AboutProButton } from '../AboutProButton';
 import { splitBold } from '../../lib/inlineBold';
 import { hasDesktopKeyboard, isSubmitEnter } from '../../lib/enterKey';
 import { BRAND_BLUE } from '../../config/brand';
@@ -13,7 +14,7 @@ import { tokens } from '../../config/tokens';
  */
 export const STARTER_QUESTIONS = ['Milyen feltételeknek kell megfelelnem?', 'Milyen iratok kellenek?', 'Mennyi önerő kell?'];
 
-const MessageItem = React.memo(({ item, docked }: { item: Message; docked: boolean }) => {
+const MessageItem = React.memo(({ item, docked, onAboutPro }: { item: Message; docked: boolean; onAboutPro?: () => void }) => {
   const isUser = item.sender === 'user';
   const isError = item.id.startsWith('err-');
 
@@ -42,6 +43,8 @@ const MessageItem = React.memo(({ item, docked }: { item: Message; docked: boole
                 seg.bold ? <Text key={i} style={styles.boldText}>{seg.text}</Text> : seg.text,
               )}
         </Text>
+
+        {item.dailyLimit && onAboutPro ? <AboutProButton onPress={onAboutPro} testID="copilot-about-pro" /> : null}
 
         {/* RAG források megjelenítése a válasz alatt */}
         {!isUser && item.sources && item.sources.length > 0 && (
@@ -84,6 +87,8 @@ interface CopilotPanelProps {
   docked?: boolean;
   /** False while the column is hidden: a hidden list loses its place, so it goes to the last message when it is back. */
   shown?: boolean;
+  /** Opens what the Pro gives, from the message about the free day's limit; none on a Pro account. */
+  onAboutPro?: () => void;
   /** An answer changed the user's data on the server (it closed a step of the plan). */
   onDataChanged?: () => void;
   ref?: React.Ref<CopilotPanelHandle>;
@@ -93,7 +98,7 @@ interface CopilotPanelProps {
  * The conversation and its input, without a header (round 12-24, D3): the chat screen has its own above it, and so has
  * the action plan, which shows the chat beside the steps. It fills the column it is put in.
  */
-export function CopilotPanel({ matchId, profileId, docked = false, shown = true, onDataChanged, ref }: CopilotPanelProps) {
+export function CopilotPanel({ matchId, profileId, docked = false, shown = true, onAboutPro, onDataChanged, ref }: CopilotPanelProps) {
   const flatListRef = useRef<FlatList<Message>>(null);
   const inputRef = useRef<NativeTextInput>(null);
   const {
@@ -151,7 +156,7 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
         ref={flatListRef}
         data={messages}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <MessageItem item={item} docked={docked} />}
+        renderItem={({ item }) => <MessageItem item={item} docked={docked} onAboutPro={onAboutPro} />}
         contentContainerStyle={styles.listContent}
         ListFooterComponent={
           isTyping ? (
