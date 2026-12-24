@@ -11,6 +11,7 @@ import { useFonts } from 'expo-font';
 import { APP_FONT_FILES } from './src/config/fonts';
 import { Session } from '@supabase/supabase-js';
 import mobileAds from 'react-native-google-mobile-ads';
+import { adsOn } from './src/config/ads';
 import * as Sentry from '@sentry/react-native';
 import { supabase } from './src/lib/supabase';
 import { SENTRY_DSN } from './src/config/env';
@@ -81,15 +82,17 @@ export default function App() {
 
   useEffect(() => {
     // MobileAds SDK inicializálása biztonságosan try-catch blokkban
-    try {
-      mobileAds()
-        .initialize()
-        .catch(error => {
-          // Csendben elkapjuk a hibát, hogy ne omoljon össze az app
-          logger.warn('Failed to initialize Mobile Ads SDK:', error);
-        });
-    } catch (error) {
-      logger.warn('Synchronous error during Mobile Ads SDK initialization:', error);
+    if (adsOn()) {
+      try {
+        mobileAds()
+          .initialize()
+          .catch(error => {
+            // Csendben elkapjuk a hibát, hogy ne omoljon össze az app
+            logger.warn('Failed to initialize Mobile Ads SDK:', error);
+          });
+      } catch (error) {
+        logger.warn('Synchronous error during Mobile Ads SDK initialization:', error);
+      }
     }
 
     supabase.auth

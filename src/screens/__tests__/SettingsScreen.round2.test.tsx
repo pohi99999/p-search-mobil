@@ -5,7 +5,7 @@ import { SettingsScreen } from '../SettingsScreen';
 import { supabase } from '../../lib/supabase';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 jest.mock('../../lib/supabase', () => ({
   supabase: {
@@ -263,6 +263,27 @@ describe('SettingsScreen navigation rows are named buttons', () => {
     expect(node.props.accessibilityLabel).toBe(`${title}: ${description}${suffix}`);
   });
 
+  it('the Pro row names the ad-free use only while the ads are on (Android)', async () => {
+    const os = Platform.OS;
+    const was = mockBilling.isPro;
+    mockBilling.isPro = false;
+    try {
+      for (const [platform, flag, text] of [
+        ['android', 'true', 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.'],
+        ['android', '', 'Copilot akcióterv, korlátlan keresés.'],
+        ['web', 'true', 'Copilot akcióterv, korlátlan keresés.'],
+      ]) {
+        Platform.OS = platform as typeof Platform.OS;
+        process.env.EXPO_PUBLIC_ADS_ON = flag;
+        expect(visible(host(await render(), 'settings-pro-entry'))[1]).toBe(text);
+      }
+    } finally {
+      Platform.OS = os;
+      mockBilling.isPro = was;
+      delete process.env.EXPO_PUBLIC_ADS_ON;
+    }
+  });
+
   it('the Pro row\'s name follows the billing state', async () => {
     const was = mockBilling.isPro;
     try {
@@ -271,7 +292,7 @@ describe('SettingsScreen navigation rows are named buttons', () => {
         const c = await render();
         const node = host(c, 'settings-pro-entry');
         const [title, description] = visible(node);
-        expect(description).toBe(isPro ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.' : 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.');
+        expect(description).toBe(isPro ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.' : 'Copilot akcióterv, korlátlan keresés.');
         expect(node.props.accessibilityLabel).toBe(`${title}: ${description}`);
       }
     } finally {

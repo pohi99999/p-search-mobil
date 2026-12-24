@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
 } from 'react-native-paper';
+import { adsOn } from '../config/ads';
 import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
 import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
@@ -116,7 +117,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     ? trialLine
     : billing?.isPro
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
-    : 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.';
+    : `Copilot akcióterv, ${adsOn() ? 'reklámmentes használat, ' : ''}korlátlan keresés.`;
   const [loading, setLoading] = useState(true);
   // Round 6 item 9: the schedule could not be read; the block says so and no choice is saved over it.
   const [loadFailed, setLoadFailed] = useState(false);

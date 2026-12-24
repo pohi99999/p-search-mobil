@@ -505,6 +505,8 @@ from the code.
   - useHomeData (src/hooks/useHomeData.ts:219)
 
 ### 4.2 AdMob
+- **Off by default:** `adsOn()` (src/config/ads.ts) is true only on Android with `EXPO_PUBLIC_ADS_ON=true`. Off, the SDK is
+  not started, no ad is requested, and no text promises an ad-free Pro.
 - **Dependency:** `react-native-google-mobile-ads` (package.json:27).
 - **Config plugin:** Android app ID set in app.json:36-40.
 - **SDK init:** App.tsx:51-52.

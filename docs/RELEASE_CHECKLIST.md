@@ -34,6 +34,7 @@ Ez a lépéssorozat pontosan azokat a hibákat fogja meg, amik a 2026-08-13-i au
 
 - [ ] `app.json` és `eas.json` bundle ID / package neve egyezzen a Play Console-ban látottal.
 - [ ] Android keystore/signing credential megvan az EAS projektben (`npx eas credentials`).
+- [ ] Hirdetés: `EXPO_PUBLIC_ADS_ON` csak hozzájárulás-kérővel (UMP, a73cda82) lehet `true`.
 - [ ] Production AdMob és RevenueCat kulcsok be vannak-e állítva (nem teszt/placeholder értékek) — ellenőrizd `.env`-ben és/vagy EAS secrets-ben.
 - [ ] `npx eas build --platform android --profile production` — sikeres build.
 - [ ] `npx eas submit --platform android` — sikeres submit a megfelelő Play Store track-re.

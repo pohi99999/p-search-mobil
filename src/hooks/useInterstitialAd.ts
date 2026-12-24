@@ -1,8 +1,8 @@
 import { logger } from '../utils/logger';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import { InterstitialAd, AdEventType } from 'react-native-google-mobile-ads';
 import { useBilling } from '../context/BillingContext';
+import { adsOn } from '../config/ads';
 import { INTERSTITIAL_AD_UNIT_ID } from '../config/env';
 
 export const useInterstitialAd = () => {
@@ -14,8 +14,8 @@ export const useInterstitialAd = () => {
 
   // Hirdetés létrehozása és betöltése
   const loadAd = () => {
-    // Csak Androidon toltunk interstitialt; Pro-nak soha. (Web: nincs; iOS: nem build-cel.)
-    if (isPro || Platform.OS !== 'android') return;
+    // Csak bekapcsolt hirdetésnél, Androidon töltünk interstitialt (adsOn); Pro-nak soha.
+    if (isPro || !adsOn()) return;
 
     // Clear and call previous unsubscribes
     unsubscribesRef.current.forEach((unsub) => unsub());
@@ -58,9 +58,7 @@ export const useInterstitialAd = () => {
   };
 
   useEffect(() => {
-    if (!isPro && Platform.OS === 'android') {
-      loadAd();
-    }
+    loadAd();
     return () => {
       // Takarítás (Clean-up)
       unsubscribesRef.current.forEach((unsub) => unsub());

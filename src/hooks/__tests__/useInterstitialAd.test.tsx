@@ -61,6 +61,7 @@ function HookTester({ isPro, onHookResult }: { isPro: boolean, onHookResult: (re
 describe('useInterstitialAd', () => {
   beforeEach(() => {
     Platform.OS = 'android';
+    process.env.EXPO_PUBLIC_ADS_ON = 'true';
     jest.clearAllMocks();
     mockAdListeners = {};
     // Suppress logger warnings and errors in tests
@@ -69,7 +70,20 @@ describe('useInterstitialAd', () => {
   });
 
   afterEach(() => {
+    delete process.env.EXPO_PUBLIC_ADS_ON;
     jest.restoreAllMocks();
+  });
+
+  it('asks for no ad while the ads are off, and the plan goes on at once', () => {
+    delete process.env.EXPO_PUBLIC_ADS_ON;
+    let hookResult: any;
+    act(() => {
+      renderer.create(<HookTester isPro={false} onHookResult={(res) => { hookResult = res; }} />);
+    });
+    expect(InterstitialAd.createForAdRequest).not.toHaveBeenCalled();
+    const onAdFinished = jest.fn();
+    hookResult.showAdIfAvailable(onAdFinished);
+    expect(onAdFinished).toHaveBeenCalledTimes(1);
   });
 
   it('does not load ad when user is Pro', () => {
