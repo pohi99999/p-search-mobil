@@ -16,6 +16,7 @@ import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { grantDeadline, reopensLine } from '../lib/grantSchedule';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
+import { AiReport } from '../components/AiReport';
 import { FollowButton } from '../components/FollowButton';
 import { EligibilityPanel } from '../components/detail/EligibilityPanel';
 import { GrantHero } from '../components/detail/GrantHero';
@@ -293,6 +294,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             <>
               <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Miért ajánljuk</Text>
               <Text variant="bodyLarge" style={styles.body}>{match.match_reasoning}</Text>
+              <AiReport subject={{ surface: 'recommendation', matchId: match.id }} style={styles.report} />
             </>
           ) : null}
           <View style={styles.feedbackRow}>
@@ -501,6 +503,10 @@ const styles = StyleSheet.create({
   // UX round 2026-12-03 (Lumen #5): every button on the view a 44 px tall target (Paper's default is 40).
   target44: {
     minHeight: 44,
+  },
+  report: {
+    alignSelf: 'flex-start',
+    marginLeft: -8,
   },
   unreadSource: {
     alignSelf: 'flex-start',
