@@ -1,6 +1,6 @@
 # P-Search – Adatvédelmi tájékoztató
 
-**Hatályos:** 2026. október 25. · **Verzió:** 1.3
+**Hatályos:** 2026. december 24. · **Verzió:** 1.4
 
 Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android, csomagnév: `com.pohankaestarsa.psearch`) vonatkozik. Leírja, milyen személyes adatot kezelünk, milyen célból, meddig, kinek adjuk át, és milyen jogai vannak.
 
@@ -25,6 +25,7 @@ Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android,
 | Belső értesítés új regisztrációról | cégnév, TEÁOR-kód, létszám, árbevétel, célok | az adatkezelő értesítése az új felhasználóról, a szolgáltatás minőségének figyelése | 6. cikk (1) f) – jogos érdek |
 | Hibanapló | hibaüzenet, eszköztípus, rendszerverzió, teljesítmény-mintavétel | hibák javítása, stabil működés | 6. cikk (1) f) – jogos érdek |
 | Használati események | a fiók azonosítója, a művelet típusa és ideje (pl. keresés indult, találat megnyitva, „Hasznos / Nem releváns” visszajelzés), számok és igen/nem jelzők, az alkalmazás verziója és a platform; beírt szöveg, cégadat és dokumentumtartalom NEM | a szolgáltatás javítása, a találatok relevanciájának mérése | 6. cikk (1) f) – jogos érdek |
+| Jelentés az AI válaszáról | a fiók azonosítója, a jelentés oka, a megjegyzés (ha ír), a Copilotnál a jelentett válasz szövege, az akciótervnél, a dokumentumnál és a találat indoklásánál csak az azonosítója, az alkalmazás verziója és a platform | a hibás vagy kifogásolható AI-tartalom kivizsgálása | 6. cikk (1) f) - jogos érdek |
 
 Az alkalmazás **nem** kér helymeghatározást, névjegyeket, kamerát vagy mikrofont, és harmadik féltől származó analitikai követőt nem használ: a használatot a saját adatbázisunkban, a fenti, tartalom nélküli eseményekkel mérjük.
 
@@ -56,6 +57,7 @@ Az EU-n kívüli (USA) adattovábbítás az EU–USA Adatvédelmi Keretrendszer 
 - **Előfizetési és számviteli adatok:** a jogszabályban előírt ideig (számviteli/adózási célra legfeljebb 8 évig).
 - **Hibanapló (Sentry):** legfeljebb 90 nap.
 - **Használati események:** 12 hónapig, vagy a fiók törléséig, ha az hamarabb van.
+- **Jelentés az AI válaszáról:** 6 hónapig, vagy a fiók törléséig, ha az hamarabb van.
 - **Hirdetési adatok:** a Google AdMob saját szabályai szerint.
 
 ## 6. Az Ön jogai
