@@ -57,6 +57,17 @@ describe('the frame around the screens', () => {
     act(() => tree.unmount());
   });
 
+  // Measured in Chrome (12-24); here that the rule stays and names lists the app really has.
+  it('the web shell keeps the scrollbar\'s room on the lists the reader comes back to', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const rule = html.match(/<style id="list-scrollbar">([^{]*)\{([^}]*)\}/);
+    expect(rule?.[2].trim()).toBe('scrollbar-gutter: stable;');
+    const lists = [...(rule?.[1] ?? '').matchAll(/#root \[data-testid="([^"]+)"\]/g)].map((m) => m[1]);
+    expect(lists).toEqual(['home-list', 'all-grants-list']);
+    const screens = ['HomeScreen.tsx', 'AllGrantsScreen.tsx'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'screens', f), 'utf8'));
+    lists.forEach((id, i) => expect(screens[i]).toContain(`testID="${id}"`));
+  });
+
   it('the web shell paints the page colour (tokens.bg) before the app runs', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
     const rule = html.match(/html,\s*body\s*\{([^}]*)\}/);

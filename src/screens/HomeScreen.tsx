@@ -315,6 +315,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           ref={listRef}
+          testID="home-list"
           ListHeaderComponent={listHeader}
           ListEmptyComponent={allHidden ? (
             <View style={styles.allHidden}>
