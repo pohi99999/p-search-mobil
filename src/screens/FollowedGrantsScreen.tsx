@@ -9,6 +9,7 @@ import type { MatchWithGrant } from '../hooks/useHomeData';
 import { FREE_FOLLOW_LIMIT, sortByDeadline, unfollowGrant, type FollowedGrant } from '../lib/followedGrants';
 import { deadlineChangeLine, grantDeadline } from '../lib/grantSchedule';
 import { fetchGrantWindows, type GrantWindow } from '../lib/grantWindows';
+import { isListedOnly } from '../lib/listedGrant';
 import { supabase } from '../lib/supabase';
 import { withWindows } from '../lib/withWindows';
 import { logger } from '../utils/logger';
@@ -91,7 +92,8 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
       <Card style={styles.card} mode="elevated">
         <View style={styles.row}>
           <TouchableRipple
-            onPress={() => navigation.navigate('GrantDetail', { match: item.match })}
+            // Followed from the full list: a search may have found it since, so the details look for its match first.
+            onPress={() => navigation.navigate('GrantDetail', { match: isListedOnly(item.match) ? item.match.id : item.match })}
             style={styles.open}
             accessibilityRole="button"
             accessibilityHint="Megnyitja a részleteket"

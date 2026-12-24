@@ -33,6 +33,7 @@ describe('web addresses', () => {
     expect(routesOf('/beallitasok')).toEqual([HOME, { name: 'Settings' }]);
     expect(routesOf('/dokumentumok')).toEqual([HOME, { name: 'DocumentUpload' }]);
     expect(routesOf('/sajat-palyazataim')).toEqual([HOME, { name: 'FollowedGrants' }]);
+    expect(routesOf('/palyazatok')).toEqual([HOME, { name: 'AllGrants' }]);
     expect(routesOf('/elofizetes')).toEqual([HOME, { name: 'Paywall' }]);
     expect(routesOf(`/akcioterv/${ID}`)).toEqual([HOME, { name: 'ActionPlan', params: { matchId: ID } }]);
     expect(routesOf('/akcioterv')).toEqual([HOME, { name: 'ActionPlan', params: {} }]);

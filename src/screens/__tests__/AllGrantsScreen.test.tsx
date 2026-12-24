@@ -1,0 +1,223 @@
+// Round 12-24 (D2, owner decision 21713): the full, searchable list of open calls on a free account too, and what it must
+// not open with it: the plan and the document stay Pro, and a call with no match leads to neither, on any account.
+import React from 'react';
+import { FlatList } from 'react-native';
+import renderer, { act } from 'react-test-renderer';
+import { Provider as PaperProvider } from 'react-native-paper';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ALL_GRANTS_NONE, AllGrantsScreen } from '../AllGrantsScreen';
+import { GrantDetailScreen, NOT_A_MATCH } from '../GrantDetailScreen';
+import { NO_SCORE } from '../../components/MatchCard';
+import { useBilling } from '../../context/BillingContext';
+import { useProfile } from '../../context/ProfileContext';
+import { useActionPlan } from '../../hooks/useActionPlan';
+import { fetchGrantFreshness } from '../../lib/grantFreshness';
+import { listedOnly } from '../../lib/listedGrant';
+import { trackCalls } from '../../test-utils/events';
+
+jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
+jest.mock('../../context/ProfileContext', () => ({ useProfile: jest.fn() }));
+jest.mock('../../hooks/useActionPlan', () => ({ useActionPlan: jest.fn() }));
+jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }));
+
+// A small database: it applies the filters it is asked for, so a call that is over is really there to be left out.
+type Row = Record<string, any>;
+let mockTables: Record<string, Row[]> = {};
+let mockFailing: string | null = null;
+const mockInvoke = jest.fn();
+jest.mock('../../lib/supabase', () => ({
+  supabase: {
+    rpc: () => Promise.resolve({ data: null, error: null }),
+    functions: { invoke: (...a: unknown[]) => mockInvoke(...a) },
+    from: (table: string) => {
+      let rows = [...(mockTables[table] ?? [])];
+      const answer = (data: unknown) => (mockFailing === table ? { data: null, count: null, error: { message: 'Failed to fetch' } } : { data, count: rows.length, error: null });
+      const q: any = {
+        select: () => q,
+        order: () => q,
+        limit: () => q,
+        eq: (c: string, v: unknown) => { rows = rows.filter((r) => r[c] === v); return q; },
+        is: (c: string, v: unknown) => { rows = rows.filter((r) => (r[c] ?? null) === v); return q; },
+        or: (f: string) => {
+          const from = f.split('deadline.gte.')[1];
+          rows = rows.filter((r) => r.deadline === null || r.deadline >= from);
+          return q;
+        },
+        maybeSingle: () => Promise.resolve(answer(rows[0] ?? null)),
+        then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => Promise.resolve(answer(rows)).then(ok, no),
+      };
+      return q;
+    },
+  },
+}));
+
+const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+const grant = (id: string, title: string, days: number | null, over: Row = {}): Row => ({
+  id, title, description: 'Leírás.', provider: 'GINOP', grant_type: 'hitel', amount_min: null, amount_max: null, updated_at: '2026-12-24T05:00:00Z',
+  deadline: days === null ? null : inDays(days), eligibility_criteria: null, source_url: 'https://www.palyazat.gov.hu/', created_at: '', source_closed_at: null, ...over,
+});
+const match = (grantId: string, score: number, over: Row = {}): Row => ({
+  id: `m-${grantId}`, business_id: 'b', grant_id: grantId, match_score: score, match_reasoning: 'Illik hozzád.', status: 'new', created_at: '', feedback: null, ...over,
+});
+
+const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), popTo: jest.fn() } as any;
+let tree: renderer.ReactTestRenderer | undefined;
+async function show(screen: React.ReactElement) {
+  await act(async () => {
+    tree = renderer.create(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <PaperProvider>{screen}</PaperProvider>
+      </SafeAreaProvider>,
+    );
+  });
+  await act(async () => {});
+}
+const showList = () => show(<AllGrantsScreen navigation={navigation} route={{ key: 'a', name: 'AllGrants' } as never} />);
+const showDetail = (m: unknown) => show(<GrantDetailScreen navigation={navigation} route={{ key: 'd', name: 'GrantDetail', params: { match: m as never } }} />);
+const texts = () => tree!.root.findAll((n) => typeof n.type === 'string').flatMap((n) => n.children.filter((c) => typeof c === 'string')).join(' | ');
+const button = (id: string) => tree!.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+const press = async (id: string) => { await act(async () => { button(id).props.onPress(); }); };
+const type = async (t: string) => {
+  const input = tree!.root.findAll((n) => n.props.testID === 'all-grants-search' && typeof n.props.onChangeText === 'function')[0];
+  await act(async () => { input.props.onChangeText(t); });
+};
+const listed = () => tree!.root.findByType(FlatList).props.data.map((m: Row) => m.grant_id);
+
+const account = (isPro: boolean) => (useBilling as jest.Mock).mockReturnValue({ isPro, trial: { available: true } });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFailing = null;
+  mockTables = {
+    grants: [
+      grant('late', 'Beruházási hitel', 200, { description: 'Gépek beszerzésére.' }),
+      grant('soon', 'Innovációs felhívás', 20, { grant_type: 'Vissza nem térítendő támogatás (VNT)' }),
+      grant('none', 'Határidő nélküli hitel', null),
+      grant('over', 'Lejárt hitel', -3),
+      grant('closed', 'A forrásnál lezárt hitel', 100, { source_closed_at: '2026-12-01T00:00:00Z' }),
+    ],
+    grant_matches: [match('soon', 84), match('over', 90)],
+  };
+  account(false);
+  (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'b', user_id: 'u1' } });
+  (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+});
+afterEach(() => {
+  act(() => tree?.unmount());
+  tree = undefined;
+});
+
+describe('the full list of open calls', () => {
+  it.each([['free', false], ['Pro', true]])('%s account: every open call, nearest deadline first, and none that is over', async (_name, isPro) => {
+    account(isPro);
+    await showList();
+    expect(listed()).toEqual(['soon', 'late', 'none']);
+    expect(texts()).toContain('3 találat');
+  });
+
+  it('it is as long as the number on the home screen says', async () => {
+    await showList();
+    expect((await fetchGrantFreshness())?.openCount).toBe(listed().length);
+  });
+
+  it('a percentage only where the AI gave one; the others say there is none', async () => {
+    await showList();
+    const t = texts();
+    expect(t.match(/84|%/g)).toEqual(['84', '%']);
+    expect(t.split(NO_SCORE)).toHaveLength(3);
+  });
+
+  it('a stored exclusion whose rules cannot be read is not shown as 0%', async () => {
+    mockTables.grant_matches = [match('soon', 0, { match_reasoning: 'Kizáró ok: a létszám.' })];
+    await showList();
+    expect(texts()).not.toContain('%');
+    expect(texts().split(NO_SCORE)).toHaveLength(4);
+  });
+
+  it('the search, the deadline filter and their reset', async () => {
+    await showList();
+    await type('gép');
+    expect(listed()).toEqual(['late']);
+    expect(texts()).toContain('1 találat a 3 közül');
+    expect(texts()).toContain('ezekre is kerestünk: berendezés');
+    await press('all-grants-within-30');
+    expect(listed()).toEqual([]);
+    expect(texts()).toContain(ALL_GRANTS_NONE);
+    await press('all-grants-reset');
+    expect(listed()).toHaveLength(3);
+    await press('all-grants-within-30');
+    expect(listed()).toEqual(['soon']);
+  });
+
+  it('opens the details with the match, or with the stand-in, and asks no AI', async () => {
+    await showList();
+    const cards = tree!.root.findAll((n) => n.props.testID === 'match-card-open' && typeof n.props.onPress === 'function' && !!n.props.accessibilityHint);
+    const seen = new Set<unknown>();
+    for (const c of cards) if (!seen.has(c.props.accessibilityLabel)) { seen.add(c.props.accessibilityLabel); act(() => c.props.onPress()); }
+    expect(navigation.navigate.mock.calls.map(([to, p]: [string, Row]) => [to, p.match.id])).toEqual([
+      ['GrantDetail', 'm-soon'], ['GrantDetail', 'kiiras-late'], ['GrantDetail', 'kiiras-none'],
+    ]);
+    expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each(['grants', 'grant_matches'])('a failed read of %s is said and can be tried again, never shown as an empty or a scoreless list', async (table) => {
+    mockFailing = table;
+    await showList();
+    expect(texts()).toContain('A kiírások most nem töltődtek be.');
+    expect(tree!.root.findAllByType(FlatList)).toHaveLength(0);
+    mockFailing = null;
+    await press('all-grants-retry');
+    expect(listed()).toHaveLength(3);
+  });
+});
+
+describe('the details of a call from the full list', () => {
+  const PRO_WAYS = ['grant-detail-plan', 'grant-detail-upgrade', 'grant-detail-copilot'];
+  const ways = () => PRO_WAYS.filter((id) => button(id));
+
+  it.each([['free', false], ['Pro', true]])('%s account, no match: the call itself, following, and no way to the plan, the Copilot or the feedback', async (_name, isPro) => {
+    account(isPro);
+    await showDetail(listedOnly(mockTables.grants[0] as never));
+    expect(texts()).toContain('Beruházási hitel');
+    expect(texts()).toContain(NOT_A_MATCH);
+    expect(button('grant-detail-source')).toBeDefined();
+    expect(button('follow-button')).toBeDefined();
+    expect(ways()).toEqual([]);
+    expect(texts()).not.toContain('%');
+    expect(texts()).not.toContain('Hasznos volt?');
+    expect(texts()).not.toContain('Készülj fel a beadásra');
+    // The event needs a stored match; its id is not one.
+    expect(trackCalls('match_open')).toHaveLength(0);
+  });
+
+  it('a call with a match is as it was: free gets the offer, never the plan', async () => {
+    await showDetail({ ...mockTables.grant_matches[0], grants: mockTables.grants[1] });
+    expect(ways()).toEqual(['grant-detail-upgrade', 'grant-detail-copilot']);
+    await press('grant-detail-upgrade');
+    expect(navigation.navigate.mock.calls[0][0]).toBe('Paywall');
+    expect(texts()).not.toContain(NOT_A_MATCH);
+  });
+
+  it('and Pro gets the plan', async () => {
+    account(true);
+    await showDetail({ ...mockTables.grant_matches[0], grants: mockTables.grants[1] });
+    expect(ways()).toEqual(['grant-detail-plan', 'grant-detail-copilot']);
+    await press('grant-detail-plan');
+    expect(navigation.navigate).toHaveBeenCalledWith('ActionPlan', expect.objectContaining({ matchId: 'm-soon', create: true }));
+  });
+
+  it('opened from its address: the call alone, and the match once a search has found it', async () => {
+    await showDetail('kiiras-late');
+    expect(texts()).toContain('Beruházási hitel');
+    expect(texts()).toContain(NOT_A_MATCH);
+    act(() => tree!.unmount());
+    mockTables.grant_matches = [{ ...match('late', 77), grants: mockTables.grants[0] }];
+    await showDetail('kiiras-late');
+    expect(texts()).not.toContain(NOT_A_MATCH);
+    expect(texts()).toContain('77');
+    expect(ways()).toContain('grant-detail-upgrade');
+    act(() => tree!.unmount());
+    await showDetail('kiiras-nincs');
+    expect(button('grant-detail-home')).toBeDefined();
+  });
+});

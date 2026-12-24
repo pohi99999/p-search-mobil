@@ -19,6 +19,7 @@ export const SCREEN_PATHS: Record<keyof RootStackParamList, string> = {
   ActionPlan: 'akcioterv/:matchId?',
   CopilotChat: 'copilot/:matchId?',
   FollowedGrants: 'sajat-palyazataim',
+  AllGrants: 'palyazatok',
 };
 
 const withoutQuery = (path: string): string => path.split(/[?#]/)[0];
