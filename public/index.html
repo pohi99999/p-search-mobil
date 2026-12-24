@@ -31,6 +31,14 @@
         flex: 1;
       }
     </style>
+    <!-- Chrome shows a saved password without telling the page: the start of these empty animations does
+         (src/hooks/useAutofilled.ts), so the field's label can leave the filled text. -->
+    <style id="autofill">
+      @keyframes autofill-on { from {} }
+      @keyframes autofill-off { from {} }
+      input:-webkit-autofill { animation: autofill-on 1ms; }
+      input:not(:-webkit-autofill) { animation: autofill-off 1ms; }
+    </style>
   </head>
 
   <body>
