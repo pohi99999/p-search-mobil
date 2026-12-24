@@ -23,8 +23,12 @@ export const SIDE_RAIL_WIDTH = 88;
  */
 export const FULL_MENU_MIN_WIDTH = 1200;
 
+/** The screens with the menu beside them on a wide window; the web frame gives them the whole window. */
+export const MENU_ROUTES: readonly string[] = [...TABS.map((t) => t.route), 'ActionPlan'];
+
 interface Props {
-  current: TabRoute;
+  /** The place the open screen is; none beside a screen the menu does not lead to (the action plan). */
+  current?: TabRoute;
   navigation: MenuNavigation;
   isPro: boolean;
   searching?: boolean;
@@ -92,14 +96,19 @@ export function SideMenu({ current, navigation, isPro, searching = false, onSear
 /**
  * The menu, and right beside it the screen: the home's two columns, or the reading width. Not in the middle of the rest:
  * the widths differ, so its left edge would move on every change of screen (at 1920 px from 432 to 592 px).
+ *
+ * `shown` false: the screen alone, at the same place in the tree, so a window made narrower or a tablet turned round does
+ * not start the screen again (it lost an open dialog and a running PDF's state; Ellenőr, 12-24). `below`: the tab bar
+ * under a narrow screen.
  */
-export function SideMenuLayout({ children, ...menu }: Props & { children: React.ReactNode }) {
+export function SideMenuLayout({ children, shown = true, below, ...menu }: Props & { children: React.ReactNode; shown?: boolean; below?: React.ReactNode }) {
   return (
-    <View style={styles.row}>
-      <SideMenu {...menu} />
-      <View style={[styles.page, menu.current === 'Home' && styles.pageHome]} testID="side-menu-page">
+    <View style={shown ? styles.row : styles.fill}>
+      {shown ? <SideMenu {...menu} /> : null}
+      <View style={shown ? [styles.page, menu.current === 'Home' && styles.pageHome] : styles.fill} testID="side-menu-page">
         {children}
       </View>
+      {below}
     </View>
   );
 }
@@ -111,6 +120,7 @@ export function SideMenuLayout({ children, ...menu }: Props & { children: React.
 export const MENU_PAGE_HEADER = { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12, backgroundColor: tokens.bg, elevation: 0 } as const;
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   row: { flex: 1, flexDirection: 'row', backgroundColor: tokens.bg },
   page: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, maxWidth: WEB_MAX_CONTENT_WIDTH },
   pageHome: { maxWidth: WIDE_MAX_WIDTH },

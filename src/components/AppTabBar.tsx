@@ -64,12 +64,13 @@ export type MenuNavigation = Pick<RootStackNavigationProp, 'navigate' | 'popTo' 
 
 /**
  * The side menu's way, and the tab bar's in a browser. The home screen stays in the stack, so the picked grant and the
- * loaded list are there on the way back.
+ * loaded list are there on the way back. From a screen that is none of the four (the action plan, no `current`) the place
+ * opens on top of it: Back returns to the plan the user was working on.
  */
-export function openFromMenu(navigation: MenuNavigation, current: TabRoute, target: TabRoute) {
+export function openFromMenu(navigation: MenuNavigation, current: TabRoute | undefined, target: TabRoute) {
   if (target === current) return;
   if (target === 'Home') navigation.popTo('Home');
-  else if (current === 'Home') navigation.navigate(target);
+  else if (current === 'Home' || !current) navigation.navigate(target);
   else navigation.replace(target);
 }
 
