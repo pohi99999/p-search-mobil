@@ -98,7 +98,7 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
       </View>
       {/* The count is read out when a filter changes it. */}
       <View aria-live="polite" accessibilityLiveRegion="polite">
-        <MatchListControls shown={shown.length} total={forCompanies.length} sort={sort} onSort={setSort} kinds={kindOptions(forCompanies)} kind={kind} onKind={setKind} />
+        <MatchListControls shown={shown.length} total={forCompanies.length} others={shownOthers.length} sort={sort} onSort={setSort} kinds={kindOptions(forCompanies)} kind={kind} onKind={setKind} />
       </View>
     </View>
   );

@@ -11,6 +11,8 @@ interface Props {
   shown: number;
   /** Matches on the fresh list before the filter. */
   total: number;
+  /** Full list only: how many the filter found among the calls that are not for companies (they stand below, card b560b412). */
+  others?: number;
   sort: MatchSort;
   onSort: (s: MatchSort) => void;
   kinds: KindOption[];
@@ -27,8 +29,12 @@ export const SORT_PHRASES: Record<MatchSort, string> = {
 /** The sheet lists the timeline's own order first. */
 const SHEET_SORTS: MatchSort[] = ['deadline', 'recommended', 'amount'];
 
-/** "5 találat" or, with a filter on, "2 találat a 4 közül" / "2 találat az 5 közül". */
-export function matchCountText(shown: number, total: number): string {
+/**
+ * "5 találat" or, with a filter on, "2 találat a 4 közül" / "2 találat az 5 közül". On the full list a filter may find some among the
+ * other calls too: then both numbers are said, or "0 találat" would stand over a list with results (Ellenőr 13861).
+ */
+export function matchCountText(shown: number, total: number, others = 0): string {
+  if (others > 0 && (shown !== total || shown === 0)) return `${shown} találat a cégeknek szólók között, ${others} az egyéb kiírások között`;
   return shown === total ? `${total} találat` : `${shown} találat ${huArticleForNumber(total)} ${total} közül`;
 }
 
@@ -37,9 +43,9 @@ export function matchCountText(shown: number, total: number): string {
  * five rows on Péter's phone at a large font. "B) Idővonal" (quick fix 3): one line says the order and the count, and
  * a "Szűrés" button opens the same chips in a sheet. Every control is a 44 px tall target.
  */
-export function MatchListControls({ shown, total, sort, onSort, kinds, kind, onKind }: Props) {
+export function MatchListControls({ shown, total, others, sort, onSort, kinds, kind, onKind }: Props) {
   const [open, setOpen] = useState(false);
-  const summary = `${SORT_PHRASES[sort]} · ${matchCountText(shown, total)}`;
+  const summary = `${SORT_PHRASES[sort]} · ${matchCountText(shown, total, others)}`;
   const kindName = kind ? kinds.find((k) => k.kind === kind)?.label : undefined;
   return (
     <View style={styles.wrap} testID="match-list-controls">
