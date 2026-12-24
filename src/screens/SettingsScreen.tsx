@@ -26,6 +26,8 @@ import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
 import { MENU_PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
+import { markAccountDeleted } from '../lib/accountDeleted';
+import { bringIntoView } from '../lib/bringIntoView';
 export { PRIVACY_POLICY_URL };
 import type { SettingsScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
@@ -62,6 +64,8 @@ const frequencyOptions: {
 
 /** The word the user must type before the account is deleted for good. */
 export const DELETE_CONFIRM_WORD = 'TÖRLÉS';
+/** In capitals or not: a phone's keyboard decides that, and the button stayed off without a reason. */
+const isConfirmWord = (typed: string) => typed.trim().toLocaleUpperCase('hu-HU') === DELETE_CONFIRM_WORD;
 
 /**
  * P-Search kör 12-03 (Marveen 10136): deleting the account does NOT cancel a Google Play subscription, Play keeps
@@ -134,6 +138,9 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [deleteWord, setDeleteWord] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
+  const deleteFormRef = useRef<View>(null);
+  useEffect(() => { if (deleteOpen) bringIntoView(deleteFormRef.current, scrollRef.current); }, [deleteOpen]);
   const [deleting, setDeleting] = useState(false);
 
   const isPro = Boolean(billing?.isPro);
@@ -236,7 +243,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // user's own rows (delete-account Edge Function); the client just confirms,
   // calls it, and signs out. Nothing here takes a user id from the UI.
   const handleDeleteAccount = async () => {
-    if (deleteWord.trim() !== DELETE_CONFIRM_WORD) return;
+    if (!isConfirmWord(deleteWord)) return;
     setDeleting(true);
     try {
       const { data, error } = await supabase.functions.invoke('delete-account', {
@@ -250,6 +257,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       } catch (e: unknown) {
         logger.error('SettingsScreen: a chat-előzmény törlése fióktörléskor nem sikerült:', getErrorMessage(e));
       }
+      markAccountDeleted();
       await supabase.auth.signOut();
     } catch (err: unknown) {
       logger.error('SettingsScreen fióktörlési hiba:', getErrorMessage(err));
@@ -299,6 +307,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 32 + insets.bottom }]}
         testID="settings-scroll"
+        ref={scrollRef}
       >
         <Card style={styles.card} mode="elevated">
           {/* Entry point to the paywall: until now it was reachable only through the
@@ -492,7 +501,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 Fiók törlése
               </Button>
             ) : (
-              <View>
+              <View ref={deleteFormRef} testID="delete-account-form">
                 <Text variant="bodyMedium" style={styles.dangerText}>
                   A megerősítéshez írd be: {DELETE_CONFIRM_WORD}
                 </Text>
@@ -525,7 +534,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     buttonColor={tokens.bad}
                     onPress={handleDeleteAccount}
                     loading={deleting}
-                    disabled={deleting || deleteWord.trim() !== DELETE_CONFIRM_WORD}
+                    disabled={deleting || !isConfirmWord(deleteWord)}
                     accessibilityLabel="Fiók végleges törlése"
                     testID="delete-account-confirm"
                   >

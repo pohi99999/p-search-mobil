@@ -69,8 +69,8 @@ export function ProfileCompletionDialog({ visible, profileId, missing, onSaved, 
             ))}
             {error ? <HelperText type="error" visible>{error}</HelperText> : null}
             <View style={styles.actions}>
-              <Button testID="profile-skip" onPress={onSkip} disabled={saving}>Kihagyom</Button>
-              <Button testID="profile-save" mode="contained" onPress={save} loading={saving} disabled={saving}>Mentés és tovább</Button>
+              <Button testID="profile-skip" onPress={onSkip} disabled={saving} contentStyle={styles.target44}>Kihagyom</Button>
+              <Button testID="profile-save" mode="contained" onPress={save} loading={saving} disabled={saving} contentStyle={styles.target44}>Mentés és tovább</Button>
             </View>
           </ScrollView>
         </Surface>
@@ -80,6 +80,7 @@ export function ProfileCompletionDialog({ visible, profileId, missing, onSaved, 
 }
 
 const styles = StyleSheet.create({
+  target44: { minHeight: 44 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 16 },
   // On a laptop it was as wide as the window (1248 px at 1280, round 12-18); 560 is the list's filter sheet's width.
   box: { width: '100%', maxWidth: 560, alignSelf: 'center', borderRadius: 12, padding: 16, maxHeight: '90%', backgroundColor: tokens.surface },

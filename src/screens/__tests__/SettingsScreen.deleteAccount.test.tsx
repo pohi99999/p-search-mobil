@@ -4,6 +4,8 @@ import { Button, TextInput } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SettingsScreen, DELETE_CONFIRM_WORD } from '../SettingsScreen';
 import { supabase } from '../../lib/supabase';
+import { bringIntoView } from '../../lib/bringIntoView';
+import { forgetAccountDeleted, wasAccountDeleted } from '../../lib/accountDeleted';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
 
@@ -17,6 +19,8 @@ jest.mock('../../lib/supabase', () => ({
     functions: { invoke: jest.fn() },
   },
 }));
+
+jest.mock('../../lib/bringIntoView', () => ({ bringIntoView: jest.fn() }));
 
 jest.mock('expo-application', () => ({ nativeApplicationVersion: '1.0.0', nativeBuildVersion: '8' }));
 
@@ -72,6 +76,7 @@ const buttonByLabel = (component: renderer.ReactTestRenderer, label: string) =>
 describe('SettingsScreen version footer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    forgetAccountDeleted();
     (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
     (supabase.from as jest.Mock).mockReturnValue({
       select: jest.fn().mockReturnThis(),
@@ -99,6 +104,7 @@ describe('SettingsScreen version footer', () => {
 describe('SettingsScreen account deletion', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    forgetAccountDeleted();
     (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
     (supabase.from as jest.Mock).mockReturnValue({
       select: jest.fn().mockReturnThis(),
@@ -108,7 +114,25 @@ describe('SettingsScreen account deletion', () => {
     });
   });
 
-  it('does not call the function until the confirmation word is typed exactly', async () => {
+  it.each([DELETE_CONFIRM_WORD, 'törlés', 'Törlés '])('takes the word in capitals or not (%s)', async (typed) => {
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: { deleted: true }, error: null });
+    const component = await render();
+    await act(async () => { buttonByLabel(component, 'Fiók törlésének indítása')!.props.onPress(); });
+    const input = component.root.findAllByType(TextInput).find((i) => i.props.accessibilityLabel === 'Törlés megerősítő szó')!;
+    await act(async () => { input.props.onChangeText(typed); });
+    expect(buttonByLabel(component, 'Fiók végleges törlése')!.props.disabled).toBe(false);
+    await act(async () => { buttonByLabel(component, 'Fiók végleges törlése')!.props.onPress(); });
+    expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls to the word\'s field when it opens, not before', async () => {
+    const component = await render();
+    expect(bringIntoView).not.toHaveBeenCalled();
+    await act(async () => { buttonByLabel(component, 'Fiók törlésének indítása')!.props.onPress(); });
+    expect(bringIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call the function until the confirmation word is typed', async () => {
     const component = await render();
     await act(async () => { buttonByLabel(component, 'Fiók törlésének indítása')!.props.onPress(); });
 
@@ -137,6 +161,8 @@ describe('SettingsScreen account deletion', () => {
     expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
     expect(supabase.functions.invoke).toHaveBeenCalledWith('delete-account', { body: { confirm: true } });
     expect(supabase.auth.signOut).toHaveBeenCalledTimes(1);
+    // the sign-in screen that opens in its place says it
+    expect(wasAccountDeleted()).toBe(true);
   });
 
   it('shows an error and does NOT sign out when the function fails', async () => {
@@ -148,6 +174,7 @@ describe('SettingsScreen account deletion', () => {
     await act(async () => { buttonByLabel(component, 'Fiók végleges törlése')!.props.onPress(); });
 
     expect(supabase.auth.signOut).not.toHaveBeenCalled();
+    expect(wasAccountDeleted()).toBe(false);
     expect(JSON.stringify(component.toJSON())).toContain('Nem sikerült törölni a fiókot');
   });
 });

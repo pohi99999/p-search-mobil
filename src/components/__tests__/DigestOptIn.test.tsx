@@ -1,5 +1,6 @@
 // Round 6, item A: the weekly e-mail digest's opt-in in the app (the switch in Settings, the one-time question on Home).
 import React from 'react';
+import { Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { DigestSwitch } from '../DigestSwitch';
 import { DigestOptInCard } from '../DigestOptInCard';
@@ -41,6 +42,21 @@ beforeEach(() => {
 });
 
 describe('DigestSwitch (Settings)', () => {
+  it.each([['web', 'label'], ['android', undefined]])('on %s the row around the switch is a %s: in a browser a press on the text counts too', async (platform, role) => {
+    const os = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => platform });
+    try {
+      load.mockResolvedValue({ enabled: false, askedAt: null });
+      const r = await render(<DigestSwitch />);
+      const row = r.sw().parent;
+      let host = row;
+      while (host && host.props.testID !== 'digest-row') host = host.parent;
+      expect(host?.props.accessibilityRole).toBe(role);
+    } finally {
+      Object.defineProperty(Platform, 'OS', os);
+    }
+  });
+
   it('shows the stored state, off by default', async () => {
     load.mockResolvedValue({ enabled: false, askedAt: null });
     const r = await render(<DigestSwitch />);

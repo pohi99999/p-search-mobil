@@ -31,7 +31,7 @@ export function HomeEmptyState({ kind, profileIncomplete = false, onSearch, onEd
           Indítsd el az első keresést: az AI a cégprofilod alapján kiválasztja a nyitott pályázatok közül a hozzád
           illőket.
         </Text>
-        <Button mode="contained" onPress={onSearch} testID="empty-search">
+        <Button mode="contained" onPress={onSearch} contentStyle={styles.target44} testID="empty-search">
           Keresés indítása
         </Button>
         {profileIncomplete ? (
@@ -39,7 +39,7 @@ export function HomeEmptyState({ kind, profileIncomplete = false, onSearch, onEd
             <Text variant="bodySmall" style={styles.note}>
               Minél több adatot adsz meg a cégedről, annál pontosabb a találat.
             </Text>
-            <Button mode="text" onPress={onEditProfile} testID="empty-edit-profile">
+            <Button mode="text" onPress={onEditProfile} contentStyle={styles.target44} testID="empty-edit-profile">
               Cégprofil kiegészítése
             </Button>
           </>
@@ -63,10 +63,10 @@ export function HomeEmptyState({ kind, profileIncomplete = false, onSearch, onEd
           Az Elrejtettek között megtalálod őket, és bármelyiket visszahozhatod. Ha pontosítod a cégprofilodat, a
           következő keresés jobban eltalálja, mit keresel.
         </Text>
-        <Button mode="contained" onPress={onEditProfile} testID="empty-edit-profile">
+        <Button mode="contained" onPress={onEditProfile} contentStyle={styles.target44} testID="empty-edit-profile">
           Cégprofil pontosítása
         </Button>
-        <Button mode="text" onPress={onSearch} style={styles.secondary} testID="empty-search">
+        <Button mode="text" onPress={onSearch} style={styles.secondary} contentStyle={styles.target44} testID="empty-search">
           Keresés újra
         </Button>
       </Surface>
@@ -87,10 +87,10 @@ export function HomeEmptyState({ kind, profileIncomplete = false, onSearch, onEd
         Lefuttattuk a keresést, de a jelenlegi kiírások közül egyik sem illik a cégprofilodhoz. Az automatikus keresés a
         Beállításokban megadott gyakorisággal újra lefut, és ha új, hozzád illő kiírás jön, itt látod.
       </Text>
-      <Button mode="contained" onPress={onEditProfile} testID="empty-edit-profile">
+      <Button mode="contained" onPress={onEditProfile} contentStyle={styles.target44} testID="empty-edit-profile">
         Cégprofil kiegészítése
       </Button>
-      <Button mode="text" onPress={onSearch} style={styles.secondary} testID="empty-search">
+      <Button mode="text" onPress={onSearch} style={styles.secondary} contentStyle={styles.target44} testID="empty-search">
         Keresés újra
       </Button>
     </Surface>
@@ -98,6 +98,9 @@ export function HomeEmptyState({ kind, profileIncomplete = false, onSearch, onEd
 }
 
 const styles = StyleSheet.create({
+  target44: {
+    minHeight: 44,
+  },
   surface: {
     padding: 24,
     borderRadius: 16,

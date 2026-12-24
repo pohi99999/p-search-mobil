@@ -40,6 +40,16 @@
         scrollbar-gutter: stable;
       }
     </style>
+    <!-- A field's label is one clipped line, 1.2 times as tall as its letters: the accent of a capital ("Éves árbevétel")
+         was cut off, by the line and by Paper's box around the field's label. It may now show 4 px over both; nothing moves. -->
+    <style id="field-labels">
+      #root [data-testid$="-label-active"],
+      #root [data-testid$="-label-inactive"],
+      #root div:has(> div > div > [data-testid$="-label-active"]) {
+        overflow: clip;
+        overflow-clip-margin: 4px;
+      }
+    </style>
     <!-- Chrome shows a saved password without telling the page: the start of these empty animations does
          (src/hooks/useAutofilled.ts), so the field's label can leave the filled text. -->
     <style id="autofill">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text, IconButton } from 'react-native-paper';
+import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useMatchGrant } from '../hooks/useMatchGrant';
 import { storedMatchId } from '../lib/listedGrant';
@@ -15,6 +16,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CopilotChat'>;
 
 export function CopilotChatScreen({ route, navigation }: Props) {
   const { profile } = useProfile();
+  const { isPro, isLoading } = useBilling();
   const matchId = storedMatchId(route?.params?.matchId) ?? null;
   const grant = useMatchGrant(matchId);
   const deadline = grant ? grantDeadline(grant) : null;
@@ -46,7 +48,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
         </View>
       </View>
 
-      <CopilotPanel matchId={matchId} profileId={profile?.id} />
+      <CopilotPanel matchId={matchId} profileId={profile?.id} onAboutPro={isPro || isLoading ? undefined : () => navigation.navigate('Paywall')} />
     </KeyboardAvoidingView>
   );
 }

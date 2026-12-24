@@ -1,8 +1,8 @@
 import type { ActionTask } from '../types/database';
 
-/** The question "Segítség" writes beside the plan. The title's own closing mark goes: "…összegyűjtése.?" would be two. */
+/** The question "Segítség" writes beside the plan. The step's title stands in quotes, without its own closing mark. */
 export function helpQuestion(title: string): string {
-  return `Hogyan kezdjek hozzá ehhez a lépéshez: ${title.replace(/[\s.,;:!?…]+$/, '')}?`;
+  return `Hogyan kezdjek hozzá ehhez a lépéshez: „${title.replace(/[\s.,;:!?…]+$/, '')}”?`;
 }
 
 /** Where a step of the plan stands on the "Út a beadásig" line. */

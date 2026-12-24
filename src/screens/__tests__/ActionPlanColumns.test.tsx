@@ -284,9 +284,9 @@ it('"Frissítés" shows its loading in the plan\'s column; the chat and a starte
 });
 
 describe('"Segítség" beside the chat', () => {
-  const FIRST = 'Hogyan kezdjek hozzá ehhez a lépéshez: Iratok összegyűjtése?';
+  const FIRST = 'Hogyan kezdjek hozzá ehhez a lépéshez: „Iratok összegyűjtése”?';
   // the second step's title ends with a full stop of its own
-  const SECOND = 'Hogyan kezdjek hozzá ehhez a lépéshez: Árajánlatok bekérése?';
+  const SECOND = 'Hogyan kezdjek hozzá ehhez a lépéshez: „Árajánlatok bekérése”?';
   const help = (screen: Awaited<ReturnType<typeof open>>, step: string) => act(async () => { screen.button(`task-help-${step}`).props.onPress(); });
 
   it('writes the question about the step into the input and puts the cursor there, without sending it', async () => {

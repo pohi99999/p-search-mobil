@@ -1,10 +1,10 @@
-// Round 12-24 (D3, Péter 22213): in App the action plan stands beside the side menu and its frame fills the window, from
-// WIDE_MIN_WIDTH in a browser. Under it and on a phone the screen and its frame are what they were.
+// Round 12-24 (D3, Péter 22213): in App these screens stand beside the side menu and their frame fills the window, from
+// WIDE_MIN_WIDTH in a browser. Under it and on a phone a screen and its frame are what they were.
 import React from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { WEB_MAX_CONTENT_WIDTH } from '../src/components/WebFrame';
-import { WIDE_MIN_WIDTH } from '../src/lib/layoutMode';
+import { WIDE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../src/lib/layoutMode';
 
 jest.mock('../src/lib/supabase', () => ({
   supabase: {
@@ -67,20 +67,28 @@ afterEach(() => {
   Object.defineProperty(Platform, 'OS', os);
 });
 
-describe('the action plan in App', () => {
+// Ellenőr's walkthrough, 12-24: the menu disappeared on the last three.
+describe.each(['ActionPlan', 'CopilotChat', 'AllGrants', 'Paywall'])('%s in App', (screen) => {
   it.each([WIDE_MIN_WIDTH, 1440])('a %s px browser window: the menu beside it, in a frame as wide as the window', async (width) => {
-    expect(await open('ActionPlan', width)).toEqual({ menus: 1, frame: '100%', shown: true });
+    expect(await open(screen, width)).toEqual({ menus: 1, frame: '100%', shown: true });
   });
 
   it.each([WIDE_MIN_WIDTH - 1, 390])('a %s px browser window: no menu, the reading width, as before', async (width) => {
-    expect(await open('ActionPlan', width)).toEqual({ menus: 0, frame: WEB_MAX_CONTENT_WIDTH, shown: true });
+    expect(await open(screen, width)).toEqual({ menus: 0, frame: WEB_MAX_CONTENT_WIDTH, shown: true });
   });
 
   it('a phone or a tablet: no menu, however wide it is', async () => {
-    expect(await open('ActionPlan', 1280, 'android')).toMatchObject({ menus: 0, shown: true });
+    expect(await open(screen, 1280, 'android')).toMatchObject({ menus: 0, shown: true });
   });
+});
 
-  it('the chat keeps its own screen without the menu, on a wide window too', async () => {
-    expect(await open('CopilotChat', 1440)).toEqual({ menus: 0, frame: WEB_MAX_CONTENT_WIDTH, shown: true });
-  });
+it('the company form keeps the reading width without the menu, on a wide window too', async () => {
+  expect(await open('Onboarding', 1440)).toEqual({ menus: 0, frame: WEB_MAX_CONTENT_WIDTH, shown: true });
+});
+
+// Only the plan has a second column (the Copilot) on a wide window.
+it.each([['ActionPlan', WIDE_MAX_WIDTH], ['CopilotChat', WEB_MAX_CONTENT_WIDTH], ['AllGrants', WEB_MAX_CONTENT_WIDTH], ['Paywall', WEB_MAX_CONTENT_WIDTH]])('%s has %s px beside the menu', async (screen, room) => {
+  await open(screen, 1440);
+  const page = tree!.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'side-menu-page')[0];
+  expect(StyleSheet.flatten(page.props.style).maxWidth).toBe(room);
 });
