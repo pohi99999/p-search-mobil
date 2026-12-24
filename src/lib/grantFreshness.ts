@@ -12,17 +12,18 @@ function startOfToday(now: Date): string {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
 }
 
+/** The one rule of an open call, for the number and for the list behind it (useAllGrants), so the two always agree. */
+export function onlyOpen<Q extends { or(filters: string): Q; is(column: string, value: null): Q }>(query: Q, now: Date = new Date()): Q {
+  return query.or(`deadline.is.null,deadline.gte.${startOfToday(now)}`).is('source_closed_at', null);
+}
+
 /** Reads the freshness; null when either read fails (then the line is not shown, it never shows a guess). */
 export async function fetchGrantFreshness(now: Date = new Date()): Promise<GrantFreshness | null> {
   try {
     const [checkedAt, latest, open] = await Promise.all([
       fetchGrantsCheckedAt(),
       supabase.from('grants').select('updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-      supabase
-        .from('grants')
-        .select('id', { count: 'exact', head: true })
-        .or(`deadline.is.null,deadline.gte.${startOfToday(now)}`)
-        .is('source_closed_at', null),
+      onlyOpen(supabase.from('grants').select('id', { count: 'exact', head: true }), now),
     ]);
     if (latest.error || open.error) return null;
     const updatedAt = (latest.data as { updated_at?: string | null } | null)?.updated_at;

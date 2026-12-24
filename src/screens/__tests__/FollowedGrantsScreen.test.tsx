@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FollowedGrantsScreen, FOLLOWED_EMPTY, FOLLOWED_EMPTY_ACTION, CLOSED_AT_SOURCE, followedCountLine } from '../FollowedGrantsScreen';
 import { followGrant, loadFollowed, resetFollowedForTest, setFollowRemoteForTest } from '../../lib/followedGrants';
+import { listedOnly } from '../../lib/listedGrant';
 import { createMemoryFollowRemote } from '../../test-utils/followRemote';
 import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
@@ -144,6 +145,13 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     await act(async () => {});
     expect(await loadFollowed('u1')).toEqual([]);
     expect(strings(tree)).toContain(FOLLOWED_EMPTY);
+  });
+
+  it('round 12-24 (D2): a call followed from the full list opens by its id, so a match found since then shows', async () => {
+    await followGrant('u1', listedOnly(match(1, new Date(2026, 11, 20)).grants), false);
+    const tree = await render();
+    await act(async () => { byTestId(tree, 'followed-open')[0].props.onPress(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('GrantDetail', { match: 'kiiras-g1' });
   });
 
   it('round 6 (P2-4): the empty list has a way on to the matches', async () => {

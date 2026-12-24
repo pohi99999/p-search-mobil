@@ -19,6 +19,7 @@ import { useHiddenMatches } from '../hooks/useHiddenMatches';
 import { HiddenMatchRow } from '../components/home/HiddenMatchRow';
 import { CollapsedSection } from '../components/home/CollapsedSection';
 import { HomeTopBar } from '../components/home/HomeTopBar';
+import { AllGrantsLink } from '../components/AllGrantsLink';
 import { HomeStatusLine } from '../components/home/HomeStatusLine';
 import { SearchFunnel } from '../components/home/SearchFunnel';
 import { nearestDeadlineDays } from '../lib/homeSummary';
@@ -213,6 +214,8 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   const statusLine = (
     <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
   );
+  // Round 12-24 (D2): with no match, during a search and after a failed load too; the list needs none of them.
+  const allGrants = <AllGrantsLink count={freshness?.openCount ?? null} onPress={() => navigation.navigate('AllGrants')} />;
   // Round 12-10 (A4): the running search, its result and the later visits are one funnel; the status line is under it.
   const funnel = searchFunnel({
     searching: Boolean(searching),
@@ -229,6 +232,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       ) : null}
       {funnel ? <SearchFunnel funnel={funnel} /> : null}
       {statusLine}
+      {allGrants}
       {counted.length > 0 ? (
         <MatchListControls
           shown={freshShown.length}
@@ -279,6 +283,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       {failedKind ? (
         <>
           {statusLine}
+          {allGrants}
           <View style={styles.emptyContainer}>
             <HomeLoadError kind={failedKind} onRetry={() => void retryLoad()} />
           </View>
@@ -288,6 +293,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       ) : matches.length === 0 ? (
         <>
           {statusLine}
+          {allGrants}
           <View style={styles.emptyContainer}>
             <HomeEmptyState
               kind={emptyKind}

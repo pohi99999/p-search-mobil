@@ -79,6 +79,14 @@ it('a match rejected earlier is under "Elrejtettek", fresh or stale, and no numb
   expect([byId('hidden-match-a').length, byId('hidden-match-d').length]).toEqual([1, 1]);
 });
 
+// Round 12-24 (D2): the home screen's number leads to the calls it counts, with an empty list of matches too.
+it.each([['with matches', [match('a', 5)]], ['with none', []]])('the way to every open call is there %s', async (_name, rows) => {
+  await show(rows as any[]);
+  expect(texts()).toContain('Az összes nyitott kiírás (63)');
+  await press('home-all-grants');
+  expect(navigation.navigate).toHaveBeenCalledWith('AllGrants');
+});
+
 it('rejecting a card: its place keeps a short row with an undo, the numbers drop at once, the next load moves it', async () => {
   const rows = [match('a', 5), match('b', 20)];
   await show(rows);

@@ -223,3 +223,6 @@ const styles = StyleSheet.create({
     marginVertical: 12,
   },
 });
+
+/** The chips' look, for the full list's deadline filter (AllGrantsScreen). */
+export const chipStyles = { row: styles.kinds, chip: styles.chip, chipOn: styles.chipOn, chipText: styles.chipText, chipOnText: styles.chipOnText };

@@ -32,6 +32,8 @@ export type RootStackParamList = {
   GrantDetail: { match: MatchWithGrant | string; rank?: number };
   // Round 11-21 (#5): the followed grants with their deadlines.
   FollowedGrants: undefined;
+  // Round 12-24 (D2): every open call, searchable, the same on a free and a Pro account.
+  AllGrants: undefined;
 };
 
 export type RootStackNavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -42,4 +44,5 @@ export type ActionPlanScreenProps = NativeStackScreenProps<RootStackParamList, '
 export type GrantDetailScreenProps = NativeStackScreenProps<RootStackParamList, 'GrantDetail'>;
 export type SettingsScreenProps = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 export type FollowedGrantsScreenProps = NativeStackScreenProps<RootStackParamList, 'FollowedGrants'>;
+export type AllGrantsScreenProps = NativeStackScreenProps<RootStackParamList, 'AllGrants'>;
 export type DocumentUploadScreenProps = NativeStackScreenProps<RootStackParamList, 'DocumentUpload'>;
