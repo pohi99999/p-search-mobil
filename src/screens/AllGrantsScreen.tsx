@@ -17,6 +17,8 @@ import { tokens } from '../config/tokens';
 
 export const ALL_GRANTS_TITLE = 'Nyitott kiírások';
 export const ALL_GRANTS_NONE = 'Erre a szűrésre nincs nyitott kiírás.';
+export const OTHER_CALLS_TITLE = 'Egyéb kiírások';
+export const OTHER_CALLS_NOTE = 'Ezek állami szerveknek szólnak, technikai hitelkeretek, vagy nem adnak pénzt.';
 const DEADLINES: { days: DeadlineFilter | null; label: string }[] = [
   { days: null, label: 'Bármikor' },
   { days: 30, label: '30 napon belül' },
@@ -26,12 +28,14 @@ const DEADLINES: { days: DeadlineFilter | null; label: string }[] = [
 /**
  * Round 12-24 (D2, owner decision 21713): every open call, searchable, the same on a free and a Pro account. It asks no
  * AI: a call has a percentage only where a search of the user already gave one. What Pro adds stays behind the details.
+ * The calls a company can apply to come first, and the numbers count those; the others follow under a heading of their
+ * own (card b560b412, owner decision 12-24). The search, the filters and the order work in both parts.
  */
 export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
   const insets = useSafeAreaInsets();
   const { profile } = useProfile();
   const calls = useCallTexts();
-  const { grants, loading, failed, reload } = useAllGrants();
+  const { grants, others, loading, failed, reload } = useAllGrants();
   const [query, setQuery] = useState('');
   const [within, setWithin] = useState<DeadlineFilter | null>(null);
   const [kind, setKind] = useState<GrantKind | null>(null);
@@ -42,10 +46,11 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
     if (!grants) return [];
     return profile ? withAwaiting(withExclusions(grants, calls, profile), calls) : grants;
   }, [grants, calls, profile]);
-  const shown = useMemo(
-    () => sortMatches(filterByKind(filterByDeadline(filterByText(all, query), within), kind), sort),
-    [all, query, within, kind, sort],
-  );
+  const forCompanies = useMemo(() => all.filter((m) => !others.has(m.grant_id)), [all, others]);
+  const [shown, shownOthers] = useMemo(() => {
+    const found = sortMatches(filterByKind(filterByDeadline(filterByText(all, query), within), kind), sort);
+    return [found.filter((m) => !others.has(m.grant_id)), found.filter((m) => others.has(m.grant_id))];
+  }, [all, others, query, within, kind, sort]);
   const related = relatedWords(query);
   const reset = () => {
     setQuery('');
@@ -93,7 +98,7 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
       </View>
       {/* The count is read out when a filter changes it. */}
       <View aria-live="polite" accessibilityLiveRegion="polite">
-        <MatchListControls shown={shown.length} total={all.length} sort={sort} onSort={setSort} kinds={kindOptions(all)} kind={kind} onKind={setKind} />
+        <MatchListControls shown={shown.length} total={forCompanies.length} sort={sort} onSort={setSort} kinds={kindOptions(forCompanies)} kind={kind} onKind={setKind} />
       </View>
     </View>
   );
@@ -116,9 +121,19 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
       </View>
       {grants ? (
         <FlatList
-          data={shown}
+          data={[...shown, ...shownOthers]}
           keyExtractor={(m) => m.id}
-          renderItem={({ item }) => <MatchCard item={item} onPress={() => navigation.navigate('GrantDetail', { match: item })} />}
+          renderItem={({ item, index }) => (
+            <>
+              {index === shown.length ? (
+                <View style={styles.others} testID="all-grants-others">
+                  <Text role="heading" aria-level={2} variant="titleMedium" style={styles.othersTitle}>{OTHER_CALLS_TITLE}</Text>
+                  <Text variant="bodyMedium" style={styles.othersNote}>{OTHER_CALLS_NOTE}</Text>
+                </View>
+              ) : null}
+              <MatchCard item={item} onPress={() => navigation.navigate('GrantDetail', { match: item })} />
+            </>
+          )}
           ListHeaderComponent={controls}
           ListEmptyComponent={
             <View style={styles.message} testID="all-grants-none">
@@ -157,6 +172,9 @@ const styles = StyleSheet.create({
   input: { marginHorizontal: 16, backgroundColor: tokens.surface },
   related: { marginHorizontal: 16, color: tokens.ink2 },
   deadlines: { marginHorizontal: 16 },
+  others: { marginHorizontal: 16, marginTop: 24, marginBottom: 8, gap: 4 },
+  othersTitle: { color: tokens.heading },
+  othersNote: { color: tokens.ink2 },
   message: { padding: 24, gap: 16, alignItems: 'center' },
   messageText: { textAlign: 'center', color: tokens.ink2 },
   target44: { minHeight: 44 },

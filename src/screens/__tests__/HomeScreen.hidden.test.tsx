@@ -82,7 +82,7 @@ it('a match rejected earlier is under "Elrejtettek", fresh or stale, and no numb
 // Round 12-24 (D2): the home screen's number leads to the calls it counts, with an empty list of matches too.
 it.each([['with matches', [match('a', 5)]], ['with none', []]])('the way to every open call is there %s', async (_name, rows) => {
   await show(rows as any[]);
-  expect(texts()).toContain('Az összes nyitott kiírás (63)');
+  expect(texts()).toContain('Nyitott kiírások cégeknek (63)');
   await press('home-all-grants');
   expect(navigation.navigate).toHaveBeenCalledWith('AllGrants');
 });

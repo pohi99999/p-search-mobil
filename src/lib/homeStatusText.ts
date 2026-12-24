@@ -4,7 +4,7 @@
 export interface GrantFreshness {
   /** ISO time of the last successful check of the grant list, or of its latest change when the check's is unknown. */
   updatedAt: string;
-  /** Grants still open: deadline today or later, or none given, and not closed at the source. */
+  /** Grants still open (deadline today or later, or none given, and not closed at the source) that a company can apply to. */
   openCount: number;
 }
 
