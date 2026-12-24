@@ -31,6 +31,8 @@ function tab(apart = true) {
   const seen: string[] = [];
   const { auth } = createClient('http://127.0.0.1:1', 'anon', {
     global: { fetch: server as unknown as typeof fetch },
+    // Node 20 has no WebSocket, and without one the client throws half made, its channel open: then jest never ends.
+    realtime: { transport: class {} as unknown as typeof WebSocket },
     auth: {
       autoRefreshToken: false, persistSession: true, detectSessionInUrl: false,
       storage: {
