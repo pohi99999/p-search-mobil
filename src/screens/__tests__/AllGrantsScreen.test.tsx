@@ -1,5 +1,7 @@
 // Round 12-24 (D2, owner decision 21713): the full, searchable list of open calls on a free account too, and what it must
 // not open with it: the plan and the document stay Pro, and a call with no match leads to neither, on any account.
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import React from 'react';
 import { FlatList } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
@@ -11,6 +13,7 @@ import { NO_SCORE } from '../../components/MatchCard';
 import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
 import { useActionPlan } from '../../hooks/useActionPlan';
+import { loadCallTexts, resetCallTextsForTest } from '../../lib/callTexts';
 import { fetchGrantFreshness } from '../../lib/grantFreshness';
 import { listedOnly } from '../../lib/listedGrant';
 import { trackCalls } from '../../test-utils/events';
@@ -132,6 +135,42 @@ describe('the full list of open calls', () => {
     await showList();
     expect(texts()).not.toContain('%');
     expect(texts().split(NO_SCORE)).toHaveLength(4);
+  });
+
+  it('a call with submission windows closes when its open window does, not on the day of its old text', async () => {
+    mockTables.grants[0].source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=GINOP_PLUSZ-2.1.3-24';
+    mockTables.grant_windows = [
+      { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '1. szakasz', opens_at: inDays(-30), closes_at: inDays(5), amount_min: null, amount_max: null, checked_on: '2026-12-10' },
+    ];
+    await showList();
+    // "late" would be second by its own 200 days, and would not be within 30 days.
+    expect(listed()).toEqual(['late', 'soon', 'none']);
+    await press('all-grants-within-30');
+    expect(listed()).toEqual(['late', 'soon']);
+  });
+
+  it('a call that surely rules the company out says why, in place of the stored percentage', async () => {
+    mockTables.grants[1].source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=KEHOP_PLUSZ-5.1.0-26';
+    const rules = JSON.parse(readFileSync(join(__dirname, '../../lib/__tests__/fixtures/callTexts.json'), 'utf8'));
+    mockTables.grant_call_texts = rules;
+    const at = async (project_county: string) => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'b', user_id: 'u1', project_county } });
+      await showList();
+      const t = texts();
+      act(() => tree!.unmount());
+      return t;
+    };
+    try {
+      await act(loadCallTexts);
+      const out = await at('Zala');
+      expect(out).toContain('Kizáró ok: a megvalósítás helye');
+      expect(out).not.toContain('84');
+      const fits = await at('Baranya');
+      expect(fits).not.toContain('Kizáró ok');
+      expect(fits).toContain('84');
+    } finally {
+      resetCallTextsForTest();
+    }
   });
 
   it('the search, the deadline filter and their reset', async () => {
