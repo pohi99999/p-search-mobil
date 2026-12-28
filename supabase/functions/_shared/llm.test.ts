@@ -49,6 +49,45 @@ Deno.test('a good answer: one call, to Claude, with the default model', async ()
   assertMatch(s.lines[0], /^llm text provider=claude model=claude-haiku-5-5 ok$/);
 });
 
+// Card 123a687a: nothing told how close an answer came to its cap. The success line now carries what Claude counted.
+const used = (text: string, usage: unknown, stop = 'end_turn') => () => new Response(JSON.stringify({ content: [{ type: 'text', text }], stop_reason: stop, usage }));
+
+Deno.test('the success line says how many output tokens the answer took, next to its cap', async () => {
+  const s = setup([used('válasz', { input_tokens: 900, output_tokens: 1234 })]);
+  assertEquals(await generateText('p', {}, s.deps), 'válasz');
+  assertEquals(s.lines, ['llm text provider=claude model=claude-haiku-5-5 ok out=1234/8000']);
+
+  const big = setup([used('{"a":1}', { output_tokens: 15000 })]);
+  await generateJson('p', { maxOutputTokens: 20000 }, big.deps);
+  assertEquals(big.lines, ['llm json provider=claude model=claude-haiku-5-5 ok out=15000/20000']);
+
+  const zero = setup([used('x', { output_tokens: 0 })]);
+  await generateText('p', {}, zero.deps);
+  assertEquals(zero.lines, ['llm text provider=claude model=claude-haiku-5-5 ok out=0/8000']);
+});
+
+Deno.test('the count is of the try that answered, after the note of the second try', async () => {
+  const s = setup([used('fél', { output_tokens: 8000 }, 'max_tokens'), used('egész', { output_tokens: 4321 })]);
+  assertEquals(await quiet(() => generateText('p', {}, s.deps)), 'egész');
+  assertEquals(s.lines, ['llm text retry reason=claude_truncated 200', 'llm text provider=claude model=claude-haiku-5-5 ok second try out=4321/8000']);
+});
+
+Deno.test('a count that is missing or is not a whole number is not written, and the answer is not held back for it', async () => {
+  for (const usage of [undefined, null, {}, { output_tokens: '1234' }, { output_tokens: 12.5 }, { output_tokens: -1 }, { output_tokens: null }, 'x', { output_tokens: 1e21 }]) {
+    const s = setup([used('válasz', usage)]);
+    assertEquals(await generateText('p', {}, s.deps), 'válasz', JSON.stringify(usage));
+    assertEquals(s.lines, ['llm text provider=claude model=claude-haiku-5-5 ok'], JSON.stringify(usage));
+  }
+});
+
+Deno.test('the line carries numbers only: nothing of the prompt or of the answer', async () => {
+  const s = setup([used('TITKOS-VALASZ', { output_tokens: 7, input_tokens: 5 })]);
+  await generateText('TITKOS-KERDES', { systemInstruction: 'TITKOS-RENDSZER' }, s.deps);
+  assertEquals(s.lines.length, 1);
+  assert(!/TITKOS/.test(s.lines[0]), s.lines[0]);
+  assertMatch(s.lines[0], /^llm text provider=claude model=[a-z0-9.-]+ ok out=7\/8000$/);
+});
+
 Deno.test('the request carries no temperature, thinking or prefill; the model comes from the env; the cap leaves room to think', async () => {
   const s = setup([ok('x'), ok('x')], { ANTHROPIC_API_KEY: 'k', ANTHROPIC_MODEL: 'm' });
   await generateText('p', { systemInstruction: 'rendszer', maxOutputTokens: 1000 }, s.deps);

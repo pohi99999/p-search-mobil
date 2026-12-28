@@ -161,8 +161,16 @@ export const withoutFileData = (text: string): string => text.replace(/[A-Za-z0-
 const connectionFailure = (err: unknown) =>
   new ClaudeCallError(0, err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'claude_timeout' : 'claude_busy');
 
+/**
+ * What one answer brought: its text, the cap it was asked with, and the output tokens Claude counted for it (thinking
+ * included), or null when the answer did not say. The count goes to the log only: card 123a687a, nothing told how
+ * close a plan comes to its cap.
+ */
+type ClaudeAnswer = { text: string; cap: number; outputTokens: number | null };
+
 /** One Messages call. Throws ClaudeCallError on every failure; no retry here. */
-async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: LlmDeps, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
+async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: LlmDeps, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ClaudeAnswer> {
+  const cap = Math.max(req.maxTokens ?? 0, MIN_CLAUDE_MAX_TOKENS);
   const messages = req.turns.map((t, i) => {
     const last = i === req.turns.length - 1;
     if (last && req.attachment && t.role === 'user') {
@@ -177,7 +185,7 @@ async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: 
       headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION },
       body: JSON.stringify({
         model,
-        max_tokens: Math.max(req.maxTokens ?? 0, MIN_CLAUDE_MAX_TOKENS),
+        max_tokens: cap,
         ...(req.system ? { system: req.system } : {}),
         messages,
       }),
@@ -202,7 +210,8 @@ async function claudeCall(req: ClaudeRequest, key: string, model: string, deps: 
     .join('');
   if (json?.stop_reason === 'max_tokens') throw new ClaudeCallError(200, 'claude_truncated');
   if (!text.trim()) throw new ClaudeCallError(200, 'claude_empty');
-  return text;
+  const counted: unknown = json?.usage?.output_tokens;
+  return { text, cap, outputTokens: typeof counted === 'number' && Number.isSafeInteger(counted) && counted >= 0 ? counted : null };
 }
 
 const RETRIED: readonly ClaudeFailure[] = ['claude_quota', 'claude_busy', 'claude_empty', 'claude_truncated', 'claude_bad_json'];
@@ -219,14 +228,14 @@ async function ask<T>(label: string, req: ClaudeRequest, deps: LlmDeps, parse: (
   const model = env('ANTHROPIC_MODEL') || DEFAULT_CLAUDE_MODEL;
   for (let attempt = 1; ; attempt++) {
     try {
-      const text = await claudeCall(req, key, model, deps);
+      const { text, cap, outputTokens } = await claudeCall(req, key, model, deps);
       let out: T;
       try {
         out = parse(text);
       } catch {
         throw new ClaudeCallError(200, 'claude_bad_json', 0);
       }
-      log(`llm ${label} provider=claude model=${model} ok${attempt > 1 ? ' second try' : ''}`);
+      log(`llm ${label} provider=claude model=${model} ok${attempt > 1 ? ' second try' : ''}${outputTokens === null ? '' : ` out=${outputTokens}/${cap}`}`);
       return out;
     } catch (err) {
       const e = err instanceof ClaudeCallError ? err : new ClaudeCallError(0, 'claude_error');
