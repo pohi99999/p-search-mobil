@@ -93,6 +93,23 @@ Deno.test("build 26 (no review field): the profile is written, in forints, and a
   assert(!("yearly_revenue" in p), "the figure the user typed stays");
 });
 
+// Review of #439: on this path nothing stands between the reading and the profile, so a figure no form would keep is not written.
+Deno.test("build 26: a figure over the limits of the company's forms is not written, the others are", async () => {
+  const { w, call } = world({ ...LEDGER, net_revenue: 1e15, equity: 4315000, employee_count: 2_147_483_648 });
+  const r = await call();
+  assertEquals([r.status, r.body.success, r.body.saved], [200, true, true]);
+  const p = w.profileWrites[0];
+  assert(!("net_revenue" in p) && !("employee_count" in p), JSON.stringify(Object.keys(p)));
+  assertEquals(p.equity, 4315000);
+  // In thousands the same printed number is over as well; just under the limit it is written, in forints.
+  const thousands = world({ ...REPORT, net_revenue: 1_000_000_000_000 });
+  await thousands.call();
+  assert(!("net_revenue" in thousands.w.profileWrites[0]), JSON.stringify(Object.keys(thousands.w.profileWrites[0])));
+  const under = world({ ...REPORT, net_revenue: 999_999_999_999, employee_count: 1_000_000 });
+  await under.call();
+  assertEquals([under.w.profileWrites[0].net_revenue, under.w.profileWrites[0].employee_count], [999_999_999_999_000, 1_000_000]);
+});
+
 Deno.test("only `review: true` skips the write: another value is an old caller", async () => {
   for (const review of ["true", 1, false, undefined]) {
     const { w, call } = world(REPORT);

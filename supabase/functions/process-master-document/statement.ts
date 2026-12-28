@@ -2,6 +2,9 @@
 // model's answer before anyone sees it. The model copies what is printed and names the unit; the arithmetic
 // (thousands of forints, EBITDA, whole heads) is done here, where it can be tested. Plain TypeScript, no Deno API.
 
+// The limits of the company's two numbers, the ones the app's forms and the Copilot keep (a jest test holds them to the app's).
+import { MAX_EMPLOYEES, MAX_FORINT_DIGITS } from '../_shared/chat-profile.ts';
+
 export type DocumentType = 'balance_sheet' | 'general_ledger' | 'income_statement' | 'other';
 export type Confidence = 'high' | 'medium' | 'low';
 export type CompanyMatch = 'match' | 'mismatch' | 'unknown';
@@ -115,20 +118,27 @@ function readNotes(value: unknown, computed: boolean): string | null {
   return [kept.slice(0, 400), COMPUTED_EBITDA_NOTE].filter(Boolean).join(' ');
 }
 
+/**
+ * A sum of forints the company's forms would keep, or null: at most MAX_FORINT_DIGITS digits, either sign (an equity or a result can be
+ * negative). For an app without the review screen the figures go straight into the profile, so what a form refuses is left empty here.
+ */
+const MAX_FORINTS = 10 ** MAX_FORINT_DIGITS - 1;
+const withinForints = (n: number): number | null => (Math.abs(n) <= MAX_FORINTS ? n : null);
+
 export function normaliseStatement(raw: Record<string, unknown>, now: Date): Statement {
   const { factor, known } = unitFactor(raw.unit);
   const money = (v: unknown): number | null => {
     const n = readNumber(v);
-    return n === null ? null : Math.round(n * factor);
+    return n === null ? null : withinForints(Math.round(n * factor));
   };
   const operating = money(raw.operating_result);
   const depreciation = money(raw.depreciation);
   // A statement may list depreciation as a cost with a minus sign; EBITDA adds it back either way.
-  const computed = operating !== null && depreciation !== null ? operating + Math.abs(depreciation) : null;
+  const computed = operating !== null && depreciation !== null ? withinForints(operating + Math.abs(depreciation)) : null;
   const printed = money(raw.ebitda);
   const ebitdaComputed = printed === null && computed !== null;
   const heads = readNumber(raw.employee_count);
-  const validHeads = heads !== null && heads >= 0 ? heads : null;
+  const validHeads = heads !== null && heads >= 0 && Math.round(heads) <= MAX_EMPLOYEES ? heads : null;
   const year = readNumber(raw.document_year);
   const documentType = readDocumentType(raw.document_type);
   const confidence = raw.extraction_confidence;
