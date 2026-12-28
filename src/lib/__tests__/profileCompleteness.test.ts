@@ -99,7 +99,7 @@ describe('a dot in a number of the completion dialog separates thousands, or the
   });
 
   it.each([
-    ['1.5'], ['1.50'], ['1.5000'], ['.5'], ['5.'], ['.'], ['1..000'], ['1.000.00'], ['1000.000'], ['1 000.000'], ['1.000 000'], ['1.000.'], ['.000'], ['1,5'], ['1.000,5'], ['-1.000'],
+    ['1.5'], ['1.50'], ['1.5000'], ['.5'], ['5.'], ['.'], ['1..000'], ['1.000.00'], ['1000.000'], ['1 000.000'], ['1.000 000'], ['1.000.'], ['.000'], ['1,5'], ['1.000,5'], ['-1.000'], ['0.500'], ['0.000'], ['00.500'], ['012.000'],
   ])('%p is refused, nothing is saved', (raw) => {
     expect(profileUpdateFromForm({ employee_count: raw })).toEqual({ ok: false, error: 'Alkalmazottak száma: egész számot adj meg.' });
     expect(profileUpdateFromForm({ yearly_revenue: raw, goals: 'x' })).toEqual({ ok: false, error: 'Éves árbevétel (Ft): egész számot adj meg.' });

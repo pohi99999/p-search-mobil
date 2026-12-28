@@ -71,8 +71,8 @@ export function companyNumberProblem(raw: string, field: ProfileNumberKey): 'not
 /** The limit of a number field in words, for the end of a sentence about it. */
 const LIMIT_SAID: Record<ProfileNumberKey, string> = { employee_count: 'legfeljebb 1 000 000', yearly_revenue: `legfeljebb ${MAX_FORINT_DIGITS} számjegy` };
 
-/** A whole number written with dots between its thousands: "1.000", "50.000.000". */
-const DOTTED_THOUSANDS = /^\d{1,3}(?:\.\d{3})+$/;
+/** A whole number written with dots between its thousands: "1.000", "50.000.000". Not "0.500": that reads as a fraction. */
+const DOTTED_THOUSANDS = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
 
 /**
  * The form -> the business_profiles update. Only the filled fields go in; numbers may carry spaces or dots
