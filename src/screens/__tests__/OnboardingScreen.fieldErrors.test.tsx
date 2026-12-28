@@ -67,6 +67,23 @@ describe('OnboardingScreen field errors', () => {
     await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '12', 'Éves árbevétel (HUF)': '50 000 000' });
     expect(insert).toHaveBeenCalledWith([expect.objectContaining({ employee_count: 12, yearly_revenue: 50000000 })]);
   });
+
+  // Card 7a7cfa69: 99999999999999999999 passed the form, and the database refused the save with the general error.
+  it('a number too large is reported at its field with its limit, and nothing is saved', async () => {
+    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '99999999999999999999', 'Éves árbevétel (HUF)': '99 999 999 999 999 999 999' });
+    const all = texts(c.root);
+    expect(all).toContain('Legfeljebb 1 000 000 főt írhatsz.');
+    expect(all).toContain('Legfeljebb 15 számjegyű összeget írhatsz.');
+    expect(all).not.toContain('Hiba történt a mentés során.');
+    expect(input(c.root, 'Alkalmazottak száma').props.error).toBe(true);
+    expect(input(c.root, 'Éves árbevétel (HUF)').props.error).toBe(true);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('the largest numbers are saved as they are', async () => {
+    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '1 000 000', 'Éves árbevétel (HUF)': '999 999 999 999 999' });
+    expect(insert).toHaveBeenCalledWith([expect.objectContaining({ employee_count: 1000000, yearly_revenue: 999999999999999 })]);
+  });
 });
 
 describe('validateProfileForm', () => {
@@ -78,5 +95,10 @@ describe('validateProfileForm', () => {
       yearly_revenue: 'Csak számot írj forintban, például 50000000.',
     });
     expect(validateProfileForm('X', '5', '50000000')).toEqual({});
+    expect(validateProfileForm('X', '1000001', '1000000000000000')).toEqual({
+      employee_count: 'Legfeljebb 1 000 000 főt írhatsz.',
+      yearly_revenue: 'Legfeljebb 15 számjegyű összeget írhatsz.',
+    });
+    expect(validateProfileForm('X', '1000000', '999999999999999')).toEqual({});
   });
 });

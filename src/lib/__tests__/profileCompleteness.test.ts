@@ -1,4 +1,5 @@
-import { missingProfileFields, profileRevenue, profileUpdateFromForm } from '../profileCompleteness';
+import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, PROFILE_FIELDS, companyFormNumber, companyNumberProblem, isProfileNumberKey, missingProfileFields, profileRevenue, profileUpdateFromForm } from '../profileCompleteness';
+import { parseWhole, reviewUpdates, type ReviewForm, type Statement } from '../statementReview';
 
 describe('profileCompleteness (card 431a496e)', () => {
   it("Péter's 2026-10-07 profile (only the name) misses all four key fields", () => {
@@ -32,5 +33,58 @@ describe('profileCompleteness (card 431a496e)', () => {
   it('a non-number in a number field is an error, nothing is saved', () => {
     const r = profileUpdateFromForm({ employee_count: 'nyolc' });
     expect(r.ok).toBe(false);
+  });
+});
+
+// Card 7a7cfa69: 99999999999999999999 went through both forms and the save stopped at the database with a general
+// error (the headcount is an integer column). The limits are the ones the statement review already had.
+describe('the upper limits of the company numbers (card 7a7cfa69)', () => {
+  const top = '9'.repeat(MAX_FORINT_DIGITS);
+
+  it.each([
+    ['employee_count', '0'], ['employee_count', '1000000'], ['employee_count', '1 000 000'], ['employee_count', '0001000000'],
+    ['yearly_revenue', '0'], ['yearly_revenue', top], ['yearly_revenue', '999 999 999 999 999'], ['yearly_revenue', `000${top}`],
+  ] as const)('%s %p is kept', (field, raw) => {
+    expect(companyNumberProblem(raw, field)).toBeNull();
+    expect(companyFormNumber(raw, field)).toBe(raw.replace(/\s/g, ''));
+  });
+
+  it.each([
+    ['employee_count', '1000001'], ['employee_count', '1 000 001'], ['employee_count', '2147483648'], ['employee_count', '99999999999999999999'],
+    ['yearly_revenue', `1${'0'.repeat(MAX_FORINT_DIGITS)}`], ['yearly_revenue', '9007199254740993'], ['yearly_revenue', '99999999999999999999'],
+  ] as const)('%s %p is too large', (field, raw) => {
+    expect(companyNumberProblem(raw, field)).toBe('tooLarge');
+    expect(companyFormNumber(raw, field)).toBeNull();
+  });
+
+  it.each([['abc'], ['-5'], ['1,5'], ['1.5'], ['']])('%p is not a number, in either field', (raw) => {
+    expect(companyNumberProblem(raw, 'employee_count')).toBe('notNumber');
+    expect(companyNumberProblem(raw, 'yearly_revenue')).toBe('notNumber');
+  });
+
+  it('the number fields are the ones marked as numbers', () => {
+    for (const f of PROFILE_FIELDS) expect(isProfileNumberKey(f.key)).toBe(f.numeric);
+  });
+
+  it('every number that is kept is one the app can hold exactly', () => {
+    expect(MAX_EMPLOYEES).toBe(1000000);
+    expect(Number.isSafeInteger(Number(top))).toBe(true);
+    expect(MAX_EMPLOYEES).toBeLessThanOrEqual(2147483647);
+  });
+
+  it('the dialog before a plan refuses the same numbers and names the limit; at the limit it saves', () => {
+    expect(profileUpdateFromForm({ employee_count: '1 000 001' })).toEqual({ ok: false, error: 'Alkalmazottak száma: legfeljebb 1 000 000.' });
+    expect(profileUpdateFromForm({ employee_count: '99999999999999999999' })).toEqual({ ok: false, error: 'Alkalmazottak száma: legfeljebb 1 000 000.' });
+    expect(profileUpdateFromForm({ yearly_revenue: '1.000.000.000.000.000' })).toEqual({ ok: false, error: 'Éves árbevétel (Ft): legfeljebb 15 számjegy.' });
+    expect(profileUpdateFromForm({ employee_count: '1.000.000', yearly_revenue: '999.999.999.999.999' }))
+      .toEqual({ ok: true, update: { employee_count: 1000000, yearly_revenue: 999999999999999 } });
+  });
+
+  it('the statement review keeps the same limits', () => {
+    expect(parseWhole(top)).toBe(Number(top));
+    expect(parseWhole(`1${'0'.repeat(MAX_FORINT_DIGITS)}`)).toBeUndefined();
+    const form: ReviewForm = { revenue: '', operating: '', ebitda: '', equity: '', employees: String(MAX_EMPLOYEES), year: '' };
+    expect('updates' in reviewUpdates(form, {} as Statement, new Date('2026-12-28'))).toBe(true);
+    expect(reviewUpdates({ ...form, employees: String(MAX_EMPLOYEES + 1) }, {} as Statement, new Date('2026-12-28'))).toEqual({ errors: { employees: 'Csak egész számot írj, például 5.' } });
   });
 });

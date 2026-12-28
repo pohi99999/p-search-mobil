@@ -1,7 +1,7 @@
 // The "is this right?" step after a financial statement was read (round 12-10, B1): what the user may correct, how
 // their text becomes numbers, and what exactly is saved. No React here.
 import type { BusinessProfile } from '../types/database';
-import { profileRevenue } from './profileCompleteness';
+import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, profileRevenue } from './profileCompleteness';
 
 export type StatementWarning =
   | 'other_company'
@@ -105,12 +105,15 @@ export function differingStatementRevenue(p: BusinessProfile): { value: number; 
 export const hasOperatingRow = (s: Statement, p: BusinessProfile): boolean =>
   typeof s.operating_result === 'number' && p.operating_result !== undefined;
 
+/** A whole number of at most as many digits as the profile takes (profileCompleteness.ts). */
+const WHOLE = new RegExp(`^-?\\d{1,${MAX_FORINT_DIGITS}}$`);
+
 /** "45 000 000 Ft", "45.000.000" or "-300" as a whole number; null for empty, undefined for anything else. */
 export function parseWhole(text: string): number | null | undefined {
   let t = text.replace(/\s/g, '').replace(/(?:ft|fő)\.?$/i, '').replace(/[−–]/g, '-');
   if (!t) return null;
   if (/^-?\d{1,3}(?:\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
-  return /^-?\d{1,15}$/.test(t) ? Number(t) : undefined;
+  return WHOLE.test(t) ? Number(t) : undefined;
 }
 
 /** The profile columns a confirmed statement writes. `yearly_revenue` is the one revenue of the company. */
@@ -146,7 +149,7 @@ export function reviewUpdates(
   const ebitda = money('ebitda');
   const equity = money('equity');
   const employees = parseWhole(form.employees);
-  if (employees === undefined || (employees !== null && (employees < 0 || employees > 1000000))) errors.employees = 'Csak egész számot írj, például 5.';
+  if (employees === undefined || (employees !== null && (employees < 0 || employees > MAX_EMPLOYEES))) errors.employees = 'Csak egész számot írj, például 5.';
   const year = parseWhole(form.year);
   if (year === undefined || (year !== null && (year < 1990 || year > now.getFullYear() + 1))) errors.year = 'Négyjegyű évszámot írj, például 2025.';
   if (Object.keys(errors).length > 0) return { errors };
