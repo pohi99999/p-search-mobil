@@ -88,3 +88,27 @@ describe('the upper limits of the company numbers (card 7a7cfa69)', () => {
     expect(reviewUpdates({ ...form, employees: String(MAX_EMPLOYEES + 1) }, {} as Statement, new Date('2026-12-28'))).toEqual({ errors: { employees: 'Csak egész számot írj, például 5.' } });
   });
 });
+
+// Review of PR #437, note 1: the completion dialog removed every dot, so a headcount of "1.5" was saved as 15.
+describe('a dot in a number of the completion dialog separates thousands, or the number is refused', () => {
+  it.each([
+    ['1.000', 1000], ['50.000', 50000], ['1.000.000', 1000000], ['12 000', 12000], ['12\u00a0000', 12000], ['007', 7], ['0', 0], ['999.999', 999999],
+  ])('%p is kept as %p', (raw, n) => {
+    expect(profileUpdateFromForm({ employee_count: raw })).toEqual({ ok: true, update: { employee_count: n } });
+    expect(profileUpdateFromForm({ yearly_revenue: raw })).toEqual({ ok: true, update: { yearly_revenue: n } });
+  });
+
+  it.each([
+    ['1.5'], ['1.50'], ['1.5000'], ['.5'], ['5.'], ['.'], ['1..000'], ['1.000.00'], ['1000.000'], ['1 000.000'], ['1.000 000'], ['1.000.'], ['.000'], ['1,5'], ['1.000,5'], ['-1.000'],
+  ])('%p is refused, nothing is saved', (raw) => {
+    expect(profileUpdateFromForm({ employee_count: raw })).toEqual({ ok: false, error: 'Alkalmazottak száma: egész számot adj meg.' });
+    expect(profileUpdateFromForm({ yearly_revenue: raw, goals: 'x' })).toEqual({ ok: false, error: 'Éves árbevétel (Ft): egész számot adj meg.' });
+  });
+
+  it('the limits count the number, not its dots', () => {
+    expect(profileUpdateFromForm({ employee_count: '1.000.001' })).toEqual({ ok: false, error: 'Alkalmazottak száma: legfeljebb 1 000 000.' });
+    expect(profileUpdateFromForm({ yearly_revenue: '1.000.000.000.000.000' })).toEqual({ ok: false, error: `Éves árbevétel (Ft): legfeljebb ${MAX_FORINT_DIGITS} számjegy.` });
+    expect(profileUpdateFromForm({ yearly_revenue: '999.999.999.999.999' })).toEqual({ ok: true, update: { yearly_revenue: 999999999999999 } });
+    expect(profileUpdateFromForm({ yearly_revenue: '50.000.000' })).toEqual({ ok: true, update: { yearly_revenue: 50000000 } });
+  });
+});
