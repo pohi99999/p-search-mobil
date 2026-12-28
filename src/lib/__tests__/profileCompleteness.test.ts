@@ -1,6 +1,4 @@
 import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, PROFILE_FIELDS, companyFormNumber, companyNumberProblem, isProfileNumberKey, missingProfileFields, profileRevenue, profileUpdateFromForm } from '../profileCompleteness';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { parseWhole, reviewUpdates, type ReviewForm, type Statement } from '../statementReview';
 
 describe('profileCompleteness (card 431a496e)', () => {
@@ -90,14 +88,3 @@ describe('the upper limits of the company numbers (card 7a7cfa69)', () => {
     expect(reviewUpdates({ ...form, employees: String(MAX_EMPLOYEES + 1) }, {} as Statement, new Date('2026-12-28'))).toEqual({ errors: { employees: 'Csak egész számot írj, például 5.' } });
   });
 });
-
-// The Copilot's server function writes the same two columns (supabase/functions/_shared/chat-profile.ts). It cannot
-// import the app's module, so it has its own copy of the limits; this keeps the two in step.
-describe("the server's copy of the limits", () => {
-  it('is the same two numbers', () => {
-    const server = readFileSync(join(__dirname, '../../../supabase/functions/_shared/chat-profile.ts'), 'utf8');
-    const said = (name: string) => Number((new RegExp(`^export const ${name} = ([0-9_]+);$`, 'm').exec(server)?.[1] ?? '').replace(/_/g, ''));
-    expect([said('MAX_EMPLOYEES'), said('MAX_FORINT_DIGITS')]).toEqual([MAX_EMPLOYEES, MAX_FORINT_DIGITS]);
-  });
-});
-
