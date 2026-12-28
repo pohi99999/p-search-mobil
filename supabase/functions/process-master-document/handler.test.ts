@@ -110,6 +110,39 @@ Deno.test("build 26: a figure over the limits of the company's forms is not writ
   assertEquals([under.w.profileWrites[0].net_revenue, under.w.profileWrites[0].employee_count], [999_999_999_999_000, 1_000_000]);
 });
 
+// Marveen 14720: when every figure read is over the limits, the app with the review screen gets its form, empty, to fill in by hand.
+// "We could not read the figures" would be untrue: they were read, and refused.
+Deno.test("review: every figure over the limits is an empty form, not an unreadable document", async () => {
+  const huge = { ...REPORT, net_revenue: 1e15, operating_result: 1e15, depreciation: 1e15, ebitda: 1e15, equity: -1e15, employee_count: 2_147_483_648 };
+  const { w, call } = world(huge);
+  const r = await call({ review: true });
+  assertEquals([r.status, r.body.success, r.body.saved], [200, true, false]);
+  const d = r.body.extracted_data;
+  assertEquals([d.net_revenue, d.ebitda, d.equity, d.employee_count, d.operating_result, d.ebitda_computed], [null, null, null, null, null, false]);
+  assertEquals([d.document_year, d.document_type], [2025, "balance_sheet"]);
+  assertEquals(w.profileWrites.length, 0);
+  // It was read: the reading is used, as any reading that came back, and the document is not a failed one.
+  assertEquals([w.consumed, w.refunded], [1, 0]);
+  assertEquals(w.docs.at(-1)?.processing_status, "completed");
+  // One figure over, the others not read at all: the same.
+  const one = world({ ...REPORT, net_revenue: 1e15, operating_result: null, depreciation: null, ebitda: null, equity: null, employee_count: null });
+  assertEquals((await one.call({ review: true })).status, 200);
+  // Nothing read and nothing refused is still an unreadable document, and so is a document that is no statement at all.
+  const none = world({ ...REPORT, net_revenue: null, operating_result: null, depreciation: null, ebitda: null, equity: null, employee_count: null });
+  const rn = await none.call({ review: true });
+  assertEquals([rn.status, none.w.refunded], [422, 1]);
+  const other = world({ ...huge, document_type: "other" });
+  const ro = await other.call({ review: true });
+  assertEquals([ro.status, ro.body.code, other.w.refunded], [422, "not_financial", 1]);
+});
+
+Deno.test("build 26: every figure over the limits keeps its banner, since it has no form to fill in", async () => {
+  const { w, call } = world({ ...LEDGER, net_revenue: 1e15, equity: 1e15, depreciation: null });
+  const r = await call();
+  assertEquals([r.status, r.body.success, r.body.saved, r.body.extracted_data.extraction_confidence], [200, true, false, "low"]);
+  assertEquals([w.profileWrites.length, w.refunded], [0, 1]);
+});
+
 Deno.test("only `review: true` skips the write: another value is an old caller", async () => {
   for (const review of ["true", 1, false, undefined]) {
     const { w, call } = world(REPORT);
