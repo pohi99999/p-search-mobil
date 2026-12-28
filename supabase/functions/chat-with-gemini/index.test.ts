@@ -12,7 +12,7 @@ const OTHER_PROFILE = 'bp-other';
 type World = { matchBusinessId: string | null; grant?: any; profile?: any; tables?: Record<string, any[]>; hits?: any[]; search?: () => Promise<{ data: unknown; error: unknown }>; found?: any[]; foundError?: unknown };
 
 function setup(w: World) {
-  const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[] };
+  const calls = { rpc: [] as string[], reads: [] as string[], updates: [] as string[], written: [] as [string, unknown][] };
   const userClient = {
     auth: { getUser: () => Promise.resolve({ data: { user: { id: CALLER } }, error: null }) },
   };
@@ -45,7 +45,7 @@ function setup(w: World) {
         limit: () => b,
         maybeSingle: done,
         single: done,
-        update: () => { calls.updates.push(table); return b; },
+        update: (row?: unknown) => { calls.updates.push(table); calls.written.push([table, row]); return b; },
         then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => done().then(ok, bad),
       };
       return b;
@@ -145,7 +145,7 @@ const G213 = {
 const WINDOWS = [{ call_code: 'GINOP_PLUSZ-2.1.3-24', label: '4', opens_at: null, closes_at: '2098-02-02T11:00:00Z', amount_min: null, amount_max: null, checked_on: '2026-12-10' }];
 
 async function chat(w: Partial<World>, replies: (string | null)[], body: Record<string, unknown> = { match_id: 'm-own' }) {
-  const { deps } = setup({ matchBusinessId: OWN_PROFILE, grant: G213, profile: { yearly_revenue: 5_000_000 }, tables: { grant_call_texts: CALLS, grant_windows: WINDOWS }, ...w });
+  const { deps, calls } = setup({ matchBusinessId: OWN_PROFILE, grant: G213, profile: { yearly_revenue: 5_000_000 }, tables: { grant_call_texts: CALLS, grant_windows: WINDOWS }, ...w });
   const prompts: string[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -159,7 +159,8 @@ async function chat(w: Partial<World>, replies: (string | null)[], body: Record<
   }) as typeof fetch;
   try {
     const res = await handler(req({ message: 'Elég az árbevételem és a létszámom?', ...body }), withKey(deps));
-    return { status: res.status, reply: (await res.json()).reply as string, prompts };
+    const sent = await res.json();
+    return { status: res.status, reply: sent.reply as string, prompts, updated: sent.database_updated as boolean, written: calls.written };
   } finally {
     globalThis.fetch = real;
   }
@@ -236,6 +237,26 @@ Deno.test('a figure given now: the answer goes out with the result for that one'
   assert(r.reply.startsWith('Nem tudjuk, hiányzik: ') && r.reply.endsWith('\n\nRögzítettem az árbevételt.'), r.reply);
   const other = await chat({ profile: { yearly_revenue: 5_000_000, avg_headcount: 1 } }, [reply], { match_id: 'm-own', message: 'Az árbevételünk 90 millió.' });
   assert(other.reply.startsWith('Kizáró ok: létszám (a kiírásban: legalább 3 fő, a profilodban: 1 fő) ('), other.reply);
+});
+
+// Review of PR #437, note 3: the model's figures went into the profile as they came.
+Deno.test("the model's figure goes into the profile only whole, not negative and within the app's limits", async () => {
+  const figures = (w: { written: [string, unknown][] }) => w.written.filter(([t]) => t === 'business_profiles').map(([, row]) => {
+    const { updated_at: _at, ...rest } = row as Record<string, unknown>;
+    return rest;
+  });
+  const give = (profile_updates: unknown) => chat({}, [JSON.stringify({ reply: 'Rendben.', profile_updates })], { match_id: 'm-own', message: 'Új adat.' });
+
+  const good = await give({ revenue: 90_000_000, employee_count: 12 });
+  assertEquals([figures(good), good.updated], [[{ yearly_revenue: 90_000_000, employee_count: 12 }], true]);
+
+  for (const bad of [{ revenue: -5 }, { employee_count: 1.5 }, { employee_count: 1_000_001 }, { revenue: 1e20 }, { revenue: 1e15 }, { revenue: -1, employee_count: 2_147_483_648 }]) {
+    const r = await give(bad);
+    assertEquals([figures(r), r.updated, r.status], [[], false, 200], JSON.stringify(bad));
+  }
+
+  const half = await give({ revenue: -5, employee_count: 12 });
+  assertEquals([figures(half), half.updated], [[{ employee_count: 12 }], true]);
 });
 
 Deno.test('without a match, the similar grants have the closing that counts too', async () => {

@@ -33,3 +33,37 @@ export function chatProfileDecision(
   if (profileUserId === null || profileUserId === undefined) return 'skip';
   return source === 'request' ? 'forbidden' : 'skip';
 }
+
+/**
+ * The limits of the company's two numbers, the same as in the app's forms (src/lib/profileCompleteness.ts; a jest
+ * test there keeps the two in step): the headcount is an integer column, and fifteen digits is what a number holds
+ * exactly.
+ */
+export const MAX_EMPLOYEES = 1_000_000;
+export const MAX_FORINT_DIGITS = 15;
+
+/** The model's name of a figure -> the column of business_profiles and the largest value it takes. */
+const MODEL_FIGURES = [
+  { given: 'revenue', column: 'yearly_revenue', max: 10 ** MAX_FORINT_DIGITS - 1 },
+  { given: 'employee_count', column: 'employee_count', max: MAX_EMPLOYEES },
+] as const;
+
+export type ModelProfileNumbers = { kept: { yearly_revenue?: number; employee_count?: number }; refused: string[] };
+
+/**
+ * Which of the figures in the model's `profile_updates` go into the profile. The model's reply is text it wrote, so
+ * a figure is kept only as the forms would keep it: a whole number, not negative, within its limit. A number that is
+ * anything else is refused by its name (the value is not returned, it is the user's data); what is not a number at
+ * all is no figure.
+ */
+export function modelProfileNumbers(given: unknown): ModelProfileNumbers {
+  const out: ModelProfileNumbers = { kept: {}, refused: [] };
+  if (given === null || typeof given !== 'object') return out;
+  for (const f of MODEL_FIGURES) {
+    const v = (given as Record<string, unknown>)[f.given];
+    if (typeof v !== 'number') continue;
+    if (Number.isInteger(v) && v >= 0 && v <= f.max) out.kept[f.column] = v;
+    else out.refused.push(f.given);
+  }
+  return out;
+}

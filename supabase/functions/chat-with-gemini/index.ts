@@ -12,7 +12,7 @@ import { consumeDailyChat } from '../_shared/daily-chat.ts';
 import { refundDailyChat } from '../_shared/daily-search-refund.ts';
 import { openGrantCutoffIso } from '../_shared/matching.ts';
 import { companyContext as buildCompanyContext, type CompanyFields } from '../_shared/company-context.ts';
-import { chatProfileDecision, chatProfileId } from '../_shared/chat-profile.ts';
+import { chatProfileDecision, chatProfileId, modelProfileNumbers } from '../_shared/chat-profile.ts';
 import { answerPrompt, type GrantAnswer, grantAnswer, loadCallTexts } from '../_shared/eligibility-answer.ts';
 import { CLAIM_REMINDER, claimsEligibility } from '../_shared/eligibility-claims.ts';
 import { chatReply } from '../_shared/chat-reply.ts';
@@ -448,13 +448,9 @@ export async function handler(req: Request, deps: Deps = defaultDeps): Promise<R
 
       // 7.1. Cégprofil frissítése, ha van profile_updates
       if (parsedReply.profile_updates && profileId) {
-        const updates: Record<string, any> = {};
-        if (typeof parsedReply.profile_updates.revenue === 'number') {
-          updates.yearly_revenue = parsedReply.profile_updates.revenue;
-        }
-        if (typeof parsedReply.profile_updates.employee_count === 'number') {
-          updates.employee_count = parsedReply.profile_updates.employee_count;
-        }
+        // Only what the app's forms would keep: whole, not negative, within the limits (_shared/chat-profile.ts).
+        const { kept: updates, refused } = modelProfileNumbers(parsedReply.profile_updates);
+        if (refused.length > 0) console.warn('A modell cégadata nem került a profilba (nem egész, negatív vagy túl nagy):', refused.join(', '));
 
         if (Object.keys(updates).length > 0) {
           console.log(
