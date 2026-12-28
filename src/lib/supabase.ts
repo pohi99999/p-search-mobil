@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config/env';
+import { separateTabs } from './separateTabs';
 
 const ExpoSecureStoreAdapter = {
   getItem: (key: string) => {
@@ -84,6 +85,11 @@ const rawSupabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     detectSessionInUrl: false,
   },
 });
+
+// Without BroadcastChannel (an old browser) the auth client tells the other tabs nothing either.
+if (Platform.OS === 'web' && typeof window !== 'undefined' && window.BroadcastChannel) {
+  separateTabs(rawSupabase.auth, (name) => new window.BroadcastChannel(name));
+}
 
 export const BYPASS_AUTH = false; // Set to true for local testing
 

@@ -59,7 +59,7 @@ describe('SearchFunnel (round 12-10, A4)', () => {
 
   it('is read as one text: the open count, then the sentence', async () => {
     const label = async (over: object) => host(await render(over), 'home-funnel')[0].props.accessibilityLabel;
-    expect(await label(done)).toBe('63 nyitott kiírás. A 12 legközelebbit az AI értékelte, 4 illik a cégedhez. A legközelebbi határidő 9 nap múlva jár le.');
+    expect(await label(done)).toBe('63 nyitott kiírás cégeknek. A 12 legközelebbit az AI értékelte, 4 illik a cégedhez. A legközelebbi határidő 9 nap múlva jár le.');
     expect(await label({ searching: true, openCount: null })).toBe('Az AI most veti össze a cégprofilodat a hozzád legközelebb álló kiírásokkal.');
   });
 

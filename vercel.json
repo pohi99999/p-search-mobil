@@ -19,8 +19,8 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/((?!_expo/|assets/)[^.]*)",
+      "destination": "/"
     }
   ]
 }

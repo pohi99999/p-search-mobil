@@ -1,6 +1,6 @@
 # P-Search – Adatvédelmi tájékoztató
 
-**Hatályos:** 2026. október 25. · **Verzió:** 1.3
+**Hatályos:** 2026. december 24. · **Verzió:** 1.4
 
 Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android, csomagnév: `com.pohankaestarsa.psearch`) vonatkozik. Leírja, milyen személyes adatot kezelünk, milyen célból, meddig, kinek adjuk át, és milyen jogai vannak.
 
@@ -25,6 +25,7 @@ Ez a tájékoztató a P-Search (Pályázat Kereső) mobilalkalmazásra (Android,
 | Belső értesítés új regisztrációról | cégnév, TEÁOR-kód, létszám, árbevétel, célok | az adatkezelő értesítése az új felhasználóról, a szolgáltatás minőségének figyelése | 6. cikk (1) f) – jogos érdek |
 | Hibanapló | hibaüzenet, eszköztípus, rendszerverzió, teljesítmény-mintavétel | hibák javítása, stabil működés | 6. cikk (1) f) – jogos érdek |
 | Használati események | a fiók azonosítója, a művelet típusa és ideje (pl. keresés indult, találat megnyitva, „Hasznos / Nem releváns” visszajelzés), számok és igen/nem jelzők, az alkalmazás verziója és a platform; beírt szöveg, cégadat és dokumentumtartalom NEM | a szolgáltatás javítása, a találatok relevanciájának mérése | 6. cikk (1) f) – jogos érdek |
+| Jelentés az AI válaszáról | a fiók azonosítója, a jelentés oka, a megjegyzés (ha ír), a Copilotnál a jelentett válasz szövege, az akciótervnél, a dokumentumnál és a találat indoklásánál csak az azonosítója, az alkalmazás verziója és a platform | a hibás vagy kifogásolható AI-tartalom kivizsgálása | 6. cikk (1) f) - jogos érdek |
 
 Az alkalmazás **nem** kér helymeghatározást, névjegyeket, kamerát vagy mikrofont, és harmadik féltől származó analitikai követőt nem használ: a használatot a saját adatbázisunkban, a fenti, tartalom nélküli eseményekkel mérjük.
 
@@ -56,6 +57,7 @@ Az EU-n kívüli (USA) adattovábbítás az EU–USA Adatvédelmi Keretrendszer 
 - **Előfizetési és számviteli adatok:** a jogszabályban előírt ideig (számviteli/adózási célra legfeljebb 8 évig).
 - **Hibanapló (Sentry):** legfeljebb 90 nap.
 - **Használati események:** 12 hónapig, vagy a fiók törléséig, ha az hamarabb van.
+- **Jelentés az AI válaszáról:** 6 hónapig, vagy a fiók törléséig, ha az hamarabb van.
 - **Hirdetési adatok:** a Google AdMob saját szabályai szerint.
 
 ## 6. Az Ön jogai
@@ -82,7 +84,7 @@ Ha a tájékoztató érdemben változik, az alkalmazásban és ezen az oldalon j
 
 # P-Search – Privacy Policy
 
-**Effective:** October 25, 2026 · **Version:** 1.3
+**Effective:** December 24, 2026 · **Version:** 1.4
 
 This policy applies to the P-Search (Grant Finder) mobile app (Android, package `com.pohankaestarsa.psearch`). It explains what personal data we process, why, for how long, who we share it with, and your rights.
 
@@ -107,6 +109,7 @@ This policy applies to the P-Search (Grant Finder) mobile app (Android, package 
 | Internal new-sign-up notice | company name, industry code, headcount, revenue, goals | notifying the controller of a new user, monitoring service quality | Art. 6(1)(f) – legitimate interest |
 | Crash reports | error message, device model, OS version, performance samples | fixing bugs | Art. 6(1)(f) – legitimate interest |
 | Usage events | your account identifier, the type and time of an action (e.g. a search started, a match opened, a “useful / not relevant” feedback), numbers and yes/no flags, the app version and platform; NO typed text, company data or document content | improving the service, measuring how relevant the matches are | Art. 6(1)(f) – legitimate interest |
+| AI answer reports | your account identifier, the reason for the report, your note (if any), for Copilot the text of the reported answer, for an action plan, a document or the reasoning of a match only its identifier, the app version and platform | investigating wrong or objectionable AI content | Art. 6(1)(f) - legitimate interest |
 
 The app does **not** request location, contacts, camera or microphone, and uses no third-party analytics tracker: usage is measured in our own database with the content-free events above.
 
@@ -138,6 +141,7 @@ Transfers to the USA rely on the EU–US Data Privacy Framework and/or the Europ
 - **Subscription and accounting records:** as long as required by law (for accounting/tax purposes up to 8 years).
 - **Crash reports (Sentry):** up to 90 days.
 - **Usage events:** 12 months, or until you delete your account if that comes first.
+- **AI answer reports:** 6 months, or until you delete your account if that comes first.
 - **Ad data:** under Google AdMob's own policies.
 
 ## 6. Your rights

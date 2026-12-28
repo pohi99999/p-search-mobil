@@ -1,9 +1,10 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SideMenu } from '../../components/SideMenu';
+import { SideMenu, SideMenuLayout } from '../../components/SideMenu';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -674,6 +675,29 @@ describe('HomeScreen', () => {
       // the reload at the end of a search keeps the button, which shows it
       update({ loading: true, searching: true });
       expect(menu().props).toMatchObject({ searching: true, onSearch: expect.any(Function) });
+    });
+
+    // Ellenőr, 12-24: the list was made again there, back at its top.
+    it('a browser window that crosses the limit, both ways, keeps the list; a phone app has nothing around the page', () => {
+      const os = Platform.OS;
+      try {
+        Platform.OS = 'web';
+        const { root, menu, update } = mount();
+        const list = () => root.root.findByType('FlatList');
+        const first = list();
+        for (const mode of ['compact', 'wide'] as const) {
+          mockLayoutMode = mode;
+          update({});
+          expect(Boolean(menu())).toBe(mode === 'wide');
+          expect(list()).toBe(first);
+          // a width on the list itself would make another of its boxes scroll
+          expect(list().props.style).toBeUndefined();
+        }
+      } finally {
+        Platform.OS = os;
+      }
+      mockLayoutMode = 'compact';
+      expect(mount().root.root.findAllByType(SideMenuLayout)).toHaveLength(0);
     });
 
     it('a search asked for in the menu while one runs is dropped; any other request waits', () => {

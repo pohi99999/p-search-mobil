@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, Button, Surface, Snackbar, ActivityIndicator, IconButton } from 'react-native-paper';
+import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { ActionTask, ActionTaskStatus } from '../types/database';
@@ -9,11 +10,22 @@ import { useInterstitialAd } from '../hooks/useInterstitialAd';
 import type { ActionPlanScreenProps } from "../types/navigation";
 import { logger } from '../utils/logger';
 import { ActionPlanCard } from '../components/action-plan/ActionPlanCard';
+import { AboutProButton } from '../components/AboutProButton';
 import { PlanExclusionBand } from '../components/action-plan/PlanExclusionBand';
 import { usePlanEligibility } from '../hooks/usePlanEligibility';
 import { useProfileGate } from '../hooks/useProfileGate';
+import { storedMatchId } from '../lib/listedGrant';
 import { notify } from '../lib/notify';
 import { tokens } from '../config/tokens';
+import { CopilotPanel, type CopilotPanelHandle } from '../components/copilot/CopilotPanel';
+import { WEB_MAX_CONTENT_WIDTH } from '../components/WebFrame';
+import { handDraft } from '../hooks/useCopilotChat';
+import { useMatchGrant } from '../hooks/useMatchGrant';
+import { useLayoutMode } from '../lib/layoutMode';
+import { helpQuestion } from '../lib/planSteps';
+
+/** Under the empty list of plans, on a free account. */
+export const PLAN_IS_PRO = 'Akcióterv a P-Search Pro előfizetéssel készíthető.';
 
 /**
  * One state per grant: the navigator may give the open screen another grant (popTo, a link), and the progress, the
@@ -24,14 +36,23 @@ export function ActionPlanScreen(props: ActionPlanScreenProps) {
 }
 
 function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
-  const matchId = route?.params?.matchId;
+  const matchId = storedMatchId(route?.params?.matchId);
   // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
-  const deadline = route?.params?.deadline;
+  const givenDeadline = route?.params?.deadline;
+  const wide = useLayoutMode() === 'wide';
+  // Beside the menu the plan is opened again after a reload or from a link, without the detail view: read it then.
+  const grant = useMatchGrant(wide && matchId && !givenDeadline ? matchId : null);
+  const deadline = givenDeadline ?? grant?.deadline;
   const { profile, setProfile, loading: profileLoading } = useProfile();
+  // Free only once the billing has answered: it starts as "not Pro" on every account.
+  const { isPro, isLoading: billingLoading } = useBilling();
+  const free = !isPro && !billingLoading;
   const [pdfLoading, setPdfLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
+  // Why the last plan could not be made, in words meant for the user; it stays until the next try or refresh.
+  const [failure, setFailure] = useState<string | null>(null);
 
   const { showAdIfAvailable } = useInterstitialAd();
   // An empty company profile: ask for the key fields before the plan is generated (card 431a496e).
@@ -40,10 +61,25 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
 
   // Egyedi hook meghívása a cégprofil azonosítóval
-  const { plans, tasks, loading: plansLoading, error, refetch, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
+  const { plans, tasks, loading: plansLoading, error, refetch, refreshQuietly, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
 
   const visiblePlans = matchId ? plans.filter(p => p.match_id === matchId) : plans;
   const eligibilityOf = usePlanEligibility(visiblePlans, profile);
+
+  // Round 12-24 (D3, Péter 22213): on a wide window the chat about this grant stands beside its plan. The plans stay in
+  // the state while they are read again, so the chat, its draft and an answer on its way stay too.
+  const dockable = !!matchId && !!profile && visiblePlans.length > 0;
+  const docked = wide && dockable;
+  const chat = useRef<CopilotPanelHandle>(null);
+  // Once it stood here, a window made narrower (a tablet turned round) only hides it: a half-written question and an
+  // answer on its way are there when the window is wide again.
+  const [chatOpened, setChatOpened] = useState(false);
+  if (docked && !chatOpened) setChatOpened(true);
+  // On the narrow window the chat has its own screen: it gets the question begun here, and the two pass on what is said.
+  const openChat = (forMatch: string) => {
+    handDraft(forMatch, (forMatch === matchId && chat.current?.takeDraft()) || '');
+    navigation.navigate('CopilotChat', { matchId: forMatch });
+  };
 
   // Card [J]: the hook's error (load, task update or generation; often a raw server text) is no longer shown
   // on screen, so it goes to the log here.
@@ -95,6 +131,8 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const makePlan = async () => {
     if (!profile || !matchId) return;
     setGenerating(true);
+    setFailure(null);
+    setSnackbarVisible(false);
     try {
       await generatePlanForMatch(profile.id, matchId);
       setSnackbarMessage('Akcióterv sikeresen legenerálva!');
@@ -106,6 +144,11 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
         return;
       }
       logger.error('Hiba az akcióterv generálása során:', err);
+      const reason = (err as { reason?: string })?.reason;
+      if (reason) {
+        setFailure(reason);
+        return;
+      }
       setSnackbarMessage('Nem sikerült elkészíteni az akciótervet. Kérlek, próbáld újra később.');
       setSnackbarVisible(true);
     } finally {
@@ -143,8 +186,22 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
   const isLoading = profileLoading || plansLoading;
 
+  const beside = (plan: React.ReactNode) => (
+    <View style={styles.columns}>
+      <View style={[styles.planColumn, wide && !docked && styles.planAlone]} testID="plan-column">{plan}</View>
+      {dockable && chatOpened ? (
+        <View style={[styles.chatColumn, !docked && styles.hidden]} role="complementary" aria-label="Copilot" testID="chat-column">
+          <View style={styles.chatHeader}>
+            <Text role="heading" aria-level={2} variant="titleMedium" style={styles.chatTitle}>Copilot</Text>
+          </View>
+          <CopilotPanel ref={chat} matchId={matchId} profileId={profile.id} docked shown={docked} onAboutPro={free ? () => openPaywall(matchId) : undefined} onDataChanged={refreshQuietly} />
+        </View>
+      ) : null}
+    </View>
+  );
+
   if (isLoading) {
-    return (
+    return beside(
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color={tokens.accentInk} />
         <Text style={{ marginTop: 16 }}>Akciótervek betöltése...</Text>
@@ -153,7 +210,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   }
 
   if (!profile) {
-    return (
+    return beside(
       <View style={styles.centerContainer}>
         <Text variant="bodyLarge" style={{ marginBottom: 16 }}>Nincs kitöltött cégprofilod.</Text>
         <Button mode="contained" onPress={() => navigation.replace('Onboarding')}>
@@ -163,7 +220,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
     );
   }
 
-  return (
+  return beside(
     <View style={styles.container}>
       <View style={styles.header}>
         <IconButton
@@ -181,18 +238,18 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
           icon="refresh"
           size={24}
           iconColor={tokens.ink2}
-          onPress={refetch}
+          onPress={() => { setFailure(null); refetch(); }}
           style={styles.iconTarget44}
           accessibilityLabel="Frissítés"
           testID="action-plan-refresh"
         />
         {/* Card 269fdd5f: the Copilot opens on this screen's match, so the answers refer to that grant. */}
-        {matchId ? (
+        {matchId && !docked ? (
           <IconButton
             icon="message-text-outline"
             size={24}
             iconColor={tokens.ink2}
-            onPress={() => navigation.navigate('CopilotChat', { matchId })}
+            onPress={() => openChat(matchId)}
             style={styles.iconTarget44}
             accessibilityLabel="Kérdezz a Copilottól"
             testID="ask-copilot-button"
@@ -200,10 +257,12 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
         ) : null}
       </View>
 
-      {error && (
+      {(failure || error) && (
         <Surface style={styles.errorBanner} elevation={1}>
           {/* Card [J]: the raw error (often an English server text) stays in the log, not on screen. */}
-          <Text style={{ color: tokens.bad }}>Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.</Text>
+          <Text style={{ color: tokens.bad }} accessibilityLiveRegion="polite" testID="action-plan-error">
+            {failure ?? 'Valami nem sikerült az akciótervekkel. Koppints a Frissítés gombra, vagy próbáld újra később.'}
+          </Text>
         </Surface>
       )}
 
@@ -232,6 +291,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                 <Button
                   mode="contained"
                   style={styles.primaryButton}
+                  contentStyle={styles.target44}
                   onPress={createPlan}
                 >
                   Akcióterv készítése
@@ -245,10 +305,12 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
               </Text>
               <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
                 Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
+                {free ? ` ${PLAN_IS_PRO}` : null}
               </Text>
-              <Button mode="contained" style={styles.primaryButton} onPress={() => navigation.navigate('Home')}>
+              <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => navigation.navigate('Home')}>
                 Pályázatok keresése
               </Button>
+              {free ? <AboutProButton onPress={() => openPaywall()} testID="action-plan-about-pro" /> : null}
             </>
           )}
         </View>
@@ -264,7 +326,9 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                 planStats={planStats}
                 setTaskStatus={setTaskStatus}
                 deadline={plan.match_id === matchId ? deadline : undefined}
-                onHelp={plan.match_id ? () => navigation.navigate('CopilotChat', { matchId: plan.match_id! }) : undefined}
+                onHelp={docked
+                  ? (task) => chat.current?.suggest(helpQuestion(task.title))
+                  : plan.match_id ? () => openChat(plan.match_id!) : undefined}
                 profile={profile}
                 pdfLoading={pdfLoading}
                 setPdfLoading={setPdfLoading}
@@ -311,6 +375,43 @@ const styles = StyleSheet.create({
   iconTarget44: {
     width: 44,
     height: 44,
+  },
+  columns: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: tokens.bg,
+  },
+  planColumn: {
+    flexGrow: 3,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+  },
+  planAlone: {
+    maxWidth: WEB_MAX_CONTENT_WIDTH,
+  },
+  chatColumn: {
+    flexGrow: 2,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    // the right one shows on a window wider than the two columns, where the chat would end without an edge
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: tokens.line,
+  },
+  hidden: {
+    display: 'none',
+  },
+  // As tall as the plan's header beside it.
+  chatHeader: {
+    minHeight: 64,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  chatTitle: {
+    fontWeight: 'bold',
+    color: tokens.heading,
   },
   container: {
     flex: 1,

@@ -435,6 +435,30 @@ describe('useActionPlan', () => {
       });
     });
 
+    it('says why, only in our own words: our function\'s text, or that no answer came', async () => {
+      const { result } = open();
+      const busy = 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.';
+      const failed = (status: number | undefined, body: unknown) =>
+        Object.assign(new Error('Edge Function returned a non-2xx status code'), { context: { status, json: async () => body } });
+      const reasonOf = async (error: unknown) => {
+        let thrown: { reason?: string } = {};
+        await act(async () => {
+          const made = result.current.generatePlanForMatch('b1', 'm1').catch((e: unknown) => { thrown = e as { reason?: string }; });
+          answers[answers.length - 1]({ data: null, error });
+          await made;
+        });
+        return thrown.reason;
+      };
+      expect(await reasonOf(failed(503, { code: 'gemini_busy', error: busy }))).toBe(busy);
+      expect(await reasonOf(failed(503, { code: 'gemini_truncated', error: 'Az AI válasza félbeszakadt. Próbáld újra.' }))).toBe('Az AI válasza félbeszakadt. Próbáld újra.');
+      // the host's own failure, an unreadable body, and a fault of ours: the general text
+      expect(await reasonOf(failed(503, { code: 'BOOT_ERROR', error: 'Function failed to start' }))).toBeUndefined();
+      expect(await reasonOf(failed(503, null))).toBeUndefined();
+      expect(await reasonOf(failed(500, { error: 'Nem sikerült.' }))).toBeUndefined();
+      // the request never got an answer
+      expect(await reasonOf(new Error('Failed to send a request to the Edge Function'))).toBe('Nem értük el a szervert. Ellenőrizd az internetkapcsolatot, és próbáld újra.');
+    });
+
     it('a failure reaches both with the server\'s text, and the next press asks again', async () => {
       const { result } = open();
       // the body of a real response can be read only once
@@ -567,5 +591,58 @@ describe('useActionPlan', () => {
       expect.objectContaining({ id: 'task-2', status: 'TODO' }),
     ]);
     expect(result.current.error).toBeNull();
+  });
+});
+
+// Round 12-24 (D3): the chat beside the plan reads it again after closing a step, with no loading screen to hold the user back.
+describe('useActionPlan.refreshQuietly', () => {
+  const task = (status: string) => ({ id: 't-1', plan_id: 'p-1', title: 'Iratok', status, order_index: 0, due_date: null });
+  const plans = (status: string) => ({ data: [{ id: 'p-1', match_id: 'm-1', action_tasks: [task(status)] }], error: null });
+  let answers: ((v: unknown) => void)[];
+  let saved: (v: unknown) => void;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    answers = [];
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === 'action_tasks') return { update: () => ({ eq: () => new Promise((r) => { saved = r; }) }) };
+      const query: Record<string, unknown> = {};
+      for (const k of ['select', 'eq', 'order']) query[k] = () => query;
+      query.then = (ok: any, bad: any) => new Promise((r) => { answers.push(r); }).then(ok, bad);
+      return query;
+    });
+  });
+
+  async function opened() {
+    const { result } = renderHook(() => useActionPlan('bp-1'));
+    await act(async () => {});
+    await act(async () => { answers[0](plans('todo')); });
+    return result;
+  }
+
+  it('a step marked done while the read is on its way is not turned back by the older answer', async () => {
+    const result = await opened();
+    await act(async () => { void result.current.refreshQuietly(); });
+    expect(result.current.loading).toBe(false);
+    let marking!: Promise<void>;
+    await act(async () => { marking = result.current.updateTaskStatus('t-1', 'p-1', 'done'); });
+    await act(async () => { answers[1](plans('todo')); });
+    await act(async () => { saved({ error: null }); await marking; });
+    // the second read left before the change was saved, so it is not believed either
+    await act(async () => { answers[2](plans('todo')); });
+    expect(result.current.tasks['p-1'][0].status).toBe('done');
+    await act(async () => { answers[3](plans('done')); });
+    expect(result.current.tasks['p-1'][0].status).toBe('done');
+    expect(answers).toHaveLength(4);
+  });
+
+  it('started during a loading read, it ends the loading', async () => {
+    const { result } = renderHook(() => useActionPlan('bp-1'));
+    await act(async () => { void result.current.refreshQuietly(); });
+    expect(result.current.loading).toBe(true);
+    await act(async () => { answers[1](plans('done')); });
+    await act(async () => { answers[0](plans('todo')); });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.tasks['p-1'][0].status).toBe('done');
   });
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, FlatList, Platform } from 'react-native';
 import { Text } from 'react-native-paper';
 import { BRAND_BLUE } from '../config/brand';
 
@@ -19,6 +19,7 @@ import { useHiddenMatches } from '../hooks/useHiddenMatches';
 import { HiddenMatchRow } from '../components/home/HiddenMatchRow';
 import { CollapsedSection } from '../components/home/CollapsedSection';
 import { HomeTopBar } from '../components/home/HomeTopBar';
+import { AllGrantsLink } from '../components/AllGrantsLink';
 import { HomeStatusLine } from '../components/home/HomeStatusLine';
 import { SearchFunnel } from '../components/home/SearchFunnel';
 import { nearestDeadlineDays } from '../lib/homeSummary';
@@ -120,9 +121,10 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   // The reload at the end of a search keeps the screen: the funnel goes from "running" to the numbers without the
   // full-screen spinner between them.
   // On a wide window the side menu has the name, the search and the ways to the other screens (round 12-10), in both
-  // returns at the same place, so it stays while the list loads.
-  const beside = (page: React.ReactElement) => compact ? page : (
-    <SideMenuLayout current="Home" navigation={navigation} isPro={isPro} searching={Boolean(searching)} onSearch={failedKind || (loading && !searching) ? undefined : startSearch}>
+  // returns at the same place, so it stays while the list loads. In a browser the list keeps its place in the tree when
+  // the window crosses the limit, so it stays where it was scrolled to.
+  const beside = (page: React.ReactElement) => compact && Platform.OS !== 'web' ? page : (
+    <SideMenuLayout current="Home" shown={!compact} twoColumns navigation={navigation} isPro={isPro} searching={Boolean(searching)} onSearch={failedKind || (loading && !searching) ? undefined : startSearch}>
       {page}
     </SideMenuLayout>
   );
@@ -213,6 +215,8 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   const statusLine = (
     <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
   );
+  // Round 12-24 (D2): with no match, during a search and after a failed load too; the list needs none of them.
+  const allGrants = <AllGrantsLink count={freshness?.openCount ?? null} onPress={() => navigation.navigate('AllGrants')} />;
   // Round 12-10 (A4): the running search, its result and the later visits are one funnel; the status line is under it.
   const funnel = searchFunnel({
     searching: Boolean(searching),
@@ -229,6 +233,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       ) : null}
       {funnel ? <SearchFunnel funnel={funnel} /> : null}
       {statusLine}
+      {allGrants}
       {counted.length > 0 ? (
         <MatchListControls
           shown={freshShown.length}
@@ -279,6 +284,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       {failedKind ? (
         <>
           {statusLine}
+          {allGrants}
           <View style={styles.emptyContainer}>
             <HomeLoadError kind={failedKind} onRetry={() => void retryLoad()} />
           </View>
@@ -288,6 +294,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       ) : matches.length === 0 ? (
         <>
           {statusLine}
+          {allGrants}
           <View style={styles.emptyContainer}>
             <HomeEmptyState
               kind={emptyKind}
@@ -300,12 +307,15 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
         </>
       ) : (
         <View style={split ? styles.split : styles.single}>
+        {/* The width is on a box around the list, not on the list: on web that made its outer box scroll on a wide window
+            and its inner one on a narrow one, so the place was lost when the window crossed the limit. */}
+        <View style={split ? styles.listPane : styles.single}>
         <FlatList<MatchWithGrant>
-          style={split ? styles.listPane : undefined}
           data={fresh}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           ref={listRef}
+          testID="home-list"
           ListHeaderComponent={listHeader}
           ListEmptyComponent={allHidden ? (
             <View style={styles.allHidden}>
@@ -317,6 +327,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
           refreshing={loading && !searching}
           onRefresh={fetchData}
         />
+        </View>
         {detailPane}
         </View>
       )}

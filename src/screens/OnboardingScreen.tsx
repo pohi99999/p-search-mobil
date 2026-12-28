@@ -106,12 +106,12 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
   const taxWarning = taxTouched ? huTaxNumberWarning(form.tax_number) : null;
   const [viesLookedUp, setViesLookedUp] = useState<string | null>(null);
 
-  // VIES pre-fill (kanban eeac42d8, B2/3): once the tax number has its first 8
-  // digits, ask the vies-check function for the registered name/address and
+  // VIES pre-fill (kanban eeac42d8, B2/3): once the tax number is whole and looks right (the first 8 digits alone were
+  // looked up and called wrong at the same time, 12-24), ask the vies-check function for the registered name/address and
   // fill ONLY an empty company-name field. A miss or an outage changes nothing.
   const lookupVies = async (taxNumber: string, currentCompanyName: string) => {
     const vat8 = normalizeHuTaxNumber(taxNumber);
-    if (!vat8 || vat8 === viesLookedUp) return;
+    if (!vat8 || vat8 === viesLookedUp || huTaxNumberWarning(taxNumber)) return;
     setViesLookedUp(vat8);
     try {
       const { data, error: fnError } = await supabase.functions.invoke('vies-check', { body: { tax_number: vat8 } });

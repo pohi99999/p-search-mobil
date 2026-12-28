@@ -3,12 +3,12 @@
 // matching.ts MIN_MATCH_SCORE, candidate-filter.ts NON_FINANCIAL_TITLE_RE) stops producing them; this filter hides
 // the ones already stored until the next search replaces them. The values are pinned to the server's by a parity
 // test (matchVisibility.test.ts reads the two Deno files).
+import { NON_FINANCIAL_TITLE_RE } from './candidateFilter';
+
+export { NON_FINANCIAL_TITLE_RE };
 
 /** The same threshold as the scoring's MIN_MATCH_SCORE. */
 export const MIN_VISIBLE_MATCH_SCORE = 50;
-
-/** The same pattern as the scoring's NON_FINANCIAL_TITLE_RE. */
-export const NON_FINANCIAL_TITLE_RE = /tagság|tagsági|minősítés|jogviszony/i;
 
 export interface VisibilityFields {
   id: string;

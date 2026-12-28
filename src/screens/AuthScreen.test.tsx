@@ -1,11 +1,13 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import {
-  AUTH_FREE_LINE, AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors,
+  ACCOUNT_DELETED, AUTH_FREE_LINE, AuthScreen, FIELD_ERRORS, PASSWORD_MIN_LENGTH, RESET_SENT_MESSAGE, RESET_SENT_TITLE, fieldErrors,
   isEmailNotConfirmed, isRateLimited, UNCONFIRMED_TITLE, RESEND_BUTTON, RESEND_TOO_MANY, RESEND_FAILED, resendSentMessage,
 } from './AuthScreen';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
 import { supabase } from '../lib/supabase';
+import { bringIntoView } from '../lib/bringIntoView';
+import { markAccountDeleted } from '../lib/accountDeleted';
 import { Alert, Linking, Platform, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { contrastRatio, textColor } from '../test-utils/contrast';
 import { Button, HelperText, TextInput } from 'react-native-paper';
@@ -26,6 +28,8 @@ jest.mock('../lib/supabase', () => ({
     },
   },
 }));
+
+jest.mock('../lib/bringIntoView', () => ({ bringIntoView: jest.fn() }));
 
 // The real hook needs the app's provider; the insets here are zero, the hero's own test measures them.
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -795,5 +799,52 @@ describe('AuthScreen, round 12-10', () => {
     expect(hasPro('web', 1023)).toEqual([false, false, 1]);
     expect(hasPro('android', 1280)).toEqual([false, false, 1]);
     expect(hasPro('android', 360)).toEqual([false, false, 1]);
+  });
+});
+
+// Ellenőr's walkthrough as a new user, 12-24.
+describe('AuthScreen, what comes next', () => {
+  beforeEach(() => jest.clearAllMocks());
+  const mode = (c) => c.root.findByType(AuthModeTabs).props.mode;
+  const type = (c, email: string, password: string) => act(() => {
+    c.root.findAllByType(TextInput)[0].props.onChangeText(email);
+    c.root.findAllByType(TextInput)[1].props.onChangeText(password);
+  });
+  const submit = (c) => act(async () => { await c.root.findAllByType(Button).find((b) => b.props.testID === 'auth-submit').props.onPress(); });
+  const create = () => { let c; act(() => { c = renderer.create(<AuthScreen />); }); return c; };
+
+  it('a sign-up that waits for its mail opens the sign-in tab with what was typed; a refused one stays', async () => {
+    const c = create();
+    type(c, 'uj@pelda.test', 'egy-jo-jelszo');
+    (supabase.auth.signUp as jest.Mock).mockResolvedValue({ data: { user: null, session: null }, error: { message: 'x' } });
+    await submit(c);
+    expect(mode(c)).toBe('signup');
+    (supabase.auth.signUp as jest.Mock).mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+    await submit(c);
+    expect(mode(c)).toBe('signin');
+    expect(c.root.findAllByType(TextInput).map((t) => t.props.value)).toEqual(['uj@pelda.test', 'egy-jo-jelszo']);
+    act(() => c.unmount());
+  });
+
+  it('scrolls to the unconfirmed note when it appears, not before', async () => {
+    const c = renderSignIn();
+    type(c, 'uj@pelda.test', 'egy-jo-jelszo');
+    expect(bringIntoView).not.toHaveBeenCalled();
+    (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({ error: { code: 'email_not_confirmed' } });
+    await submit(c);
+    expect(bringIntoView).toHaveBeenCalledTimes(1);
+    act(() => c.unmount());
+  });
+
+  it('says once that the account was deleted, on either tab', () => {
+    const said = (c) => JSON.stringify(c.toJSON()).includes(ACCOUNT_DELETED);
+    expect(said(create())).toBe(false);
+    markAccountDeleted();
+    const c = create();
+    expect(said(c)).toBe(true);
+    openTab(c, 'signin');
+    expect(said(c)).toBe(true);
+    act(() => c.unmount());
+    expect(said(create())).toBe(false);
   });
 });

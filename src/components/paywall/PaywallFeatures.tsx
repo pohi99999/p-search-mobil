@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { Card, List } from 'react-native-paper';
+import { adsOn } from '../../config/ads';
 import { tokens } from '../../config/tokens';
 
 /** The feature titles' blue (#1565C0, 5.75:1 on white). */
@@ -31,11 +32,11 @@ export const PAYWALL_FEATURES: { icon: string; title: string; description: strin
 ];
 
 /**
- * The features shown on this platform. "Hirdetésmentesség" only where the free plan has ads, i.e. Android
- * (AdBanner.tsx, useInterstitialAd.ts): on the web and iOS a free user sees none (Ellenőr 10173, Marveen 10249).
+ * The features shown on this platform. "Hirdetésmentesség" only where the free plan has ads (adsOn: on Android, once
+ * turned on); elsewhere a free user sees none either (Ellenőr 10173, Marveen 10249, 13878).
  */
 export function paywallFeatures(platform: string = Platform.OS) {
-  return PAYWALL_FEATURES.filter((f) => f.icon !== 'advertisements-off' || platform === 'android');
+  return PAYWALL_FEATURES.filter((f) => f.icon !== 'advertisements-off' || adsOn(platform));
 }
 
 export const PaywallFeatures = () => {

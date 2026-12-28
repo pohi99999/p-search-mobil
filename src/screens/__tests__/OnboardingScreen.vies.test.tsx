@@ -26,10 +26,12 @@ const input = (root: renderer.ReactTestInstance, label: string) => root.findAllB
 describe('OnboardingScreen VIES pre-fill', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('does not call vies-check before 8 digits', async () => {
+  // Ellenőr's walkthrough, 12-24: the first 8 digits were looked up and called wrong at the same time.
+  it.each(['1077338', '10773381', '10773381-2', '12345678-1-12'])('does not call vies-check for a number that is not whole or looks wrong (%s)', async (typed) => {
     let c: renderer.ReactTestRenderer;
     act(() => { c = renderer.create(<OnboardingScreen navigation={navigation} />); });
-    await act(async () => { input(c!.root, 'Adószám').props.onChangeText('1077338'); });
+    await act(async () => { input(c!.root, 'Adószám').props.onChangeText(typed); });
+    await act(async () => { input(c!.root, 'Adószám').props.onBlur(); });
     expect(supabase.functions.invoke).not.toHaveBeenCalled();
   });
 
@@ -50,7 +52,8 @@ describe('OnboardingScreen VIES pre-fill', () => {
     let c: renderer.ReactTestRenderer;
     act(() => { c = renderer.create(<OnboardingScreen navigation={navigation} />); });
     await act(async () => { input(c!.root, 'Cégnév *').props.onChangeText('Saját Kft'); });
-    await act(async () => { input(c!.root, 'Adószám').props.onChangeText('12345678'); });
+    await act(async () => { input(c!.root, 'Adószám').props.onChangeText('10773381-2-44'); });
+    expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
     expect(input(c!.root, 'Cégnév *').props.value).toBe('Saját Kft');
     expect(JSON.stringify(c!.toJSON())).not.toContain('VIES:');
   });
@@ -60,7 +63,8 @@ describe('OnboardingScreen VIES pre-fill', () => {
     let c: renderer.ReactTestRenderer;
     act(() => { c = renderer.create(<OnboardingScreen navigation={navigation} />); });
     await act(async () => { input(c!.root, 'Cégnév *').props.onChangeText('Saját Kft'); });
-    await act(async () => { input(c!.root, 'Adószám').props.onChangeText('10773381'); });
+    await act(async () => { input(c!.root, 'Adószám').props.onChangeText('10773381-2-44'); });
+    expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
     expect(input(c!.root, 'Cégnév *').props.value).toBe('Saját Kft');
   });
 });

@@ -4,8 +4,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button } from 'react-native-paper';
-import { ActionPlanScreen } from '../ActionPlanScreen';
+import { Button, Snackbar } from 'react-native-paper';
+import { ActionPlanScreen, PLAN_IS_PRO } from '../ActionPlanScreen';
+import { ABOUT_PRO } from '../../components/AboutProButton';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 
 jest.mock('../../hooks/usePlanEligibility', () => ({ usePlanEligibility: () => () => null }));
@@ -18,6 +19,8 @@ jest.mock('../../hooks/useActionPlan', () => ({
 }));
 // one object for every render, as the real context gives
 const mockProfile = { profile: { id: 'bp-1' }, loading: false };
+const mockBilling = { isPro: false, isLoading: false };
+jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => mockProfile }));
 let mockGate: (action: () => void) => void;
 jest.mock('../../hooks/useProfileGate', () => ({ useProfileGate: () => ({ gate: (a: () => void) => mockGate(a), dialog: null }) }));
@@ -57,6 +60,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     mockGenerate.mockResolvedValue(undefined);
     mockRunning.mockReturnValue(false);
     mockGate = (a) => a();
+    Object.assign(mockBilling, { isPro: false, isLoading: false });
     // the first render of the real hook: nothing read yet, and nothing loading yet either
     mockPlan = { plans: [], loading: false, error: null };
   });
@@ -160,6 +164,54 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 
+  describe('why the plan could not be made', () => {
+    const BUSY = 'Az AI-szolgáltatás átmenetileg túlterhelt, próbáld újra egy perc múlva.';
+    const banner = (tree: renderer.ReactTestRenderer) => tree.root.findAllByProps({ testID: 'action-plan-error' })[0]?.props.children;
+    const snackbar = (tree: renderer.ReactTestRenderer) => tree.root.findByType(Snackbar).props;
+    const press = async (tree: renderer.ReactTestRenderer) => {
+      const button = tree.root.findAllByType(Button).find((b) => b.props.children === 'Akcióterv készítése')!;
+      await act(async () => { button.props.onPress(); });
+    };
+
+    it('stays on the screen until the next try, and the button is there for it', async () => {
+      mockGenerate.mockRejectedValueOnce(Object.assign(new Error(BUSY), { reason: BUSY }));
+      const { tree, update } = await open({ matchId: 'm-1' });
+      await press(tree);
+      await update({ error: BUSY }); // the real hook keeps it as its error
+      expect(banner(tree)).toBe(BUSY);
+      expect(snackbar(tree).visible).toBe(false);
+      let done!: () => void;
+      mockGenerate.mockReturnValueOnce(new Promise<void>((r) => { done = r; }));
+      await press(tree);
+      await update({ error: null });
+      expect(banner(tree)).toBeUndefined();
+      await act(async () => { done(); });
+    });
+
+    it('goes away with a refresh', async () => {
+      mockGenerate.mockRejectedValueOnce(Object.assign(new Error(BUSY), { reason: BUSY }));
+      const { tree } = await open({ matchId: 'm-1' });
+      await press(tree);
+      expect(banner(tree)).toBe(BUSY);
+      await act(async () => { tree.root.findAllByProps({ testID: 'action-plan-refresh' })[0].props.onPress(); });
+      expect(banner(tree)).toBeUndefined();
+    });
+
+    it('an error without a reason for the user is not shown as it is', async () => {
+      mockGenerate.mockRejectedValueOnce(new Error('duplicate key value'));
+      const { tree, update } = await open({ matchId: 'm-1' });
+      await press(tree);
+      await update({ error: 'duplicate key value' });
+      expect(banner(tree)).toMatch(/^Valami nem sikerült/);
+      expect(snackbar(tree)).toMatchObject({ visible: true, children: 'Nem sikerült elkészíteni az akciótervet. Kérlek, próbáld újra később.' });
+      // the next failure has a reason: the old message does not stand beside it
+      mockGenerate.mockRejectedValueOnce(Object.assign(new Error(BUSY), { reason: BUSY }));
+      await press(tree);
+      expect(banner(tree)).toBe(BUSY);
+      expect(snackbar(tree).visible).toBe(false);
+    });
+  });
+
   // Ellenőr 11556: the open screen gets another grant (a link, or popTo), so it is not built again by the navigator.
   describe('the open screen switched to another grant', () => {
     const says = (tree: renderer.ReactTestRenderer, t: string) => tree.root.findAll((n) => typeof n.type === 'string' && n.children.includes(t)).length > 0;
@@ -189,6 +241,40 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
       await act(async () => { done(); });
       expect(says(tree, DONE)).toBe(false);
     });
+  });
+
+  // Card d6969957: a call from the full list has no stored match, so a plan for it can only fail on the server.
+  it('a typed address of a call without a match shows the plans there are, and offers and starts none for that call', async () => {
+    mockPlan = { plans: [], loading: true, error: null };
+    const { tree, navigation, update } = await open({ matchId: 'kiiras-g1', create: true });
+    await update({ loading: false });
+    const labels = tree.root.findAllByType(Button).map((b) => b.props.children);
+    expect(labels).toEqual(['Pályázatok keresése', ABOUT_PRO]);
+    expect(tree.root.findAll((n) => n.props.testID === 'ask-copilot-button')).toHaveLength(0);
+    expect(mockGenerate).not.toHaveBeenCalled();
+    await act(async () => { tree.root.findAllByType(Button)[0].props.onPress(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Home');
+    await update({ plans: [{ id: 'p-1', match_id: 'm-1' }] });
+    expect(mockCard).toHaveBeenCalled();
+  });
+
+  // Ellenőr's walkthrough, 12-24: the empty list promised a plan to a free account without a word about the Pro.
+  it('the empty list tells a free account that a plan is Pro, and leads there', async () => {
+    mockPlan = { plans: [], loading: true, error: null };
+    const { tree, navigation, update } = await open({});
+    await update({ loading: false });
+    expect(JSON.stringify(tree.toJSON())).toContain(PLAN_IS_PRO);
+    await act(async () => { tree.root.findAll((n) => n.props.testID === 'action-plan-about-pro')[0].props.onPress(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: undefined, deadline: null });
+  });
+
+  it.each([['a Pro account', { isPro: true, isLoading: false }], ['an account not known yet', { isPro: false, isLoading: true }]])('the empty list says nothing of it to %s', async (_name, billing) => {
+    Object.assign(mockBilling, billing);
+    mockPlan = { plans: [], loading: true, error: null };
+    const { tree, update } = await open({});
+    await update({ loading: false });
+    expect(tree.root.findAllByType(Button).map((b) => b.props.children)).toEqual(['Pályázatok keresése']);
+    expect(JSON.stringify(tree.toJSON())).not.toContain(PLAN_IS_PRO);
   });
 
   it('missing company data are asked first, as with the button', async () => {

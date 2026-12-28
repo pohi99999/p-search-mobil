@@ -6,7 +6,9 @@ import { StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text, TextInput } from 'react-native-paper';
-import { CopilotChatScreen, STARTER_QUESTIONS } from '../CopilotChatScreen';
+import { CopilotChatScreen } from '../CopilotChatScreen';
+import { AiReport } from '../../components/AiReport';
+import { STARTER_QUESTIONS } from '../../components/copilot/CopilotPanel';
 import { COPILOT_WELCOME } from '../../hooks/useCopilotChat';
 import { SCREEN_TITLES } from '../../config/screenTitles';
 import { formatChatErrorMessage } from '../../utils/error';
@@ -16,6 +18,8 @@ import { contrastRatio } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn().mockResolvedValue(undefined) }));
+const mockBilling = { isPro: false, isLoading: false };
+jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => ({ profile: { id: 'bp-1' } }) }));
 jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 const mockSingle = jest.fn();
@@ -40,10 +44,41 @@ async function open() {
   const texts = () => tree.root.findAllByType(Text).map((t) => [t.props.children].flat(3).filter((c: unknown) => typeof c === 'string').join(''));
   const byId = (id: string) => tree.root.findAll((n) => n.props.testID === id);
   const question = (q: string) => tree.root.findAll((n) => n.props.accessibilityLabel === `Kérdés küldése: ${q}` && typeof n.props.onPress === 'function')[0];
-  return { tree, texts, byId, question };
+  return { tree, texts, byId, question, navigate: props.navigation.navigate as jest.Mock };
 }
 
 describe('the Copilot says what it is about (A5)', () => {
+  // Ellenőr's walkthrough, 12-24: "Holnap újra kérdezhetsz" had no way to the Pro, which has no daily limit.
+  describe('the message about the used-up day', () => {
+    const limit = { data: null, error: { context: { status: 403, json: async () => ({ code: 'chat_daily_limit', error: 'Sajnálom, a mai napra elérted a Copilot-üzenetek keretét (5). Holnap újra kérdezhetsz.' }) } } };
+    afterEach(() => Object.assign(mockBilling, { isPro: false, isLoading: false }));
+
+    it('leads a free account to what the Pro gives', async () => {
+      invoke.mockResolvedValue(limit);
+      const { question, texts, byId, navigate } = await open();
+      await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+      expect(texts().join(' ')).toContain('Holnap újra kérdezhetsz.');
+      act(() => { byId('copilot-about-pro')[0].props.onPress(); });
+      expect(navigate).toHaveBeenCalledWith('Paywall');
+    });
+
+    it.each([['a Pro account', { isPro: true, isLoading: false }], ['an account not known yet', { isPro: false, isLoading: true }]])('has no such button on %s', async (_name, billing) => {
+      Object.assign(mockBilling, billing);
+      invoke.mockResolvedValue(limit);
+      const { question, texts, byId } = await open();
+      await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+      expect(texts().join(' ')).toContain('Holnap újra kérdezhetsz.');
+      expect(byId('copilot-about-pro')).toHaveLength(0);
+    });
+
+    it('any other failure has none', async () => {
+      invoke.mockResolvedValue({ data: null, error: { context: { status: 503, json: async () => ({ code: 'gemini_busy', error: 'A Copilot most túlterhelt.' }) } } });
+      const { question, byId } = await open();
+      await act(async () => { question(STARTER_QUESTIONS[0]).props.onPress(); });
+      expect(byId('copilot-about-pro')).toHaveLength(0);
+    });
+  });
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 11, 10, 12));
@@ -51,6 +86,7 @@ describe('the Copilot says what it is about (A5)', () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
     mockSingle.mockResolvedValue({ data: { grants: { title: TITLE, deadline: new Date(2026, 11, 19, 12).toISOString() } }, error: null });
     invoke.mockResolvedValue({ data: { reply: 'A kiírás szerint...' }, error: null });
+    (supabase.from as jest.Mock).mockImplementation(() => ({ select: jest.fn(() => ({ eq: (...a: unknown[]) => mockEq(...a) })) }));
   });
   afterEach(() => {
     act(() => { mounted.splice(0).forEach((t) => t.unmount()); });
@@ -82,6 +118,18 @@ describe('the Copilot says what it is about (A5)', () => {
     const { texts, byId } = await open();
     expect(texts()).toContain(TITLE);
     expect(byId('copilot-grant-deadline')).toHaveLength(0);
+  });
+
+  it('a call that cannot be submitted yet says when it opens, as on the details, not the days left', async () => {
+    const source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=GINOP_PLUSZ-2.1.3-24';
+    const at = (month: number, day: number) => new Date(2027, month, day, 12).toISOString();
+    mockSingle.mockResolvedValue({ data: { grants: { title: TITLE, deadline: at(4, 4), source_url } }, error: null });
+    const window = { call_code: 'GINOP_PLUSZ-2.1.3-24', label: '', opens_at: at(1, 1), closes_at: at(4, 4), amount_min: null, amount_max: null, checked_on: '2026-12-10' };
+    (supabase.from as jest.Mock).mockImplementation((table: string) => ({
+      select: () => (table === 'grant_windows' ? Promise.resolve({ data: [window], error: null }) : { eq: () => ({ single: mockSingle }) }),
+    }));
+    const { byId } = await open();
+    expect(byId('copilot-grant-deadline')[0].props.children).toBe(`Nyílik: ${new Date(at(1, 1)).toLocaleDateString('hu-HU')}`);
   });
 
   it('one tap sends the question about this grant, and the questions go away', async () => {
@@ -137,6 +185,20 @@ describe('the Copilot says what it is about (A5)', () => {
     expect(tree.root.findAll((n) => n.props.testID === 'copilot-grant-title')[0].props.children).toBe('Kérdezz a felkészülésről');
   });
 
+  // Card d6969957: a call from the full list has no stored match, so the server could not tell which call is meant.
+  it('a typed address of a call without a match opens the general chat, not one about "a kiválasztott pályázat"', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    const props: any = { route: { params: { matchId: 'kiiras-g1' } }, navigation: { navigate: jest.fn(), goBack: jest.fn() } };
+    await act(async () => { tree = renderer.create(<CopilotChatScreen {...props} />); });
+    mounted.push(tree);
+    expect(tree.root.findAll((n) => n.props.testID === 'copilot-grant-title')[0].props.children).toBe('Kérdezz a felkészülésről');
+    expect(tree.root.findAll((n) => n.props.testID === 'copilot-starters')).toHaveLength(0);
+    expect(supabase.from).not.toHaveBeenCalled();
+    await act(async () => { tree.root.findByType(TextInput).props.onChangeText('Mi kell a beadáshoz?'); });
+    await act(async () => { tree.root.findAll((n) => n.props.accessibilityLabel === 'Üzenet küldése' && typeof n.props.onPress === 'function')[0].props.onPress(); });
+    expect(invoke.mock.calls[0][1].body.match_id).toBeNull();
+  });
+
   it('one name in the header, the greeting, the browser tab and the error; no question asks for a verdict', async () => {
     const { texts } = await open();
     expect(texts()[0]).toBe('Copilot');
@@ -158,5 +220,21 @@ describe('the Copilot says what it is about (A5)', () => {
     expect(StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style).minHeight).toBeGreaterThanOrEqual(44);
     expect(contrastRatio(tokens.accentInk, tokens.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.accentInk, tokens.surface2)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('every answer of the AI can be reported, and only those: not the greeting, the user\'s words or an error (Marveen 13740)', async () => {
+    const at = '2026-12-01T10:00:00.000Z';
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(JSON.stringify([
+      { id: 'welcome', text: COPILOT_WELCOME, sender: 'ai', created_at: at },
+      { id: 'q', text: 'Kérdés', sender: 'user', created_at: at },
+      { id: 'a1', text: 'Első válasz', sender: 'ai', created_at: at },
+      { id: 'err-1', text: 'Hiba történt', sender: 'ai', created_at: at },
+      { id: 'a2', text: 'Második válasz', sender: 'ai', created_at: at },
+    ]));
+    const { tree } = await open();
+    expect(tree.root.findAllByType(AiReport).map((r) => r.props.subject)).toEqual([
+      { surface: 'copilot', text: 'Első válasz', matchId: 'm-1' },
+      { surface: 'copilot', text: 'Második válasz', matchId: 'm-1' },
+    ]);
   });
 });

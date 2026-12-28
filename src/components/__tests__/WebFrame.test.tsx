@@ -32,6 +32,6 @@ describe('WebFrame', () => {
     expect(frameWidth(false, true)).toBe('100%');
     expect(frameWidth(true, true)).toBe('100%');
     const app = readFileSync(join(__dirname, '../../../App.tsx'), 'utf8');
-    expect(app).toContain("<WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && TABS.some((t) => t.route === routeName))}>");
+    expect(app).toContain("<WebFrame wide={routeName === 'Home'} full={!session?.user || (layout === 'wide' && MENU_ROUTES.includes(routeName ?? ''))}>");
   });
 });

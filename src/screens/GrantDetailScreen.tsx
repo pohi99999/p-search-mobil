@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Icon, IconButton, Text } from 'react-native-paper';
+import { ActivityIndicator, Button, Icon, IconButton, Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
+import { useMatch } from '../hooks/useMatch';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { useCallTexts } from '../lib/callTexts';
 import { conditionsUnread, grantEligibility } from '../lib/matchExclusion';
 import { reasonWithSource } from '../lib/matchExclusionReason';
 import { formatGrantAmount } from '../lib/grantAmount';
+import { isListedOnly } from '../lib/listedGrant';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { grantDeadline, reopensLine } from '../lib/grantSchedule';
 import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
+import { AiReport } from '../components/AiReport';
 import { FollowButton } from '../components/FollowButton';
 import { EligibilityPanel } from '../components/detail/EligibilityPanel';
 import { GrantHero } from '../components/detail/GrantHero';
@@ -44,6 +47,10 @@ export function isOpenableUrl(url: string | null | undefined): url is string {
 export const TRY_PRO_LABEL = 'Kipróbálom 14 napig ingyen';
 export const GO_PRO_LABEL = 'Pro-ra váltok';
 
+/** Round 12-24 (D2): a call from the full list that is not among the user's matches. */
+export const NOT_A_MATCH =
+  'Ez a kiírás nincs a keresésed találatai között, ezért nincs hozzá AI-pontszám. Akcióterv és dokumentum-vázlat csak a találatokhoz készíthető.';
+
 /** The line under the offer: what the main button leads to. The web sells nothing, so it names no price there. */
 export function offerNoteText(trialAvailable: boolean, platform: string = Platform.OS): string {
   if (trialAvailable) return 'Kártya nélkül. A 14 nap végén magától az ingyenes csomag marad, nem kell lemondanod.';
@@ -53,7 +60,33 @@ export function offerNoteText(trialAvailable: boolean, platform: string = Platfo
 }
 
 export function GrantDetailScreen({ route, navigation }: GrantDetailScreenProps) {
-  return <GrantDetailView match={route.params.match} rank={route.params.rank} navigation={navigation} />;
+  const { match, rank } = route.params;
+  if (typeof match === 'string') return <GrantDetailByAddress key={match} id={match} navigation={navigation} />;
+  return <GrantDetailView match={match} rank={rank} navigation={navigation} />;
+}
+
+/** Web: the details opened from their address (a refresh, a bookmark), where only the match's id is known. */
+function GrantDetailByAddress({ id, navigation }: { id: string; navigation: GrantDetailScreenProps['navigation'] }) {
+  const { load, retry } = useMatch(id);
+  // Not a new opening from the list, so it is not counted as one.
+  if (load.state === 'ready') return <GrantDetailView match={load.match} navigation={navigation} trackOpen={false} />;
+  if (load.state === 'loading') {
+    return (
+      <View style={styles.addressState}>
+        <ActivityIndicator size="large" color={tokens.accentInk} accessibilityLabel="A pályázat betöltése" />
+      </View>
+    );
+  }
+  const failed = load.state === 'error';
+  return (
+    <View style={styles.addressState}>
+      <Text role="heading" aria-level={1} variant="titleMedium" style={styles.addressText}>
+        {failed ? 'A pályázat most nem töltődött be.' : 'Ez a találat már nincs a listádon.'}
+      </Text>
+      {failed ? <Button mode="contained" onPress={retry} testID="grant-detail-retry">Újra</Button> : null}
+      <Button mode={failed ? 'text' : 'contained'} onPress={() => navigation.popTo('Home')} testID="grant-detail-home">Vissza a találatokhoz</Button>
+    </View>
+  );
 }
 
 export interface GrantDetailViewProps {
@@ -81,6 +114,9 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // Only a Pro user gets the plan button, so only then is it worth asking whether a plan exists.
   const { plans } = useActionPlan(isPro ? profile?.id : undefined);
   const hasPlan = plans.some((p) => p.match_id === match.id);
+  // Without a stored match the server can make no plan and the Copilot does not know the call, for a Pro user either: so
+  // nothing here leads to them, and Pro is not offered for what it would not give.
+  const onlyListed = isListedOnly(match);
 
   const deadline = grantDeadline(grant);
   const expired = deadline.tone === 'expired';
@@ -91,7 +127,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const eligibility = profile && grant ? grantEligibility(grant, calls, profile) : null;
   const wasExcluded = storedAsExcluded(match);
   const excluded = eligibility ? eligibility.verdict === 'excluded' : wasExcluded;
-  const unscored = excluded || wasExcluded;
+  const unscored = onlyListed || excluded || wasExcluded;
   const showCheck = !!eligibility && !expired;
   // Round 12-10 (Marveen 11533): a call we have not read says so in the check's place. Not where the last search did
   // check it and stored the reason, nor on a closed grant.
@@ -107,9 +143,9 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
 
   // [G2]: one match_open per opening of the view (rank 0 = opened from somewhere other than the home list).
   useEffect(() => {
-    if (!trackOpen) return;
+    if (!trackOpen || onlyListed) return;
     track('match_open', { match_id: match.id, grant_id: match.grant_id, rank: rank ?? 0, score_band: scoreBand(match.match_score) });
-  }, [match.id, match.grant_id, match.match_score, rank, trackOpen]);
+  }, [match.id, match.grant_id, match.match_score, rank, trackOpen, onlyListed]);
 
   const openSource = (url: string) => {
     if (!isOpenableUrl(url)) return;
@@ -243,6 +279,11 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
 
         {/* [G2]: the feedback answer under the reasoning, where the user has just read why it was recommended. Quiet
             here too (Marveen 10667): the chosen answer is a grey step, the main action is the only emphasis. */}
+        {onlyListed ? (
+          <View style={styles.panel} testID="grant-detail-listed">
+            <Text variant="bodyLarge" style={styles.body}>{NOT_A_MATCH}</Text>
+          </View>
+        ) : (
         <View style={styles.panel} testID="grant-detail-why">
           {/* Excluded: the AI's recommendation would contradict the reason above; not scored yet: there is none. */}
           {unscored ? (
@@ -253,6 +294,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             <>
               <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Miért ajánljuk</Text>
               <Text variant="bodyLarge" style={styles.body}>{match.match_reasoning}</Text>
+              <AiReport subject={{ surface: 'recommendation', matchId: match.id }} style={styles.report} />
             </>
           ) : null}
           <View style={styles.feedbackRow}>
@@ -268,6 +310,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             />
           </View>
         </View>
+        )}
 
         {expired ? (
           <View style={styles.panel} testID="grant-detail-offer">
@@ -275,7 +318,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               Ez a kiírás lezárult, beadni már nem lehet. A hasonló, nyitott lehetőségeket a kezdőlapon találod.
             </Text>
           </View>
-        ) : isPro || excluded ? null : (
+        ) : isPro || excluded || onlyListed ? null : (
           <View style={styles.panel} testID="grant-detail-offer">
             <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Készülj fel a beadásra</Text>
             <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>
@@ -327,6 +370,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
       </ScrollView>
 
       {/* The bottom bar: the main action and the Copilot, always in reach (board B). */}
+      {onlyListed ? null : (
       <View style={[styles.bottomBar, { paddingBottom: 12 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-bar">
         {mainAction ? (
           <>
@@ -358,6 +402,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           </Button>
         )}
       </View>
+      )}
     </View>
   );
 }
@@ -388,6 +433,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.bg,
   },
+  addressState: { flex: 1, backgroundColor: tokens.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  addressText: { color: tokens.ink, textAlign: 'center' },
   // Board B: no bar across the top, the back arrow and a quiet page name on the page colour.
   header: {
     flexDirection: 'row',
@@ -456,6 +503,10 @@ const styles = StyleSheet.create({
   // UX round 2026-12-03 (Lumen #5): every button on the view a 44 px tall target (Paper's default is 40).
   target44: {
     minHeight: 44,
+  },
+  report: {
+    alignSelf: 'flex-start',
+    marginLeft: -8,
   },
   unreadSource: {
     alignSelf: 'flex-start',

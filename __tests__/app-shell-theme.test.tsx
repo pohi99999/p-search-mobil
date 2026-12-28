@@ -57,6 +57,29 @@ describe('the frame around the screens', () => {
     act(() => tree.unmount());
   });
 
+  // Measured in Chrome (12-24); here that the rule stays and names lists the app really has.
+  it('the web shell keeps the scrollbar\'s room on the lists the reader comes back to', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const rule = html.match(/<style id="list-scrollbar">([^{]*)\{([^}]*)\}/);
+    expect(rule?.[2].trim()).toBe('scrollbar-gutter: stable;');
+    const lists = [...(rule?.[1] ?? '').matchAll(/#root \[data-testid="([^"]+)"\]/g)].map((m) => m[1]);
+    expect(lists).toEqual(['home-list', 'all-grants-list']);
+    const screens = ['HomeScreen.tsx', 'AllGrantsScreen.tsx'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'screens', f), 'utf8'));
+    lists.forEach((id, i) => expect(screens[i]).toContain(`testID="${id}"`));
+  });
+
+  // Measured in Chrome (12-24); here only that neither of the two clipped boxes is left out again.
+  it('the web shell lets the accent of a capital show over a field\'s label', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const rule = html.match(/<style id="field-labels">([^{]*)\{([^}]*)\}/);
+    expect(rule?.[1].split(',').map((s) => s.trim())).toEqual([
+      '#root [data-testid$="-label-active"]',
+      '#root [data-testid$="-label-inactive"]',
+      '#root div:has(> div > div > [data-testid$="-label-active"])',
+    ]);
+    expect(rule?.[2].replace(/\s+/g, ' ').trim()).toBe('overflow: clip; overflow-clip-margin: 4px;');
+  });
+
   it('the web shell paints the page colour (tokens.bg) before the app runs', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
     const rule = html.match(/html,\s*body\s*\{([^}]*)\}/);

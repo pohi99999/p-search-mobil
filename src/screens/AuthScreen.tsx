@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, type TextInput as RNTextInput } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, TextInput as RNTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -10,6 +10,10 @@ import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
 import { LegalLink } from '../components/LegalLink';
 import { notify } from '../lib/notify';
+import { forgetAccountDeleted, wasAccountDeleted } from '../lib/accountDeleted';
+import { bringIntoView } from '../lib/bringIntoView';
+import { isSubmitEnter } from '../lib/enterKey';
+import { useAutofilled } from '../hooks/useAutofilled';
 import { useLayoutMode } from '../lib/layoutMode';
 import { FREE_DAILY_SEARCHES } from '../lib/planLimits';
 import { rememberSignedIn, useSignedInBefore } from '../lib/signedInBefore';
@@ -20,6 +24,8 @@ import { tokens } from '../config/tokens';
 export const AUTH_FREE_LINE = `Ingyenes: regisztráció, napi ${FREE_DAILY_SEARCHES} AI-keresés, heti automatikus figyelés.`;
 export const SIGN_UP_BUTTON = 'Regisztrálok ingyen';
 export const SIGN_IN_BUTTON = 'Bejelentkezés';
+/** After the account was deleted in the settings, which leads here. */
+export const ACCOUNT_DELETED = 'A fiókodat töröltük.';
 
 /** The minimum the sign-up check below enforces; shown under the password field before the user types. */
 export const PASSWORD_MIN_LENGTH = 8;
@@ -91,6 +97,10 @@ export const RESET_SENT_MESSAGE = 'Ha van ilyen fiók, elküldtük a jelszó-vis
 export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // Paper lifts the label of a field that has a value. For a text only the browser knows of, it gets a space to lift the
+  // label for, and the input itself keeps the app's value: writing into it would wipe what the browser filled in.
+  const emailFilled = useAutofilled('auth-email');
+  const passwordFilled = useAutofilled('auth-password');
   const [loading, setLoading] = useState(false);
   // Sign-up first, except on a device that has been signed in before; once the user picks a tab, that counts.
   const signedInBefore = useSignedInBefore();
@@ -106,6 +116,11 @@ export function AuthScreen() {
   const [resendStatus, setResendStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const emailRef = useRef<RNTextInput>(null);
   const passwordRef = useRef<RNTextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const unconfirmedRef = useRef<View>(null);
+  const [accountDeleted] = useState(wasAccountDeleted);
+  useEffect(forgetAccountDeleted, []);
+  useEffect(() => { if (unconfirmed) bringIntoView(unconfirmedRef.current, scrollRef.current); }, [unconfirmed]);
   const wide = useLayoutMode() === 'wide';
   const insets = useSafeAreaInsets();
 
@@ -182,11 +197,31 @@ export function AuthScreen() {
     } else if (data.session == null) {
       // The way back is a sign-in: after the confirmation mail this device opens on that tab.
       void rememberSignedIn();
+      changeMode('signin');
       notify('Sikeres regisztráció!', 'Kérlek ellenőrizd az e-mail fiókodat a megerősítő linkért.');
     }
     // vc23 (Lumen L8): with a session the app goes on to the company profile by itself; the bare
     // "Sikeres regisztráció!" modal only stood over that form and had to be closed first.
     setLoading(false);
+  }
+
+  const submit = isLogin ? signInWithEmail : signUpWithEmail;
+
+  /** Enter does what the button does (in a browser only, see isSubmitEnter), and like the button it rests during a request. */
+  function submitOnEnter(e: TextInputKeyPressEvent) {
+    if (!isSubmitEnter(e)) return;
+    e.preventDefault();
+    if (!loading) void submit();
+  }
+
+  /** In the e-mail field with no password yet, Enter goes on to the password. */
+  function nextOnEnter(e: TextInputKeyPressEvent) {
+    if (password || !isSubmitEnter(e)) {
+      submitOnEnter(e);
+      return;
+    }
+    e.preventDefault();
+    passwordRef.current?.focus();
   }
 
   /** Where the recovery mail's link lands: the static reset page shipped with the web build. */
@@ -227,10 +262,16 @@ export function AuthScreen() {
         contentContainerStyle={[styles.scrollContent, wide && styles.scrollContentWide]}
         keyboardShouldPersistTaps="handled"
         testID="auth-scroll"
+        ref={scrollRef}
       >
       <AuthHero wide={wide} insets={insets} />
       <View style={[styles.panel, wide && styles.panelWide, { paddingBottom: insets.bottom + (wide ? 32 : 12) }]} testID="auth-panel">
         <View style={[styles.form, wide && styles.formWide]} testID="auth-form">
+          {accountDeleted && (
+            <Text variant="bodyMedium" style={styles.notice} role="status" accessibilityLiveRegion="polite" testID="auth-account-deleted">
+              {ACCOUNT_DELETED}
+            </Text>
+          )}
           <AuthModeTabs mode={isLogin ? 'signin' : 'signup'} onChange={changeMode} />
           {!isLogin && (
             <View style={styles.free} testID="auth-free-line">
@@ -246,7 +287,9 @@ export function AuthScreen() {
               // another address: the "not confirmed" note was about the previous one
               if (unconfirmed) { setUnconfirmed(false); setResendStatus(null); }
             }}
-            value={email}
+            value={email || (emailFilled ? ' ' : '')}
+            render={(props) => <RNTextInput {...props} value={email} />}
+            onKeyPress={nextOnEnter}
             ref={emailRef}
             error={!!emailError}
             aria-invalid={!!emailError}
@@ -274,7 +317,9 @@ export function AuthScreen() {
               setPassword(text);
               if (passwordError) setPasswordError(null);
             }}
-            value={password}
+            value={password || (passwordFilled ? ' ' : '')}
+            render={(props) => <RNTextInput {...props} value={password} />}
+            onKeyPress={submitOnEnter}
             ref={passwordRef}
             error={!!passwordError}
             aria-invalid={!!passwordError}
@@ -316,7 +361,7 @@ export function AuthScreen() {
           <Button
             mode="contained"
             disabled={loading}
-            onPress={isLogin ? signInWithEmail : signUpWithEmail}
+            onPress={submit}
             style={styles.button}
             contentStyle={styles.buttonContent}
             labelStyle={styles.buttonLabel}
@@ -326,7 +371,7 @@ export function AuthScreen() {
           </Button>
 
           {isLogin && unconfirmed && (
-            <View style={styles.unconfirmed} testID="auth-unconfirmed">
+            <View style={styles.unconfirmed} ref={unconfirmedRef} testID="auth-unconfirmed">
               <Text variant="bodyMedium" role="alert" accessibilityLiveRegion="polite" style={styles.unconfirmedText} testID="auth-unconfirmed-text">
                 <Text style={styles.noticeTitle}>{UNCONFIRMED_TITLE}</Text>
                 {`\n${UNCONFIRMED_MESSAGE}`}

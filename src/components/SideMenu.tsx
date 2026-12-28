@@ -2,8 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { RootStackNavigationProp } from '../types/navigation';
-import { TABS, type TabRoute } from './AppTabBar';
+import { openFromMenu, TABS, type MenuNavigation, type TabRoute } from './AppTabBar';
 import { LogoMark } from './brand/LogoMark';
 import { WEB_MAX_CONTENT_WIDTH } from './WebFrame';
 import { WIDE_MAX_WIDTH } from '../lib/layoutMode';
@@ -24,18 +23,12 @@ export const SIDE_RAIL_WIDTH = 88;
  */
 export const FULL_MENU_MIN_WIDTH = 1200;
 
-type MenuNavigation = Pick<RootStackNavigationProp, 'navigate' | 'popTo' | 'replace'>;
-
-/** The home screen stays in the stack, so the picked grant and the loaded list are there on the way back. */
-export function openFromMenu(navigation: MenuNavigation, current: TabRoute, target: TabRoute) {
-  if (target === current) return;
-  if (target === 'Home') navigation.popTo('Home');
-  else if (current === 'Home') navigation.navigate(target);
-  else navigation.replace(target);
-}
+/** The screens with the menu beside them on a wide window; the web frame gives them the whole window. */
+export const MENU_ROUTES: readonly string[] = [...TABS.map((t) => t.route), 'ActionPlan', 'CopilotChat', 'AllGrants', 'Paywall'];
 
 interface Props {
-  current: TabRoute;
+  /** The place the open screen is; none beside a screen the menu does not lead to (the action plan). */
+  current?: TabRoute;
   navigation: MenuNavigation;
   isPro: boolean;
   searching?: boolean;
@@ -101,16 +94,21 @@ export function SideMenu({ current, navigation, isPro, searching = false, onSear
 }
 
 /**
- * The menu, and right beside it the screen: the home's two columns, or the reading width. Not in the middle of the rest:
+ * The menu, and right beside it the screen: two columns (the home, the action plan), or the reading width. Not in the middle of the rest:
  * the widths differ, so its left edge would move on every change of screen (at 1920 px from 432 to 592 px).
+ *
+ * `shown` false: the screen alone, at the same place in the tree, so a window made narrower or a tablet turned round does
+ * not start the screen again (it lost an open dialog and a running PDF's state; Ellenőr, 12-24). `below`: the tab bar
+ * under a narrow screen.
  */
-export function SideMenuLayout({ children, ...menu }: Props & { children: React.ReactNode }) {
+export function SideMenuLayout({ children, shown = true, twoColumns = false, below, ...menu }: Props & { children: React.ReactNode; shown?: boolean; twoColumns?: boolean; below?: React.ReactNode }) {
   return (
-    <View style={styles.row}>
-      <SideMenu {...menu} />
-      <View style={[styles.page, menu.current === 'Home' && styles.pageHome]} testID="side-menu-page">
+    <View style={shown ? styles.row : styles.fill}>
+      {shown ? <SideMenu {...menu} /> : null}
+      <View style={shown ? [styles.page, twoColumns && styles.pageTwoColumns] : styles.fill} testID="side-menu-page">
         {children}
       </View>
+      {below}
     </View>
   );
 }
@@ -122,9 +120,10 @@ export function SideMenuLayout({ children, ...menu }: Props & { children: React.
 export const MENU_PAGE_HEADER = { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12, backgroundColor: tokens.bg, elevation: 0 } as const;
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   row: { flex: 1, flexDirection: 'row', backgroundColor: tokens.bg },
   page: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, maxWidth: WEB_MAX_CONTENT_WIDTH },
-  pageHome: { maxWidth: WIDE_MAX_WIDTH },
+  pageTwoColumns: { maxWidth: WIDE_MAX_WIDTH },
   menu: { flexShrink: 0, backgroundColor: tokens.surface, borderRightWidth: 1, borderRightColor: tokens.line },
   menuFull: { minWidth: SIDE_MENU_WIDTH },
   menuRail: { minWidth: SIDE_RAIL_WIDTH },

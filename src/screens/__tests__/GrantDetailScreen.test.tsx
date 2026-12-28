@@ -20,6 +20,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { supabase } from '../../lib/supabase';
 import { loadCallTexts, resetCallTextsForTest } from '../../lib/callTexts';
+import { AiReport } from '../../components/AiReport';
 import { EligibilityPanel } from '../../components/detail/EligibilityPanel';
 
 jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
@@ -607,6 +608,15 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
     expect(text).toContain('Az egyezést a következő keresés számolja ki.');
     expect(has(tree, 'grant-hero-score')).toBe(false);
     expect(has(tree, 'grant-detail-upgrade')).toBe(true);
+  });
+
+  it('the AI\'s recommendation can be reported; our own exclusion reason in its place cannot (Marveen 13740)', async () => {
+    at('Heves');
+    const shown = await renderScreen(makeMatch(grant));
+    expect(shown.text).toContain(AI_TEXT);
+    expect(shown.tree.root.findAllByType(AiReport).map((r) => r.props.subject)).toEqual([{ surface: 'recommendation', matchId: makeMatch(grant).id }]);
+    const ours = await renderScreen({ ...makeMatch(grant), match_score: 0, match_reasoning: STORED });
+    expect(ours.tree.root.findAllByType(AiReport)).toHaveLength(0);
   });
 
   it('stored as excluded and the rules did not load: the stored reason stands, with no offer', async () => {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import {
   ActivityIndicator,
@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
 } from 'react-native-paper';
+import { adsOn } from '../config/ads';
 import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
 import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
@@ -25,6 +26,8 @@ import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
 import { MENU_PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
+import { markAccountDeleted } from '../lib/accountDeleted';
+import { bringIntoView } from '../lib/bringIntoView';
 export { PRIVACY_POLICY_URL };
 import type { SettingsScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
@@ -61,6 +64,8 @@ const frequencyOptions: {
 
 /** The word the user must type before the account is deleted for good. */
 export const DELETE_CONFIRM_WORD = 'TÖRLÉS';
+/** In capitals or not: a phone's keyboard decides that, and the button stayed off without a reason. */
+const isConfirmWord = (typed: string) => typed.trim().toLocaleUpperCase('hu-HU') === DELETE_CONFIRM_WORD;
 
 /**
  * P-Search kör 12-03 (Marveen 10136): deleting the account does NOT cancel a Google Play subscription, Play keeps
@@ -84,6 +89,8 @@ export const DAILY_PRO_DESCRIPTION = 'A napi figyelés a Pro-előfizetés része
  */
 export const effectiveFrequency = (frequency: SearchFrequency, isPro: boolean): SearchFrequency =>
   frequency === 'daily' && !isPro ? 'weekly' : frequency;
+
+const LOAD_FAILED = 'Nem sikerült betölteni a beállításokat. Kérjük, próbáld újra később.';
 
 const isSearchFrequency = (value: string | null): value is SearchFrequency =>
   value === 'daily' || value === 'weekly' || value === 'manual';
@@ -114,11 +121,13 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     ? trialLine
     : billing?.isPro
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
-    : 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.';
+    : `Copilot akcióterv, ${adsOn() ? 'reklámmentes használat, ' : ''}korlátlan keresés.`;
   const [loading, setLoading] = useState(true);
-  // Round 6 item 9: the schedule could not be read; the block says so and Mentés waits, so no default is saved over it.
+  // Round 6 item 9: the schedule could not be read; the block says so and no choice is saved over it.
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** The schedule as it was read. */
+  const loaded = useRef<ProfileSchedule | null>(null);
   const [selectedFrequency, setSelectedFrequency] = useState<SearchFrequency>('weekly');
   const [lastScanAt, setLastScanAt] = useState<string | null>(null);
   const [nextScanAt, setNextScanAt] = useState<string | null>(null);
@@ -129,6 +138,9 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [deleteWord, setDeleteWord] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
+  const deleteFormRef = useRef<View>(null);
+  useEffect(() => { if (deleteOpen) bringIntoView(deleteFormRef.current, scrollRef.current); }, [deleteOpen]);
   const [deleting, setDeleting] = useState(false);
 
   const isPro = Boolean(billing?.isPro);
@@ -163,6 +175,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       if (error) throw error;
 
       const profileSchedule = data as ProfileSchedule | null;
+      loaded.current = profileSchedule;
       const fetchedFrequency = profileSchedule?.search_frequency ?? null;
       setSelectedFrequency(isSearchFrequency(fetchedFrequency) ? fetchedFrequency : 'weekly');
       setLastScanAt(profileSchedule?.last_scan_at ?? null);
@@ -171,7 +184,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     } catch (err: unknown) {
       logger.error('SettingsScreen betöltési hiba:', getErrorMessage(err));
       setLoadFailed(true);
-      showSnackbar('Nem sikerült betölteni a beállításokat. Kérjük, próbáld újra később.');
+      showSnackbar(LOAD_FAILED);
     } finally {
       setLoading(false);
     }
@@ -181,9 +194,23 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     loadSettings();
   }, [loadSettings]);
 
-  const handleSave = async () => {
+  // Round 12-18 (Lumen): the choice was lost without a word when the user left without pressing Mentés, while the
+  // digest switch below saves at once. Now the choice saves itself, and a failed save puts the former one back.
+  const chooseFrequency = async (next: SearchFrequency) => {
+    if (loadFailed) {
+      showSnackbar(LOAD_FAILED);
+      return;
+    }
+    // The stored choice, not the one shown: only a tap on the weekly row turns a stored 'daily' into 'weekly', never
+    // the screen by itself (Ellenőr #272 H1).
+    if (saving || next === selectedFrequency) return;
+    const before = selectedFrequency;
     setSaving(true);
-    const computedNextScanAt = computeNextScanAt(shownFrequency);
+    setSelectedFrequency(next);
+    // Back to the loaded choice after a wrong tap: its coming scan stays where it was, not a week from now.
+    const { search_frequency, next_scan_at } = loaded.current ?? {};
+    const keepsScan = next === search_frequency && next_scan_at && new Date(next_scan_at) > new Date();
+    const nextScan = keepsScan ? next_scan_at : computeNextScanAt(next);
 
     try {
       const {
@@ -196,21 +223,16 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 
       const { error } = await supabase
         .from('profiles')
-        .update({
-          // Ellenőr #272 H1: what the user chose (or what was stored), never a silent downgrade of a stored 'daily': a
-          // Pro account whose billing did not answer would lose its daily scan. The server runs a free 'daily' weekly
-          // anyway (effectiveScanFrequency); the next scan time follows the cadence shown.
-          search_frequency: selectedFrequency,
-          next_scan_at: computedNextScanAt,
-        })
+        .update({ search_frequency: next, next_scan_at: nextScan })
         .eq('id', session.user.id);
 
       if (error) throw error;
 
-      setNextScanAt(computedNextScanAt);
+      setNextScanAt(nextScan);
       showSnackbar('Keresési ütemezés sikeresen mentve.');
     } catch (err: unknown) {
       logger.error('SettingsScreen mentési hiba:', getErrorMessage(err));
+      setSelectedFrequency(before);
       showSnackbar('Nem sikerült menteni a beállításokat. Kérjük, próbáld újra később.');
     } finally {
       setSaving(false);
@@ -221,7 +243,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // user's own rows (delete-account Edge Function); the client just confirms,
   // calls it, and signs out. Nothing here takes a user id from the UI.
   const handleDeleteAccount = async () => {
-    if (deleteWord.trim() !== DELETE_CONFIRM_WORD) return;
+    if (!isConfirmWord(deleteWord)) return;
     setDeleting(true);
     try {
       const { data, error } = await supabase.functions.invoke('delete-account', {
@@ -235,6 +257,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       } catch (e: unknown) {
         logger.error('SettingsScreen: a chat-előzmény törlése fióktörléskor nem sikerült:', getErrorMessage(e));
       }
+      markAccountDeleted();
       await supabase.auth.signOut();
     } catch (err: unknown) {
       logger.error('SettingsScreen fióktörlési hiba:', getErrorMessage(err));
@@ -284,6 +307,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 32 + insets.bottom }]}
         testID="settings-scroll"
+        ref={scrollRef}
       >
         <Card style={styles.card} mode="elevated">
           {/* Entry point to the paywall: until now it was reachable only through the
@@ -338,7 +362,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     title={title}
                     description={description}
                     descriptionNumberOfLines={3}
-                    onPress={() => (proLocked ? navigation.navigate('Paywall') : setSelectedFrequency(option.value))}
+                    onPress={() => (proLocked ? navigation.navigate('Paywall') : void chooseFrequency(option.value))}
                     accessibilityRole="radio"
                     accessibilityState={{ checked }}
                     aria-checked={checked}
@@ -356,20 +380,6 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             </View>
           </Card.Content>
         </Card>
-
-        {/* Round 6 (Lumen P2-3): Mentés sits right under the choice it saves; it was under the read-only status block,
-            a screen away from the radios on a phone. */}
-        <Button
-          contentStyle={styles.target44}
-          mode="contained"
-          onPress={handleSave}
-          loading={saving}
-          disabled={saving || loadFailed}
-          style={styles.saveButton}
-          accessibilityLabel="Keresési beállítások mentése"
-        >
-          Mentés
-        </Button>
 
         <Surface style={styles.infoSurface} elevation={1}>
           <Text variant="titleMedium" style={styles.infoTitle}>
@@ -491,7 +501,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 Fiók törlése
               </Button>
             ) : (
-              <View>
+              <View ref={deleteFormRef} testID="delete-account-form">
                 <Text variant="bodyMedium" style={styles.dangerText}>
                   A megerősítéshez írd be: {DELETE_CONFIRM_WORD}
                 </Text>
@@ -524,7 +534,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     buttonColor={tokens.bad}
                     onPress={handleDeleteAccount}
                     loading={deleting}
-                    disabled={deleting || deleteWord.trim() !== DELETE_CONFIRM_WORD}
+                    disabled={deleting || !isConfirmWord(deleteWord)}
                     accessibilityLabel="Fiók végleges törlése"
                     testID="delete-account-confirm"
                   >
@@ -625,11 +635,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: tokens.ink,
     marginLeft: 16,
-  },
-  saveButton: {
-    backgroundColor: tokens.fill,
-    // The save button sat flush against the privacy card below it (review P1-8).
-    marginBottom: 24,
   },
   // the "Pro is still billed" note in the delete card: amber of a warning, AA (#5D4037 on #FFF8E1)
   proWarning: {

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Platform } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Surface } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
 import { useBilling } from '../context/BillingContext';
+import { adsOn } from '../config/ads';
 import { BANNER_AD_UNIT_ID } from '../config/env';
 import { logger } from '../utils/logger';
 import { tokens } from '../config/tokens';
@@ -21,9 +22,9 @@ export const AdBanner: React.FC<AdBannerProps> = ({ onHeightChange, bottomInset 
   const [adFailed, setAdFailed] = useState(false);
   const insets = useSafeAreaInsets();
 
-  // Csak Androidon jelenítünk hirdetést; Pro előfizetőnek soha, és ha a betöltés
-  // elhasalt, szintén nem. (Web: nincs hirdetés; iOS: nem build-cél.)
-  const hidden = isPro || adFailed || Platform.OS !== 'android';
+  // Csak bekapcsolt hirdetésnél, Androidon (adsOn); Pro előfizetőnek soha, és ha a betöltés
+  // elhasalt, szintén nem.
+  const hidden = isPro || adFailed || !adsOn();
   useEffect(() => {
     if (hidden) onHeightChange?.(0);
   }, [hidden, onHeightChange]);

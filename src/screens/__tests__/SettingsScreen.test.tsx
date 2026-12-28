@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Button, List } from 'react-native-paper';
+import { List } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SettingsScreen } from '../SettingsScreen';
 import { supabase } from '../../lib/supabase';
@@ -129,8 +129,8 @@ describe('SettingsScreen', () => {
     expect(text).not.toContain(formatScheduleTime(past));
   });
 
-  // Round 6 (Lumen P2-3): the last scan is shown to the minute, and Mentés sits right under the radios it saves.
-  it('the last scan has no seconds, and Mentés is above the read-only status block', async () => {
+  // Round 6 (Lumen P2-3): the last scan is shown to the minute. Round 12-18: the choice saves itself, there is no Mentés.
+  it('the last scan has no seconds, and no save button stands beside a choice that is already saved', async () => {
     const last = new Date(2026, 10, 25, 11, 24, 30).toISOString();
     (supabase.from as jest.Mock).mockReturnValue({
       select: jest.fn().mockReturnThis(),
@@ -141,9 +141,7 @@ describe('SettingsScreen', () => {
     const text = JSON.stringify(component.toJSON());
     expect(text).toContain('2026. 11. 25. 11:24');
     expect(text).not.toMatch(/11:24:\d\d/);
-    const at = (s: string) => text.indexOf(s);
-    expect(at('Keresési beállítások mentése')).toBeGreaterThan(at('Automatikus AI keresés gyakorisága'));
-    expect(at('Keresési beállítások mentése')).toBeLessThan(at('Keresési állapot'));
+    expect(text).not.toContain('Mentés');
     act(() => component.unmount());
   });
 
@@ -156,7 +154,7 @@ describe('SettingsScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Onboarding', { edit: true });
   });
 
-  it('renders frequency options and saves a daily schedule with a next scan date', async () => {
+  it('one tap on a frequency saves it with a next scan date, and says so (round 12-18: it was lost without Mentés)', async () => {
     const updateEq = jest.fn().mockResolvedValue({ data: null, error: null });
     const update = jest.fn().mockReturnValue({ eq: updateEq });
     const chain = {
@@ -190,15 +188,8 @@ describe('SettingsScreen', () => {
       dailyOption!.props.onPress();
     });
 
-    const saveButton = component.root.findAllByType(Button).find(
-      (button) => button.props.children === 'Mentés'
-    );
-    expect(saveButton).toBeDefined();
-
-    await act(async () => {
-      await saveButton!.props.onPress();
-    });
-
+    expect(JSON.stringify(component.toJSON())).toContain('Keresési ütemezés sikeresen mentve.');
+    expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith({
       search_frequency: 'daily',
       next_scan_at: expect.any(String),
@@ -209,7 +200,7 @@ describe('SettingsScreen', () => {
     expect(updateEq).toHaveBeenCalledWith('id', 'user-1');
   });
 
-  it('shows generic feedback and logs details when saving fails', async () => {
+  it('a failed save says so, logs the details, and puts the former choice back', async () => {
     const updateError = new Error('DB update failed');
     const chain = {
       select: jest.fn().mockReturnThis(),
@@ -229,13 +220,12 @@ describe('SettingsScreen', () => {
     (supabase.from as jest.Mock).mockReturnValue(chain);
 
     const component = await renderSettingsScreen();
-    const saveButton = component.root.findAllByType(Button).find(
-      (button) => button.props.children === 'Mentés'
-    );
+    const row = (value: string) => component.root.findAllByType(List.Item).find((item) => item.props.testID === `frequency-${value}`)!;
 
     await act(async () => {
-      await saveButton!.props.onPress();
+      row('manual').props.onPress();
     });
+    expect(['weekly', 'manual'].map((v) => row(v).props.accessibilityState.checked)).toEqual([true, false]);
 
     const tree = JSON.stringify(component.toJSON());
     expect(tree).toContain('Nem sikerült menteni a beállításokat');

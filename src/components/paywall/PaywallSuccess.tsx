@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, Button, IconButton } from 'react-native-paper';
+import { adsOn } from '../../config/ads';
 import { tokens } from '../../config/tokens';
 
 interface PaywallSuccessProps {
@@ -15,7 +16,7 @@ export const PaywallSuccess = ({ onBack }: PaywallSuccessProps) => {
         Sikeres Pro előfizetés! 🎉
       </Text>
       <Text variant="bodyLarge" style={styles.successSubtitle}>
-        Köszönjük a bizalmat! Mostantól korlátlan hozzáférésed van az összes prémium funkcióhoz reklámok nélkül.
+        {`Köszönjük a bizalmat! Mostantól korlátlan hozzáférésed van az összes prémium funkcióhoz${adsOn() ? ' reklámok nélkül' : ''}.`}
       </Text>
       <Button mode="contained" onPress={onBack} style={styles.backButtonPro} contentStyle={styles.target44}>
         Vissza a kezdőlapra

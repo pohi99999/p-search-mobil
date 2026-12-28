@@ -46,7 +46,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function searchFunnel({ searching, openCount, lastSearch, matchCount, nearestDays }: Input): Funnel | null {
   // The open count is left out when it cannot be true beside the next number (the two are read at different moments).
   const open = (next: number): FunnelStep[] =>
-    openCount !== null && openCount >= next ? [{ key: 'open', label: 'nyitott kiírás', value: openCount }] : [];
+    openCount !== null && openCount >= next ? [{ key: 'open', label: 'nyitott kiírás cégeknek', value: openCount }] : [];
 
   if (searching) {
     return {

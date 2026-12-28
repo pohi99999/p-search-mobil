@@ -4,6 +4,7 @@ import { Icon, Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { grantKindLabel } from '../lib/grantKind';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
+import { isListedOnly } from '../lib/listedGrant';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import type { DeadlineInfo } from '../lib/deadline';
 import { grantDeadline } from '../lib/grantSchedule';
@@ -26,6 +27,9 @@ export const STALE_CARD_BG = tokens.surface2;
 
 /** Round 12-10 (Marveen 11533): we have not read this call. Quiet: it is not a fault of the grant. */
 export const CONDITIONS_UNREAD = 'Feltételek: még nem ellenőriztük';
+
+/** Round 12-24 (D2): in the percentage's place, where the AI gave none. */
+export const NO_SCORE = 'Nincs AI-pontszám';
 
 interface MatchCardProps {
   item: MatchWithGrant;
@@ -78,7 +82,9 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
   // Round 12-10 (C3): a surely excluded grant says why instead of a percentage: the two together would contradict.
   const excluded = item.exclusion_reason ?? null;
   const waits = !excluded && item.awaits_score === true;
-  const unscored = !!excluded || waits;
+  // Round 12-24 (D2): a call of the full list the AI gave no points to; a stored exclusion's 0 is not the AI's either.
+  const noScore = !excluded && !waits && (isListedOnly(item) || storedAsExcluded(item));
+  const unscored = !!excluded || waits || noScore;
   // Not on a closed grant, nor where the last search did check it and stored the reason.
   const unread = item.conditions_unread === true && deadline.tone !== 'expired' && !storedAsExcluded(item);
   const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
@@ -90,7 +96,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
     kind?.label,
     excluded,
     stale ? staleLine : unscored ? null : `Egyezés ${item.match_score}%`,
-    waits ? AWAITS_SCORE : null,
+    waits ? AWAITS_SCORE : noScore ? NO_SCORE : null,
     amount ? `Összeg: ${amount.spoken}` : null,
     unread ? CONDITIONS_UNREAD : null,
   ]
@@ -165,6 +171,11 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
             {waits ? (
               <Text variant="bodyMedium" style={styles.staleLine} testID="match-awaits-score">
                 {AWAITS_SCORE}
+              </Text>
+            ) : null}
+            {noScore ? (
+              <Text variant="bodyMedium" style={styles.staleLine} testID="match-no-score">
+                {NO_SCORE}
               </Text>
             ) : null}
             {stale ? (

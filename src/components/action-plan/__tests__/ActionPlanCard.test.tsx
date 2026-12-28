@@ -42,6 +42,12 @@ jest.mock('../TaskItem', () => {
   };
 });
 
+// Its own tests are in components/__tests__/AiReport.test.tsx; here only where it stands and what it reports.
+jest.mock('../../AiReport', () => {
+  const React = require('react');
+  return { AiReport: (props: any) => React.createElement('AiReport', props) };
+});
+
 jest.mock('react-native-paper', () => {
   const React = require('react');
   const createMockComponent = (name: string) => {
@@ -140,6 +146,20 @@ describe('ActionPlanCard PDF Generation', () => {
     const buttons = root.root.findAllByType('Button');
     return buttons.find(b => b.props.icon === 'file-pdf-box');
   };
+
+  it('the plan can be reported, and the document once there is one (Marveen 13740)', async () => {
+    const reported = async (plan: ActionPlan) => {
+      let root!: renderer.ReactTestRenderer;
+      await act(async () => { root = renderer.create(<ActionPlanCard {...defaultProps} plan={plan} />); });
+      return root.root.findAll((n) => (n.type as unknown) === 'AiReport').map((n) => n.props.subject);
+    };
+    const ids = { planId: 'plan-123', matchId: 'match-123' };
+    expect(await reported(mockPlan)).toEqual([{ surface: 'action_plan', ...ids }]);
+    expect(await reported({ ...mockPlan, ai_context: { generated_document_html: '<p>x</p>' } })).toEqual([
+      { surface: 'action_plan', ...ids },
+      { surface: 'document', ...ids },
+    ]);
+  });
 
   it('handles successful PDF generation', async () => {
     (supabase.functions.invoke as jest.Mock).mockResolvedValue({

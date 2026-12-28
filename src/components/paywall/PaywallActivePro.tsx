@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Linking } from 'react-native';
 import { Text, Button, IconButton } from 'react-native-paper';
 import { logger } from '../../utils/logger';
+import { adsOn } from '../../config/ads';
 import { tokens } from '../../config/tokens';
 
 // Round 2 (Lumen P1-1): a Pro subscriber opening "Csomagok és visszaállítás" from Settings got the
@@ -38,7 +39,9 @@ export const PaywallActivePro = ({ onClose, onRestore, busy }: PaywallActiveProP
         Aktív Pro előfizetés
       </Text>
       <Text variant="bodyLarge" style={styles.body}>
-        A Pro funkciók elérhetők: akcióterv, dokumentum-vázlat PDF-ben, hirdetések nélkül.
+        {adsOn()
+          ? 'A Pro funkciók elérhetők: akcióterv, dokumentum-vázlat PDF-ben, hirdetések nélkül.'
+          : 'A Pro funkciók elérhetők: akcióterv, dokumentum-vázlat PDF-ben.'}
       </Text>
       <Button
         mode="contained"

@@ -16,4 +16,5 @@ export const SCREEN_TITLES: Record<keyof RootStackParamList, string> = {
   ActionPlan: 'Akcióterv | P-Search',
   CopilotChat: 'Copilot | P-Search',
   FollowedGrants: 'Saját pályázataim | P-Search',
+  AllGrants: 'Nyitott kiírások | P-Search',
 };

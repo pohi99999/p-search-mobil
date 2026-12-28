@@ -9,6 +9,19 @@ const pkg = (identifier: string, packageType: string, priceString: string) =>
 
 // UX round 2026-12-03 (Lumen #4): free vs Pro side by side; the price only from the store; no new promise.
 describe('PaywallComparison', () => {
+  beforeEach(() => { process.env.EXPO_PUBLIC_ADS_ON = 'true'; });
+  afterEach(() => { delete process.env.EXPO_PUBLIC_ADS_ON; });
+
+  it('while the ads are off only the ads row goes, and the phone shows the same rows as the web', () => {
+    const packages = [pkg('m', 'MONTHLY', '2 990 Ft')];
+    const on = comparisonRows(packages, false, 'android');
+    delete process.env.EXPO_PUBLIC_ADS_ON;
+    const off = comparisonRows(packages, false, 'android');
+    expect(off).toEqual(on.filter((r) => r.key !== 'ads'));
+    expect(off).toHaveLength(on.length - 1);
+    expect(off).toEqual(comparisonRows(packages, false, 'web'));
+  });
+
   it('the price cell is the store price of each package, in the store order; none without a package; loading says so', () => {
     expect(proPriceText([pkg('annual', 'ANNUAL', '29 990 Ft'), pkg('monthly', 'MONTHLY', '2 990 Ft')])).toBe('Éves: 29 990 Ft\nHavi: 2 990 Ft');
     expect(proPriceText([])).toBe('Jelenleg nem vásárolható');

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type AccessibilityRole, type StyleProp, type ViewStyle } from 'react-native';
 import { Card, HelperText, Switch, Text } from 'react-native-paper';
 import { DIGEST_COPY, loadDigestPreference, saveDigestPreference } from '../lib/digestPreference';
 import { logger } from '../utils/logger';
@@ -46,10 +46,12 @@ export function DigestSwitch({ cardStyle }: { cardStyle?: StyleProp<ViewStyle> }
   );
 
   if (enabled === null) return null;
+  // In a browser the row is the switch's <label>, so a press anywhere on it counts: the switch is 40 x 20 px there.
+  const rowRole = (Platform.OS === 'web' ? 'label' : undefined) as AccessibilityRole | undefined;
 
   return (
     <Card style={cardStyle} mode="elevated" testID="digest-card">
-      <View style={styles.row}>
+      <View style={styles.row} accessibilityRole={rowRole} testID="digest-row">
         <View style={styles.text}>
           <Text variant="titleMedium">{DIGEST_COPY.title}</Text>
           <Text variant="bodyMedium" style={styles.description}>

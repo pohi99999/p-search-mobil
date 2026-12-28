@@ -43,6 +43,12 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     expect(matchCountText(3, 3)).toBe('3 találat');
     expect(matchCountText(2, 3)).toBe('2 találat a 3 közül');
     expect(matchCountText(2, 5)).toBe('2 találat az 5 közül');
+    // The full list: what the filter found among the other calls is said too, and nothing is said of them without a filter.
+    expect(matchCountText(0, 28, 2)).toBe('0 találat a cégeknek szólók között, 2 az egyéb kiírások között');
+    expect(matchCountText(5, 28, 4)).toBe('5 találat a cégeknek szólók között, 4 az egyéb kiírások között');
+    expect(matchCountText(28, 28, 27)).toBe('28 találat');
+    expect(matchCountText(0, 28, 0)).toBe('0 találat a 28 közül');
+    expect(matchCountText(0, 0, 3)).toBe('0 találat a cégeknek szólók között, 3 az egyéb kiírások között');
   });
 
   it('the article before a number: az 1, 5, 50, 500, 1000, 5000, 1 000 000; a 2, 3, 4, 10, 12, 100, 2000, 10 000', () => {
@@ -58,6 +64,8 @@ describe('MatchListControls (UX round 2026-12-03, Lumen #3)', () => {
     expect(chips.map((c) => c.props.accessibilityLabel)).toEqual(['Rendezés: Ajánlott', 'Rendezés: Határidő', 'Rendezés: Összeg']);
     expect(chips.map((c) => c.props.accessibilityState.selected)).toEqual([false, true, false]);
     for (const c of chips) expect(flat(c.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    // Round 12-18: the press target is Paper's inner part, as tall as the label with its margins (20 px line); it was 32.
+    for (const c of chips) expect(20 + 2 * flat(c.props.textStyle).marginVertical).toBeGreaterThanOrEqual(44);
     act(() => chips[2].props.onPress());
     expect(onSort).toHaveBeenCalledWith('amount');
   });

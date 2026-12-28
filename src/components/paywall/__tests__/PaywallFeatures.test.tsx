@@ -85,6 +85,15 @@ describe('PaywallFeatures', () => {
 
 // Ellenőr 10173 / Marveen 10249: "Hirdetésmentesség" only where the free plan has ads (Android).
 describe('PaywallFeatures per platform', () => {
+  beforeEach(() => { process.env.EXPO_PUBLIC_ADS_ON = 'true'; });
+  afterEach(() => { delete process.env.EXPO_PUBLIC_ADS_ON; });
+
+  it('while the ads are off only "Hirdetésmentesség" goes, and the phone lists the same as the web', () => {
+    delete process.env.EXPO_PUBLIC_ADS_ON;
+    expect(paywallFeatures('android')).toEqual(PAYWALL_FEATURES.slice(0, 3));
+    expect(paywallFeatures('android')).toEqual(paywallFeatures('web'));
+  });
+
   it('Android lists all four approved features, the web and iOS the first three', () => {
     expect(paywallFeatures('android').map((f) => f.title)).toEqual(PAYWALL_FEATURES.map((f) => f.title));
     expect(paywallFeatures('android').map((f) => f.title)).toContain('Hirdetésmentesség');

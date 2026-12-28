@@ -1,15 +1,23 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import { getErrorMessage } from './error';
 import { logger } from './logger';
+import { printDocument } from './printDocument';
 
 /**
  * Generál egy PDF fájlt a megadott HTML tartalomból, majd megnyitja a natív megosztási ablakot.
+ * A weben a böngésző nyomtatási ablaka nyílik meg a dokumentummal (mentés PDF-ként).
  * @param htmlContent A PDF-be generálandó HTML kód.
  * @param fileName A megosztási ablakban megjelenő fájlnév.
  */
 export async function generateAndSharePDF(htmlContent: string, fileName: string): Promise<void> {
   try {
+    if (Platform.OS === 'web') {
+      await printDocument(htmlContent, fileName);
+      return;
+    }
+
     // 1. PDF előállítása a HTML szövegből egy ideiglenes fájlba
     const { uri } = await Print.printToFileAsync({
       html: htmlContent,

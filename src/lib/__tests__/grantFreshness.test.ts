@@ -24,6 +24,8 @@ function mockChain(kind: 'latest' | 'open') {
   return c;
 }
 
+const openRows = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Hitel ${i}`, eligibility_criteria: 'kisvállalkozás', amount_min: null, amount_max: null }));
+
 jest.mock('../supabase', () => ({
   supabase: {
     rpc: (...a: unknown[]) => mockRpc(...a),
@@ -38,7 +40,7 @@ describe('grantFreshness (round 11-21 #4)', () => {
   beforeEach(() => {
     mockCalls.length = 0;
     mockLatest = { data: { updated_at: '2026-11-21T09:07:00Z' }, error: null };
-    mockOpen = { count: 52, error: null };
+    mockOpen = { data: openRows(52), error: null };
   });
 
   it('reads the latest change and the open count with the matching\'s open rule', async () => {
@@ -48,20 +50,28 @@ describe('grantFreshness (round 11-21 #4)', () => {
     const startOfToday = new Date(2026, 10, 21).toISOString();
     expect(open.args).toContainEqual(['or', `deadline.is.null,deadline.gte.${startOfToday}`]);
     expect(open.args).toContainEqual(['is', 'source_closed_at', null]);
-    expect(open.args[0]).toEqual(['select', 'id', { count: 'exact', head: true }]);
+    expect(open.args[0]).toEqual(['select', 'title, eligibility_criteria, amount_min, amount_max']);
     const latest = mockCalls.find((c) => c.kind === 'latest')!;
     expect(latest.args).toContainEqual(['order', 'updated_at', { ascending: false }]);
   });
 
   it.each([
     ['latest read error', () => { mockLatest = { data: null, error: { message: 'x' } }; }],
-    ['count read error', () => { mockOpen = { count: null, error: { message: 'x' } }; }],
+    ['count read error', () => { mockOpen = { data: null, error: { message: 'x' } }; }],
     ['no grant at all', () => { mockLatest = { data: null, error: null }; }],
     ['unreadable time', () => { mockLatest = { data: { updated_at: 'nope' }, error: null }; }],
-    ['no count', () => { mockOpen = { count: null, error: null }; }],
+    ['no rows in the answer', () => { mockOpen = { data: null, error: null }; }],
   ])('%s: null, the line is not shown', async (_name, arrange) => {
     arrange();
     await expect(fetchGrantFreshness()).resolves.toBeNull();
+  });
+
+  it('counts only the calls a company can apply to, and says 0 when there is none', async () => {
+    const state = { title: 'Állami', eligibility_criteria: 'költségvetési szerv', amount_min: null, amount_max: null };
+    mockOpen = { data: [...openRows(3), state], error: null };
+    await expect(fetchGrantFreshness()).resolves.toMatchObject({ openCount: 3 });
+    mockOpen = { data: [state], error: null };
+    await expect(fetchGrantFreshness()).resolves.toMatchObject({ openCount: 0 });
   });
 
   it('the last successful check: the database time, and null for none, an error or a broken answer', async () => {
