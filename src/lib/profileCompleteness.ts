@@ -49,8 +49,8 @@ export const isProfileNumberKey = (key: ProfileFieldKey): key is ProfileNumberKe
 /**
  * The largest numbers a company's profile takes (card 7a7cfa69: 99999999999999999999 went through the forms, and the
  * save stopped at the database with a general error, the headcount being an integer column). They are the limits the
- * statement review had already (statementReview.ts), so every way into the profile agrees. Fifteen digits is also
- * what a number holds exactly.
+ * statement review had already (statementReview.ts), so the app's three forms agree. Fifteen digits is also what a
+ * number holds exactly. The Copilot's server function writes these two columns too, and does not go through here.
  */
 export const MAX_EMPLOYEES = 1_000_000;
 export const MAX_FORINT_DIGITS = 15;
@@ -71,10 +71,13 @@ export function companyNumberProblem(raw: string, field: ProfileNumberKey): 'not
 /** The limit of a number field in words, for the end of a sentence about it. */
 const LIMIT_SAID: Record<ProfileNumberKey, string> = { employee_count: 'legfeljebb 1 000 000', yearly_revenue: `legfeljebb ${MAX_FORINT_DIGITS} számjegy` };
 
+/** A whole number written with dots between its thousands: "1.000", "50.000.000". Not "0.500": that reads as a fraction. */
+const DOTTED_THOUSANDS = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
+
 /**
  * The form -> the business_profiles update. Only the filled fields go in; numbers may carry spaces or dots
- * as thousands separators ("50 000 000", "50.000.000"). Anything else that is not a whole number is an error, and so
- * is a number over its limit.
+ * as thousands separators ("50 000 000", "50.000.000"). A dot is one only with three digits after each ("1.000"), so
+ * "1.5" is not read as 15. Anything else that is not a whole number is an error, and so is a number over its limit.
  */
 export function profileUpdateFromForm(form: ProfileForm): { ok: true; update: Partial<ProfileLike> } | { ok: false; error: string } {
   const update: Partial<ProfileLike> = {};
@@ -82,7 +85,8 @@ export function profileUpdateFromForm(form: ProfileForm): { ok: true; update: Pa
     const raw = (form[f.key] ?? '').trim();
     if (!raw) continue;
     if (isProfileNumberKey(f.key)) {
-      const digits = raw.replace(/[\s.]/g, ''); // \s covers the no-break space too
+      const spaceless = raw.replace(/\s/g, ''); // \s covers the no-break space too
+      const digits = DOTTED_THOUSANDS.test(spaceless) ? spaceless.replace(/\./g, '') : spaceless;
       if (!/^\d+$/.test(digits)) return { ok: false, error: `${f.label}: egész számot adj meg.` };
       if (overLimit(digits, f.key)) return { ok: false, error: `${f.label}: ${LIMIT_SAID[f.key]}.` };
       (update as Record<string, unknown>)[f.key] = Number(digits);
