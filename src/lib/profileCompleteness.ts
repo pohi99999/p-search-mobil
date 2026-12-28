@@ -35,25 +35,56 @@ export type ProfileForm = Partial<Record<ProfileFieldKey, string>>;
  * The company form's (OnboardingScreen) rule for a number field, in one place for its Save and its profile bar
  * (Ellenőr #273: the bar followed profileUpdateFromForm below, which also takes dots, while the Save refuses them).
  * Spaces are thousands separators and are removed ("50 000 000"); after that only digits are accepted, so "1.5",
- * "50.000.000", "-5" and "abc" are refused. Returns the digits, or null for a refused value.
+ * "50.000.000", "-5" and "abc" are refused, and so is a number over its field's limit. Returns the digits, or null
+ * for a refused value.
  */
-export function companyFormNumber(raw: string): string | null {
-  const digits = raw.replace(/\s/g, '');
-  return /^\d+$/.test(digits) ? digits : null;
+export function companyFormNumber(raw: string, field: ProfileNumberKey): string | null {
+  return companyNumberProblem(raw, field) === null ? raw.replace(/\s/g, '') : null;
 }
+
+/** The two number fields of the company. */
+export type ProfileNumberKey = 'employee_count' | 'yearly_revenue';
+export const isProfileNumberKey = (key: ProfileFieldKey): key is ProfileNumberKey => key === 'employee_count' || key === 'yearly_revenue';
+
+/**
+ * The largest numbers a company's profile takes (card 7a7cfa69: 99999999999999999999 went through the forms, and the
+ * save stopped at the database with a general error, the headcount being an integer column). They are the limits the
+ * statement review had already (statementReview.ts), so every way into the profile agrees. Fifteen digits is also
+ * what a number holds exactly.
+ */
+export const MAX_EMPLOYEES = 1_000_000;
+export const MAX_FORINT_DIGITS = 15;
+
+/** Is a run of digits over its field's limit? Leading zeros do not count. */
+const overLimit = (digits: string, field: ProfileNumberKey): boolean => {
+  const bare = digits.replace(/^0+(?=\d)/, '');
+  return field === 'employee_count' ? bare.length > String(MAX_EMPLOYEES).length || Number(bare) > MAX_EMPLOYEES : bare.length > MAX_FORINT_DIGITS;
+};
+
+/** What is wrong with a number field of the company form, if anything: the reason, so that the form can say which. */
+export function companyNumberProblem(raw: string, field: ProfileNumberKey): 'notNumber' | 'tooLarge' | null {
+  const digits = raw.replace(/\s/g, '');
+  if (!/^\d+$/.test(digits)) return 'notNumber';
+  return overLimit(digits, field) ? 'tooLarge' : null;
+}
+
+/** The limit of a number field in words, for the end of a sentence about it. */
+const LIMIT_SAID: Record<ProfileNumberKey, string> = { employee_count: 'legfeljebb 1 000 000', yearly_revenue: `legfeljebb ${MAX_FORINT_DIGITS} számjegy` };
 
 /**
  * The form -> the business_profiles update. Only the filled fields go in; numbers may carry spaces or dots
- * as thousands separators ("50 000 000", "50.000.000"). Anything else that is not a whole number is an error.
+ * as thousands separators ("50 000 000", "50.000.000"). Anything else that is not a whole number is an error, and so
+ * is a number over its limit.
  */
 export function profileUpdateFromForm(form: ProfileForm): { ok: true; update: Partial<ProfileLike> } | { ok: false; error: string } {
   const update: Partial<ProfileLike> = {};
   for (const f of PROFILE_FIELDS) {
     const raw = (form[f.key] ?? '').trim();
     if (!raw) continue;
-    if (f.numeric) {
+    if (isProfileNumberKey(f.key)) {
       const digits = raw.replace(/[\s.]/g, ''); // \s covers the no-break space too
       if (!/^\d+$/.test(digits)) return { ok: false, error: `${f.label}: egész számot adj meg.` };
+      if (overLimit(digits, f.key)) return { ok: false, error: `${f.label}: ${LIMIT_SAID[f.key]}.` };
       (update as Record<string, unknown>)[f.key] = Number(digits);
     } else {
       (update as Record<string, unknown>)[f.key] = raw;

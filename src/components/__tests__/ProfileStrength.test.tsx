@@ -25,6 +25,14 @@ describe('ProfileStrength', () => {
     expect(filledMatchFields({ yearly_revenue: revenue })).toBe(0);
   });
 
+  // Card 7a7cfa69: a number the Save refuses as too large is not counted either.
+  it('a number over its limit is not counted, the limit itself is', () => {
+    expect(filledMatchFields({ employee_count: '1 000 000', yearly_revenue: '999 999 999 999 999' })).toBe(2);
+    expect(filledMatchFields({ employee_count: '1000001' })).toBe(0);
+    expect(filledMatchFields({ employee_count: '99999999999999999999', yearly_revenue: '99999999999999999999' })).toBe(0);
+    expect(filledMatchFields({ yearly_revenue: '1 000 000 000 000 000' })).toBe(0);
+  });
+
   it('a number with spaces as thousands separators is counted', () => {
     expect(filledMatchFields({ employee_count: '8', yearly_revenue: '50 000 000' })).toBe(2);
     expect(filledMatchFields({ yearly_revenue: '180 000 000' })).toBe(1);

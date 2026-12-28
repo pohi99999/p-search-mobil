@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ProfileStrength } from '../components/ProfileStrength';
-import { companyFormNumber, profileRevenue } from '../lib/profileCompleteness';
+import { companyNumberProblem, profileRevenue } from '../lib/profileCompleteness';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { TextInput, Button, Text, Surface, HelperText, IconButton } from 'react-native-paper';
 import { supabase } from '../lib/supabase';
@@ -409,9 +409,13 @@ type FieldErrors = Partial<Record<'company_name' | 'employee_count' | 'yearly_re
 export function validateProfileForm(companyName: string, employeeCount: string, yearlyRevenue: string): FieldErrors {
   const errors: FieldErrors = {};
   if (!companyName.trim()) errors.company_name = 'A cégnév megadása kötelező!';
-  // The same rule the profile bar counts by (companyFormNumber, vc23 L8).
-  if (employeeCount && companyFormNumber(employeeCount) === null) errors.employee_count = 'Csak számot írj, például 5.';
-  if (yearlyRevenue && companyFormNumber(yearlyRevenue) === null) errors.yearly_revenue = 'Csak számot írj forintban, például 50000000.';
+  // The same rule the profile bar counts by (companyFormNumber, vc23 L8), with its upper limits (card 7a7cfa69).
+  const employees = employeeCount ? companyNumberProblem(employeeCount, 'employee_count') : null;
+  const revenue = yearlyRevenue ? companyNumberProblem(yearlyRevenue, 'yearly_revenue') : null;
+  if (employees === 'notNumber') errors.employee_count = 'Csak számot írj, például 5.';
+  if (employees === 'tooLarge') errors.employee_count = 'Legfeljebb 1 000 000 főt írhatsz.';
+  if (revenue === 'notNumber') errors.yearly_revenue = 'Csak számot írj forintban, például 50000000.';
+  if (revenue === 'tooLarge') errors.yearly_revenue = 'Legfeljebb 15 számjegyű összeget írhatsz.';
   return errors;
 }
 

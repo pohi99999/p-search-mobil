@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ProgressBar, Text } from 'react-native-paper';
-import { PROFILE_FIELDS, companyFormNumber, type ProfileFieldKey } from '../lib/profileCompleteness';
+import { PROFILE_FIELDS, companyFormNumber, isProfileNumberKey, type ProfileFieldKey } from '../lib/profileCompleteness';
 import { BRAND_BLUE } from '../config/brand';
 import { tokens } from '../config/tokens';
 
@@ -15,8 +15,8 @@ import { tokens } from '../config/tokens';
 export function filledMatchFields(form: Partial<Record<ProfileFieldKey, string>>): number {
   return PROFILE_FIELDS.filter((f) => {
     const raw = form[f.key] ?? '';
-    if (!f.numeric) return raw.trim() !== '';
-    return companyFormNumber(raw) !== null;
+    if (!isProfileNumberKey(f.key)) return raw.trim() !== '';
+    return companyFormNumber(raw, f.key) !== null;
   }).length;
 }
 

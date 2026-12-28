@@ -260,6 +260,9 @@ describe('OnboardingScreen edit mode', () => {
     ['employee_count', '12'], ['employee_count', ' 12 '], ['employee_count', '0'],
     ['yearly_revenue', 'abc'], ['yearly_revenue', '-1'], ['yearly_revenue', '50.000.000'],
     ['yearly_revenue', '180 000 000'], ['yearly_revenue', '0'],
+    // Card 7a7cfa69: the upper limits, on both sides of each.
+    ['employee_count', '1 000 000'], ['employee_count', '1000001'], ['employee_count', '99999999999999999999'],
+    ['yearly_revenue', '999 999 999 999 999'], ['yearly_revenue', '1 000 000 000 000 000'], ['yearly_revenue', '99999999999999999999'],
   ])('the bar and the Save agree on %s %p', (field, value) => {
     const { validateProfileForm } = require('../OnboardingScreen');
     const { filledMatchFields } = require('../../components/ProfileStrength');
