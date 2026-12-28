@@ -15,6 +15,8 @@ const FIXTURE = `
   create role authenticated nologin noinherit;
   create role service_role nologin noinherit bypassrls;
   grant usage on schema public to anon, authenticated, service_role;
+  -- A new Supabase project lets everybody run a new function; the migration must take that away itself.
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
   create table public.grants (
     id uuid primary key default gen_random_uuid(), title text not null, grant_type text, description text,
     eligibility_criteria text, deadline timestamptz, source_closed_at timestamptz
@@ -94,6 +96,10 @@ test('only the service role may call it', async () => {
   };
   assert.ok(await as('service_role') > 0);
   for (const role of ['anon', 'authenticated']) await assert.rejects(() => as(role), /permission denied for function/);
+  // The defaults of the fixture are on: a function without the migration's REVOKE is open to everybody.
+  await db.exec('create function public.left_open() returns int language sql as $$ select 1 $$');
+  const open = await db.query("select has_function_privilege('anon', 'public.left_open()', 'execute') as anon");
+  assert.equal(open.rows[0].anon, true);
 });
 
 test('it can run twice, and the rollback of the header takes it away', async () => {
