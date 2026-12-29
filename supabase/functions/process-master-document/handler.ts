@@ -22,7 +22,7 @@ import {
   type UploadErrorCode,
 } from './file-check.ts';
 import { extractedLog, ocrAnswerLog, parseOcrJson } from './ocr.ts';
-import { companyMatch, EXTRACTION_PROMPT, hasFigures, normaliseStatement, statementWarnings } from './statement.ts';
+import { companyMatch, EXTRACTION_PROMPT, hasFigures, normaliseStatement, overLimits, statementWarnings } from './statement.ts';
 
 export const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
 
@@ -176,7 +176,10 @@ export async function handleDocument(req: Request, deps: DocumentDeps): Promise<
     log(extractedLog(raw));
 
     const statement = normaliseStatement(raw, now);
-    if (!hasFigures(statement)) {
+    // Figures that were read and refused for the limits of the company's forms are not an unreadable document: the app with the review
+    // screen gets its form, empty, to fill in by hand (Marveen 14720). The reading is used, as any reading that came back.
+    const refusedOnly = review && statement.document_type !== 'other' && overLimits(raw).length > 0;
+    if (!hasFigures(statement) && !refusedOnly) {
       const code = mimeType === 'application/pdf' && isEncryptedPdf(bytes)
         ? 'pdf_password'
         : statement.document_type === 'other' ? 'not_financial' : 'unreadable';

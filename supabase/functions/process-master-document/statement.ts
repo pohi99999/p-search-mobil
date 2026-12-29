@@ -2,6 +2,9 @@
 // model's answer before anyone sees it. The model copies what is printed and names the unit; the arithmetic
 // (thousands of forints, EBITDA, whole heads) is done here, where it can be tested. Plain TypeScript, no Deno API.
 
+// The limits of the company's two numbers, the ones the app's forms and the Copilot keep (a jest test holds them to the app's).
+import { MAX_EMPLOYEES, MAX_FORINT_DIGITS } from '../_shared/chat-profile.ts';
+
 export type DocumentType = 'balance_sheet' | 'general_ledger' | 'income_statement' | 'other';
 export type Confidence = 'high' | 'medium' | 'low';
 export type CompanyMatch = 'match' | 'mismatch' | 'unknown';
@@ -115,28 +118,68 @@ function readNotes(value: unknown, computed: boolean): string | null {
   return [kept.slice(0, 400), COMPUTED_EBITDA_NOTE].filter(Boolean).join(' ');
 }
 
-export function normaliseStatement(raw: Record<string, unknown>, now: Date): Statement {
+/**
+ * A sum of forints the company's forms would keep, or null: at most MAX_FORINT_DIGITS digits, either sign (an equity or a result can be
+ * negative). For an app without the review screen the figures go straight into the profile, so what a form refuses is left empty here.
+ */
+const MAX_FORINTS = 10 ** MAX_FORINT_DIGITS - 1;
+const withinForints = (n: number): number | null => (Math.abs(n) <= MAX_FORINTS ? n : null);
+
+/** The four figures of the profile, in the order of the form. */
+export type ProfileFigure = 'net_revenue' | 'ebitda' | 'equity' | 'employee_count';
+
+/**
+ * The figures as read, in forints and heads, and which of the profile's four were read and then refused for the limits (`over`): for the
+ * EBITDA, when neither the printed nor the computed one stands and a limit is why. Not read, not a number, a negative headcount: not `over`.
+ */
+function readFigures(raw: Record<string, unknown>) {
   const { factor, known } = unitFactor(raw.unit);
-  const money = (v: unknown): number | null => {
-    const n = readNumber(v);
-    return n === null ? null : Math.round(n * factor);
+  const tooBig = new Set<string>();
+  const money = (field: string): number | null => {
+    const n = readNumber(raw[field]);
+    if (n === null) return null;
+    const forints = withinForints(Math.round(n * factor));
+    if (forints === null) tooBig.add(field);
+    return forints;
   };
-  const operating = money(raw.operating_result);
-  const depreciation = money(raw.depreciation);
+  const operating = money('operating_result');
+  const depreciation = money('depreciation');
   // A statement may list depreciation as a cost with a minus sign; EBITDA adds it back either way.
-  const computed = operating !== null && depreciation !== null ? operating + Math.abs(depreciation) : null;
-  const printed = money(raw.ebitda);
-  const ebitdaComputed = printed === null && computed !== null;
+  const sum = operating !== null && depreciation !== null ? operating + Math.abs(depreciation) : null;
+  const computed = sum === null ? null : withinForints(sum);
+  const printed = money('ebitda');
+  const revenue = money('net_revenue');
+  const equity = money('equity');
   const heads = readNumber(raw.employee_count);
-  const validHeads = heads !== null && heads >= 0 ? heads : null;
+  const headsOver = heads !== null && heads >= 0 && Math.round(heads) > MAX_EMPLOYEES;
+  const validHeads = heads !== null && heads >= 0 && !headsOver ? heads : null;
+  // The computed one is refused when its sum is too big, or when one of its two parts was: with both parts read, there would be one.
+  const partsRead = readNumber(raw.operating_result) !== null && readNumber(raw.depreciation) !== null;
+  const computedOver = (sum !== null && computed === null) || (partsRead && (tooBig.has('operating_result') || tooBig.has('depreciation')));
+  const over: ProfileFigure[] = [];
+  if (tooBig.has('net_revenue')) over.push('net_revenue');
+  if (printed === null && computed === null && (tooBig.has('ebitda') || computedOver)) over.push('ebitda');
+  if (tooBig.has('equity')) over.push('equity');
+  if (headsOver) over.push('employee_count');
+  return { factor, known, operating, computed, printed, revenue, equity, validHeads, over };
+}
+
+/** The figures of the profile that the document had and the limits of the company's forms refused (they are left empty). */
+export function overLimits(raw: Record<string, unknown>): ProfileFigure[] {
+  return readFigures(raw).over;
+}
+
+export function normaliseStatement(raw: Record<string, unknown>, now: Date): Statement {
+  const { factor, known, operating, computed, printed, revenue, equity, validHeads } = readFigures(raw);
+  const ebitdaComputed = printed === null && computed !== null;
   const year = readNumber(raw.document_year);
   const documentType = readDocumentType(raw.document_type);
   const confidence = raw.extraction_confidence;
   return {
-    net_revenue: money(raw.net_revenue),
+    net_revenue: revenue,
     ebitda: printed ?? computed,
     ebitda_computed: ebitdaComputed,
-    equity: money(raw.equity),
+    equity,
     operating_result: documentType === 'general_ledger' ? null : operating,
     employee_count: validHeads === null ? null : Math.round(validHeads),
     document_year: year !== null && Number.isInteger(year) && year >= 1990 && year <= now.getUTCFullYear() + 1 ? year : null,

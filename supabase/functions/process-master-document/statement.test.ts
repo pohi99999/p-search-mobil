@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { companyMatch, COMPUTED_EBITDA_NOTE, normaliseStatement, readNumber, statementWarnings, unitFactor } from "./statement.ts";
+import { companyMatch, COMPUTED_EBITDA_NOTE, normaliseStatement, overLimits, readNumber, statementWarnings, unitFactor } from "./statement.ts";
 import { decodeBytes, pdfPageCount, sniffMime } from "./file-check.ts";
 
 const NOW = new Date("2026-12-10T14:00:00Z");
@@ -62,6 +62,58 @@ Deno.test("a zero is a figure, an impossible year or headcount is not", () => {
   for (const y of [25, 1989, 2028, 2025.5, "tavaly"]) assertEquals(normaliseStatement({ document_year: y }, NOW).document_year, null, String(y));
   assertEquals(normaliseStatement({ document_year: "2027" }, NOW).document_year, 2027);
   assertEquals(normaliseStatement({ employee_count: -2 }, NOW).employee_count, null);
+});
+
+// Review of #439: for an app without the review screen (build 26 and older) the read figures go straight into the profile, and they
+// had no upper limit, while every form of the app and the Copilot have had one since #437 and #439.
+Deno.test("a figure over the limits of the company's forms is no figure: it is left empty, not written", () => {
+  const top = 999_999_999_999_999;
+  const at = normaliseStatement({ unit: "Ft", net_revenue: top, equity: -top, ebitda: top, operating_result: -top, employee_count: 1_000_000 }, NOW);
+  assertEquals([at.net_revenue, at.equity, at.ebitda, at.operating_result, at.employee_count], [top, -top, top, -top, 1_000_000]);
+  const over = normaliseStatement({ unit: "Ft", net_revenue: top + 1, equity: -(top + 1), ebitda: 1e20, operating_result: 1e16, employee_count: 1_000_001 }, NOW);
+  assertEquals([over.net_revenue, over.equity, over.ebitda, over.operating_result, over.employee_count, over.employee_count_printed], [null, null, null, null, null, null]);
+  // The unit counts: the limit is of the forints, not of the printed number.
+  assertEquals(normaliseStatement({ unit: "millió Ft", net_revenue: 2_000_000_000 }, NOW).net_revenue, null);
+  assertEquals(normaliseStatement({ unit: "ezer Ft", net_revenue: 999_999_999_999 }, NOW).net_revenue, 999_999_999_999_000);
+  assertEquals(normaliseStatement({ unit: "ezer Ft", net_revenue: 1_000_000_000_000 }, NOW).net_revenue, null);
+  // An EBITDA we would compute past the limit is none, and is not called a computed one.
+  const sum = normaliseStatement({ unit: "Ft", operating_result: top, depreciation: top }, NOW);
+  assertEquals([sum.ebitda, sum.ebitda_computed, sum.operating_result], [null, false, top]);
+  // The headcount is judged as it would be stored: rounded.
+  const rounds = normaliseStatement({ employee_count: 1_000_000.4 }, NOW);
+  assertEquals([rounds.employee_count, rounds.employee_count_printed], [1_000_000, 1_000_000.4]);
+  const past = normaliseStatement({ employee_count: 1_000_000.5 }, NOW);
+  assertEquals([past.employee_count, past.employee_count_printed], [null, null]);
+  assertEquals(normaliseStatement({ employee_count: "2.147.483.648" }, NOW).employee_count, null);
+  // The ordinary statement of the tests above is untouched.
+  const usual = normaliseStatement({ unit: "ezer Ft", net_revenue: 45000, equity: -1200, employee_count: 4.5 }, NOW);
+  assertEquals([usual.net_revenue, usual.equity, usual.employee_count, usual.employee_count_printed], [45_000_000, -1_200_000, 5, 4.5]);
+});
+
+// Marveen 14720: a document whose figures were read and then refused for the limits is not an unreadable one. Which of the four
+// figures of the profile were refused is known, so the handler can tell the two apart.
+Deno.test("overLimits names the figures that were read and refused for the limits, and no other empty field", () => {
+  const top = 999_999_999_999_999;
+  assertEquals(overLimits({ unit: "Ft", net_revenue: top + 1, equity: -(top + 1), ebitda: 1e20, employee_count: 1_000_001 }), ["net_revenue", "ebitda", "equity", "employee_count"]);
+  assertEquals(overLimits({ unit: "Ft", net_revenue: top, equity: -top, ebitda: top, employee_count: 1_000_000 }), []);
+  // Not read, not a number, or impossible for another reason: not a matter of the limits.
+  assertEquals(overLimits({ unit: "Ft", net_revenue: null, equity: "nincs", employee_count: -2 }), []);
+  assertEquals(overLimits({}), []);
+  // The unit counts, as in the figure itself.
+  assertEquals(overLimits({ unit: "millió Ft", net_revenue: 2_000_000_000 }), ["net_revenue"]);
+  assertEquals(overLimits({ unit: "ezer Ft", net_revenue: 999_999_999_999 }), []);
+  // The EBITDA: refused only when neither the printed nor the computed one stands.
+  assertEquals(overLimits({ unit: "Ft", ebitda: 1e20, operating_result: 800, depreciation: 90 }), []);
+  assertEquals(overLimits({ unit: "Ft", ebitda: 1e20 }), ["ebitda"]);
+  assertEquals(overLimits({ unit: "Ft", operating_result: top, depreciation: top }), ["ebitda"]);
+  assertEquals(overLimits({ unit: "Ft", operating_result: 1e20, depreciation: 5 }), ["ebitda"]);
+  // The operating result alone is no figure of the profile (hasFigures), so it is not named either.
+  assertEquals(overLimits({ unit: "Ft", operating_result: 1e20 }), []);
+  // Each name is a field normaliseStatement left empty.
+  const raw = { unit: "Ft", net_revenue: 1e16, equity: 5, ebitda: 1e20, employee_count: 2_000_000 };
+  const st = normaliseStatement(raw, NOW) as unknown as Record<string, unknown>;
+  for (const f of overLimits(raw)) assertEquals(st[f], null, f);
+  assertEquals(st.equity, 5);
 });
 
 Deno.test("companyMatch: the tax number decides, then the name without its legal form; nothing to compare is not a mismatch", () => {
