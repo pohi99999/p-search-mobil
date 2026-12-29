@@ -96,8 +96,11 @@ test('only the service role may call it', async () => {
   };
   assert.ok(await as('service_role') > 0);
   for (const role of ['anon', 'authenticated']) await assert.rejects(() => as(role), /permission denied for function/);
-  // The defaults of the fixture are on: a function without the migration's REVOKE is open to everybody.
+  // The defaults of the fixture are on: a function without the migration's REVOKE is open to anon by its own grant, not only through
+  // PUBLIC. Without the second line here the fixture's "alter default privileges" could be deleted unnoticed, and from then on a
+  // migration that revokes from PUBLIC alone would pass (review of #412).
   await db.exec('create function public.left_open() returns int language sql as $$ select 1 $$');
+  await db.exec('revoke execute on function public.left_open() from public');
   const open = await db.query("select has_function_privilege('anon', 'public.left_open()', 'execute') as anon");
   assert.equal(open.rows[0].anon, true);
 });
