@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { NextStepCard } from './NextStepCard';
+import { NextStepCard, SHORT_WINDOW_HEIGHT } from './NextStepCard';
 import type { NextPlanStep } from '../../lib/nextPlanStep';
 import { contrastRatio } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
@@ -19,6 +19,11 @@ const NEXT: NextPlanStep = {
   left: 2,
   total: 3,
 };
+
+const window = (height: number) =>
+  jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 360, height, scale: 1, fontScale: 1 });
+beforeEach(() => { window(800); });
+afterEach(() => { jest.restoreAllMocks(); });
 
 const render = (next: NextPlanStep, onOpen = jest.fn()) => {
   let t!: renderer.ReactTestRenderer;
@@ -54,6 +59,47 @@ describe('NextStepCard', () => {
     const lines = (id: string) => t.root.findAll((n) => n.props.testID === id && n.props.numberOfLines !== undefined)[0].props.numberOfLines;
     expect([lines('home-next-step-title'), lines('home-next-step-grant')]).toEqual([2, 1]);
     act(() => t.unmount());
+  });
+
+  it('in a short window the grant line is left out and the card is tighter; the step, its two lines and its day stay', () => {
+    window(588);
+    const { t, text, card, onOpen } = render(NEXT);
+    expect(text('home-next-step-grant')).toEqual([]);
+    expect(text('home-next-step-eyebrow')).toEqual(['Következő teendőd']);
+    expect(text('home-next-step-title')).toEqual(['Kérj be három árajánlatot']);
+    expect(t.root.findAll((n) => n.props.testID === 'home-next-step-title' && n.props.numberOfLines !== undefined)[0].props.numberOfLines).toBe(2);
+    expect(JSON.stringify(t.toJSON())).toContain('Határidő: 2027. 01. 04. (még 6 nap)');
+    const box = (n: renderer.ReactTestInstance) => StyleSheet.flatten(n.props.style);
+    const outer = t.root.findAll((n) => n.props.testID === 'home-next-step' && typeof n.type === 'string')[0];
+    expect([box(outer).paddingVertical, box(outer).marginTop, box(outer).minHeight]).toEqual([8, 8, 44]);
+    // the grant is still said
+    expect(card.props.accessibilityLabel).toContain('Eszközbeszerzési kiírás');
+    act(() => { card.props.onPress(); });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    act(() => t.unmount());
+  });
+
+  it('the day and the grant stand under the row of the arrow, at the whole width of the card', () => {
+    const { t } = render(NEXT);
+    const has = (n: renderer.ReactTestInstance, id: string) => n.findAll((x) => x.props.testID === id).length > 0;
+    const rows = t.root.findAll((n) => typeof n.type === 'string' && StyleSheet.flatten(n.props.style)?.flexDirection === 'row' && has(n, 'home-next-step-eyebrow'));
+    expect(rows).toHaveLength(1);
+    expect([has(rows[0], 'home-next-step-title'), has(rows[0], 'home-next-step-due'), has(rows[0], 'home-next-step-grant')]).toEqual([true, false, false]);
+    act(() => t.unmount());
+  });
+
+  it('the short card starts under the measured height, not at it', () => {
+    expect(SHORT_WINDOW_HEIGHT).toBe(640);
+    window(SHORT_WINDOW_HEIGHT);
+    const whole = render(NEXT);
+    expect(whole.text('home-next-step-grant')).toEqual(['Eszközbeszerzési kiírás']);
+    const outer = whole.t.root.findAll((n) => n.props.testID === 'home-next-step' && typeof n.type === 'string')[0];
+    expect(StyleSheet.flatten(outer.props.style).marginTop).toBe(12);
+    act(() => whole.t.unmount());
+    window(SHORT_WINDOW_HEIGHT - 1);
+    const short = render(NEXT);
+    expect(short.text('home-next-step-grant')).toEqual([]);
+    act(() => short.t.unmount());
   });
 
   it.each(['expired', 'soon', 'normal'] as const)('the %s day is readable on its pill, and the texts on the card', (tone) => {
