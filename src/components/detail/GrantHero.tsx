@@ -67,6 +67,8 @@ const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars:
 
 export const HERO_AMOUNT_LABEL = 'Igényelhető összeg';
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
+/** P4: the owner's sentence (Péter, 12-29, word for word): the score is a fit to the company data, not a chance of winning. */
+export const SCORE_MEANING = 'Azt mutatja, mennyire illik a kiírás a megadott cégadataidhoz. Nem a nyerés esélye.';
 
 /**
  * "B) Idővonal" (Péter 20098, Marveen 10667, PR 3): the top of the detail view as one night-blue block. The kind and
@@ -154,6 +156,10 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
           <View style={styles.track} aria-hidden>
             <View style={[styles.fill, { width: `${Math.max(0, Math.min(100, score))}%` }]} />
           </View>
+          {/* P4 (Péter, 12-29): what the number is, and what it is not. The whole width, under the bar. */}
+          <Text variant="bodyMedium" style={[styles.small, styles.scoreNote]} testID="grant-hero-score-note">
+            {SCORE_MEANING}
+          </Text>
         </View>
       )}
     </View>
@@ -235,6 +241,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
     marginTop: 12,
+  },
+  scoreNote: {
+    // a full row of the wrapping score line; the row's gap is taken back so it sits close under the bar
+    flexBasis: '100%',
+    marginTop: -4,
   },
   scoreValue: {
     fontFamily: FONT.semibold,

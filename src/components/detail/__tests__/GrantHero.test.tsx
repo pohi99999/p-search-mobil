@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { GrantHero, hyphenateFrom } from '../GrantHero';
+import { GrantHero, hyphenateFrom, SCORE_MEANING } from '../GrantHero';
 import { formatDeadline } from '../../../lib/deadline';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
@@ -56,5 +56,35 @@ describe('a title with a word too wide for its line', () => {
     } finally {
       (Platform as { OS: string }).OS = real;
     }
+  });
+});
+
+// P4 (Péter, 12-29): a company owner read the percentage as the chance of winning.
+describe('what the score means', () => {
+  beforeEach(() => (useWindowDimensions as jest.Mock).mockReturnValue({ width: 360, height: 588, fontScale: 1, scale: 2 }));
+  const hero = (props: { stale?: boolean; unscored?: boolean }) => {
+    let t!: renderer.ReactTestRenderer;
+    act(() => { t = renderer.create(<GrantHero title="Minta kiírás" deadline={formatDeadline(null)} amount={null} score={88} stale={false} {...props} />); });
+    return t;
+  };
+  const note = (t: renderer.ReactTestRenderer) => t.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'grant-hero-score-note');
+
+  it('the owner\'s sentence, word for word', () => {
+    expect(SCORE_MEANING).toBe('Azt mutatja, mennyire illik a kiírás a megadott cégadataidhoz. Nem a nyerés esélye.');
+  });
+
+  it('stands with the percentage, inside the score row and after the bar', () => {
+    const t = hero({});
+    expect(note(t)).toHaveLength(1);
+    expect(note(t)[0].props.children).toBe(SCORE_MEANING);
+    const row = t.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'grant-hero-score')[0];
+    expect(row.findAll((n) => n.props.testID === 'grant-hero-score-note').length).toBeGreaterThan(0);
+    const text = JSON.stringify(t.toJSON());
+    expect(text.indexOf('88')).toBeLessThan(text.indexOf(SCORE_MEANING));
+  });
+
+  it('is not there without a percentage: a match not scored again, or one that has no score', () => {
+    expect(note(hero({ stale: true }))).toHaveLength(0);
+    expect(note(hero({ unscored: true }))).toHaveLength(0);
   });
 });
