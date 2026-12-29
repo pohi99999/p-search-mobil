@@ -10,6 +10,12 @@ import { tokens } from '../../config/tokens';
 type Cell = { text: string; yes?: boolean };
 export type ComparisonRow = { key: string; label: string; free: Cell; pro: Cell };
 
+/**
+ * The label as it is drawn: a soft hyphen (U+00AD) says where a long word may break. Without it the narrow first column of a 360 px
+ * screen cuts "dokumentumvázlat" after its eleventh letter. Only for the eye: the row's name for a screen reader is the plain label.
+ */
+export const shownLabel = (label: string): string => label.replace('dokumentumvázlat', 'dokumentum\u00advázlat');
+
 /** "P-Search Pro havi" -> "Havi". */
 const shortLabel = (pkg: PurchasesPackage) => {
   const rest = packageLabel(pkg).replace(`${PRO_BRAND} `, '');
@@ -36,10 +42,11 @@ export function comparisonRows(packages: PurchasesPackage[], loading = false, pl
   const rows: ComparisonRow[] = [
     // Round 12-10 (A3, Stratéga 4): the plan leads. It was the last row, under the search and message counts, although it
     // is what the user came for from a grant, and the one thing the free plan does not have at all.
-    { key: 'plan', label: 'Akcióterv és dokumentum', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
+    { key: 'plan', label: 'Felkészülési terv és dokumentumvázlat a kiíráshoz', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
     { key: 'price', label: 'Ár', free: { text: '0 Ft' }, pro: { text: proPriceText(packages, loading) } },
-    { key: 'search', label: 'AI-keresés', free: { text: `Naponta ${FREE_DAILY_SEARCHES}` }, pro: { text: 'Korlátlan' } },
-    { key: 'copilot', label: 'Copilot-üzenet', free: { text: `Naponta ${FREE_DAILY_COPILOT_MESSAGES}` }, pro: { text: 'Korlátlan' } },
+    // P6 (Péter, 12-29): "Új keresés, ahányszor módosítod a cégprofilod", in the owner's words; the free cap is unchanged.
+    { key: 'search', label: 'Új keresés', free: { text: `Naponta ${FREE_DAILY_SEARCHES}` }, pro: { text: 'Ahányszor módosítod a cégprofilod' } },
+    { key: 'copilot', label: 'Kérdések az AI-segítőhöz', free: { text: `Naponta ${FREE_DAILY_COPILOT_MESSAGES}` }, pro: { text: 'Korlátlan' } },
     { key: 'scan', label: 'Automatikus figyelés', free: { text: 'Hetente' }, pro: { text: 'Akár naponta' } },
     { key: 'follow', label: 'Követett pályázat', free: { text: `Legfeljebb ${FREE_FOLLOW_LIMIT}` }, pro: { text: 'Korlátlan' } },
     { key: 'ads', label: 'Hirdetések', free: { text: 'Vannak' }, pro: { text: 'Nincsenek' } },
@@ -64,7 +71,7 @@ const CellView = ({ cell, pro, testID }: { cell: Cell; pro: boolean; testID: str
 
 /**
  * P-Search UX round 2026-12-03 (Lumen #4): what free gives and what Pro adds, side by side: the plan first, then the
- * store price. A screen reader hears one sentence a row ("AI-keresés: ingyen naponta 3, Pro korlátlan").
+ * store price. A screen reader hears one sentence a row ("Kérdések az AI-segítőhöz: ingyen naponta 5, Pro korlátlan").
  */
 export const PaywallComparison = ({ packages, loading = false }: { packages: PurchasesPackage[]; loading?: boolean }) => {
   const rows = comparisonRows(packages, loading);
@@ -88,7 +95,7 @@ export const PaywallComparison = ({ packages, loading = false }: { packages: Pur
           testID={`paywall-row-${r.key}`}
         >
           <View style={styles.labelCell}>
-            <Text variant="bodyMedium" style={styles.labelText}>{r.label}</Text>
+            <Text variant="bodyMedium" style={styles.labelText}>{shownLabel(r.label)}</Text>
           </View>
           <CellView cell={r.free} pro={false} testID={`paywall-free-${r.key}`} />
           <CellView cell={r.pro} pro testID={`paywall-pro-${r.key}`} />

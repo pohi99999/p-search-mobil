@@ -513,7 +513,8 @@ describe('PaywallScreen, the 14-day trial', () => {
     const c = await render({ ...base, trial: trial({ available: true }), startTrial: jest.fn() });
     expect(has(c, 'paywall-trial-offer')).toBe(true);
     const text = JSON.stringify(c.toJSON());
-    expect(text.indexOf('14 napos ingyenes próba')).toBeLessThan(text.indexOf('AI-keresés'));
+    expect(text).toContain('Kérdések az AI-segítőhöz');
+    expect(text.indexOf('14 napos ingyenes próba')).toBeLessThan(text.indexOf('Kérdések az AI-segítőhöz'));
     expect(text).toContain('Első 3 hónap 2 990 Ft');
   });
 

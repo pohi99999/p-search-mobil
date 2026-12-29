@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { COMPARISON_COLORS, PaywallComparison, comparisonRows, proPriceText } from '../PaywallComparison';
+import { COMPARISON_COLORS, PaywallComparison, comparisonRows, proPriceText, shownLabel } from '../PaywallComparison';
 import { contrastRatio } from '../../../test-utils/contrast';
 import { tokens } from '../../../config/tokens';
 
@@ -31,10 +31,10 @@ describe('PaywallComparison', () => {
   it('the rows and their numbers: the server caps and the approved line, nothing else (Android, with a package)', () => {
     const rows = comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'android');
     expect(rows.map((r) => [r.label, r.free.text, r.pro.text])).toEqual([
-      ['Akcióterv és dokumentum', 'Nincs', 'Van'],
+      ['Felkészülési terv és dokumentumvázlat a kiíráshoz', 'Nincs', 'Van'],
       ['Ár', '0 Ft', 'Havi: 2 990 Ft'],
-      ['AI-keresés', 'Naponta 3', 'Korlátlan'],
-      ['Copilot-üzenet', 'Naponta 5', 'Korlátlan'],
+      ['Új keresés', 'Naponta 3', 'Ahányszor módosítod a cégprofilod'],
+      ['Kérdések az AI-segítőhöz', 'Naponta 5', 'Korlátlan'],
       ['Automatikus figyelés', 'Hetente', 'Akár naponta'],
       ['Követett pályázat', 'Legfeljebb 3', 'Korlátlan'],
       ['Hirdetések', 'Vannak', 'Nincsenek'],
@@ -68,9 +68,20 @@ describe('PaywallComparison', () => {
     let t!: renderer.ReactTestRenderer;
     act(() => { t = renderer.create(<PaywallComparison packages={[pkg('m', 'MONTHLY', '2 990 Ft')]} />); });
     const label = (key: string) => t.root.findAll((n) => n.props.testID === `paywall-row-${key}` && n.props.accessible)[0].props.accessibilityLabel;
-    expect(label('search')).toBe('AI-keresés: ingyen naponta 3, Pro korlátlan');
+    expect(label('search')).toBe('Új keresés: ingyen naponta 3, Pro ahányszor módosítod a cégprofilod');
+    expect(label('copilot')).toBe('Kérdések az AI-segítőhöz: ingyen naponta 5, Pro korlátlan');
+    expect(label('plan')).toBe('Felkészülési terv és dokumentumvázlat a kiíráshoz: ingyen nincs, Pro van');
     expect(label('price')).toBe('Ár: ingyen 0 ft, Pro havi: 2 990 ft');
     const flat = JSON.stringify(t.toJSON());
+    // The long word of the first label may break at a soft hyphen on the screen (360 px cut it after its eleventh letter); the name
+    // read out has none, and no other label is changed.
+    expect(flat).toContain('Felkészülési terv és dokumentum\u00advázlat a kiíráshoz');
+    expect(flat).not.toContain('dokumentumvázlat a kiíráshoz"');
+    for (const key of ['plan', 'search', 'copilot', 'scan', 'follow', 'price']) expect(label(key)).not.toContain('\u00ad');
+    for (const r of comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'android')) {
+      expect(shownLabel(r.label).replace(/\u00ad/g, '')).toBe(r.label);
+      expect(shownLabel(r.label) === r.label).toBe(r.key !== 'plan');
+    }
     expect(flat).toContain('Havi: 2 990 Ft');
     const hidden = t.root.findAll((n) => n.props.accessibilityElementsHidden === true);
     expect(hidden.length).toBeGreaterThan(0);
