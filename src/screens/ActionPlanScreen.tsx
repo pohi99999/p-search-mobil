@@ -76,8 +76,9 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const [chatOpened, setChatOpened] = useState(false);
   if (docked && !chatOpened) setChatOpened(true);
   // On the narrow window the chat has its own screen: it gets the question begun here, and the two pass on what is said.
-  const openChat = (forMatch: string) => {
-    handDraft(forMatch, (forMatch === matchId && chat.current?.takeDraft()) || '');
+  // A step's question goes along unsent, unless the user has begun one of their own.
+  const openChat = (forMatch: string, question = '') => {
+    handDraft(forMatch, (forMatch === matchId && chat.current?.takeDraft(question)) || question);
     navigation.navigate('CopilotChat', { matchId: forMatch });
   };
 
@@ -328,7 +329,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                 deadline={plan.match_id === matchId ? deadline : undefined}
                 onHelp={docked
                   ? (task) => chat.current?.suggest(helpQuestion(task.title))
-                  : plan.match_id ? () => openChat(plan.match_id!) : undefined}
+                  : plan.match_id ? (task) => openChat(plan.match_id!, helpQuestion(task.title)) : undefined}
                 profile={profile}
                 pdfLoading={pdfLoading}
                 setPdfLoading={setPdfLoading}

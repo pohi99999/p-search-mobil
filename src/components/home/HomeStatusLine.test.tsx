@@ -46,9 +46,15 @@ describe('HomeStatusLine ("B) Idővonal", quick fix 4)', () => {
     expect(line(render({ freshness: fresh, testerDays: null }))).toBe('Frissítve dec. 3.');
   });
 
+  it('the searches left today, when the server\'s count is known', () => {
+    expect(line(render({ searchesLeft: 2, freshness: fresh }))).toBe('Ma még 2 keresésed van · frissítve dec. 3.');
+    expect(line(render({ searchesLeft: 0, newCount: 1 }))).toBe('Ma nincs több keresésed · 1 új');
+    expect(line(render({ searchesLeft: null, freshness: fresh }))).toBe('Frissítve dec. 3.');
+  });
+
   it('every part is readable on the page', () => {
-    const t = render({ countdown: running(11), freshness: fresh, newCount: 2, testerDays: 3 });
-    for (const id of ['trial', 'new', 'fresh', 'tester']) {
+    const t = render({ countdown: running(11), searchesLeft: 2, freshness: fresh, newCount: 2, testerDays: 3 });
+    for (const id of ['trial', 'searches', 'new', 'fresh', 'tester']) {
       const n = t.root.find((x) => typeof x.type === 'string' && x.props.testID === `home-status-${id}`);
       expect([id, contrastRatio(textColor(n.props.style), tokens.bg) >= 4.5]).toEqual([id, true]);
     }

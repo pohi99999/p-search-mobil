@@ -60,7 +60,7 @@ describe('SideMenu', () => {
   it('the search: named, starts one, not a second while it runs; no button without a way to search', () => {
     const onSearch = jest.fn();
     const idle = mount(<SideMenu current="Home" navigation={nav()} isPro onSearch={onSearch} />);
-    expect(idle.button('home-search-button').props.accessibilityLabel).toBe('Új AI keresés indítása');
+    expect(idle.button('home-search-button').props.accessibilityLabel).toBe('Új AI-keresés indítása');
     act(() => { idle.button('home-search-button').props.onPress(); });
     expect(onSearch).toHaveBeenCalledTimes(1);
     const busy = mount(<SideMenu current="Home" navigation={nav()} isPro searching onSearch={onSearch} />);

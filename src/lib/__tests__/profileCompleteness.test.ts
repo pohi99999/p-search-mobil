@@ -89,6 +89,34 @@ describe('the upper limits of the company numbers (card 7a7cfa69)', () => {
   });
 });
 
+// Card be9a29ea: people write the unit and the dots too. One rule for both forms, and nothing is guessed.
+describe('a number as people write it, in both forms', () => {
+  it.each([
+    ['employee_count', '8 fő', 8], ['employee_count', '8fő', 8], ['employee_count', ' 12 FŐ ', 12], ['employee_count', '1.000 fő', 1000], ['employee_count', '8 fo\u030b', 8],
+    ['yearly_revenue', '120.000.000', 120000000], ['yearly_revenue', '120000000 Ft', 120000000], ['yearly_revenue', '120 000 000 ft', 120000000],
+    ['yearly_revenue', '120.000.000 HUF', 120000000], ['yearly_revenue', '120\u00a0000\u00a0000\u00a0forint', 120000000], ['yearly_revenue', '0 Ft', 0],
+  ] as const)('%s %p is kept as %p', (field, raw, n) => {
+    expect(Number(companyFormNumber(raw, field))).toBe(n);
+    expect(profileUpdateFromForm({ [field]: raw })).toEqual({ ok: true, update: { [field]: n } });
+  });
+
+  it.each([
+    ['120 M'], ['120 millió'], ['120 millió Ft'], ['120 M Ft'], ['120 mFt'], ['1.5'], ['1.5 fő'], ['1,5 Ft'], ['120.000 000 Ft'], ['fő'], ['Ft'], ['8 fő fő'], ['120 Ft Ft'],
+    ['Ft 120'], ['8 fő 2'], ['5-8 fő'], ['nyolc'], ['~8'], ['1e6'],
+  ])('%p is refused in both fields', (raw) => {
+    for (const field of ['employee_count', 'yearly_revenue'] as const) {
+      expect(companyNumberProblem(raw, field)).toBe('notNumber');
+      expect(companyFormNumber(raw, field)).toBeNull();
+      expect(profileUpdateFromForm({ [field]: raw }).ok).toBe(false);
+    }
+  });
+
+  it('the unit of the other field is a number in the wrong field, not a unit', () => {
+    expect(companyNumberProblem('120000 Ft', 'employee_count')).toBe('notNumber');
+    expect(companyNumberProblem('8 fő', 'yearly_revenue')).toBe('notNumber');
+  });
+});
+
 // Review of PR #437, note 1: the completion dialog removed every dot, so a headcount of "1.5" was saved as 15.
 describe('a dot in a number of the completion dialog separates thousands, or the number is refused', () => {
   it.each([

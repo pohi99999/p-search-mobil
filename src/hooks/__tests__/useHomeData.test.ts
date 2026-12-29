@@ -290,6 +290,21 @@ describe('useHomeData', () => {
       expectWhitelisted();
     });
 
+    it('a failed search reads the search count again, and a failure of that is only logged', async () => {
+      setupSupabaseMocks(null, mockBusinessProfile, { ...mockUserProfile, daily_search_count: 1 });
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: null, error: { context: { status: 503, json: () => Promise.resolve({}) } } });
+      const { result } = renderHook(() => useHomeData(mockNavigation));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.userProfile?.daily_search_count).toBe(1);
+      setupSupabaseMocks(null, mockBusinessProfile, { ...mockUserProfile, daily_search_count: 2 });
+      await act(async () => { await result.current.handleNewSearch(); });
+      expect(result.current.userProfile?.daily_search_count).toBe(2);
+      (supabase.from as jest.Mock).mockImplementation(() => { throw new Error('offline'); });
+      await act(async () => { await result.current.handleNewSearch(); });
+      expect(result.current.userProfile?.daily_search_count).toBe(2);
+      expect(result.current.searching).toBe(false);
+    });
+
     it('the AI quota: search_result with gemini_quota and whether the search was given back, no text', async () => {
       setupSupabaseMocks();
       (supabase.functions.invoke as jest.Mock).mockImplementation((fn: string) =>

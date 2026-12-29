@@ -24,6 +24,7 @@ import { HomeStatusLine } from '../components/home/HomeStatusLine';
 import { SearchFunnel } from '../components/home/SearchFunnel';
 import { nearestDeadlineDays } from '../lib/homeSummary';
 import { searchFunnel } from '../lib/searchFunnel';
+import { searchesLeft } from '../lib/planLimits';
 import { groupHeaderFor } from '../lib/timeline';
 import { TimelineGroupHeader, TIMELINE_LINE_X } from '../components/home/TimelineGroupHeader';
 import { SideMenuLayout } from '../components/SideMenu';
@@ -54,6 +55,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
     lastSearch,
     hasSearched,
     profile,
+    userProfile,
     matches,
     isPro,
     fetchData,
@@ -212,8 +214,10 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   // "B) Idővonal": the calm days are a part of the status line; the card (with its button) only for the last days.
   const countdown = trialCountdown(billing.trial, billing.subscribed);
   const countdownCard = countdown && (countdown.state === 'ended' || countdown.soon) ? countdown : null;
+  // Not during a search, which is just using one up, nor before it is known whether the account has a limit at all.
+  const left = searching || isPro || billing.isLoading ? null : searchesLeft(userProfile);
   const statusLine = (
-    <HomeStatusLine countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
+    <HomeStatusLine searchesLeft={left} countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
   );
   // Round 12-24 (D2): with no match, during a search and after a failed load too; the list needs none of them.
   const allGrants = <AllGrantsLink count={freshness?.openCount ?? null} onPress={() => navigation.navigate('AllGrants')} />;

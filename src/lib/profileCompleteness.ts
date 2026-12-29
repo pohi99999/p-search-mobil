@@ -32,14 +32,11 @@ export function missingProfileFields(profile: (ProfileLike & Pick<BusinessProfil
 export type ProfileForm = Partial<Record<ProfileFieldKey, string>>;
 
 /**
- * The company form's (OnboardingScreen) rule for a number field, in one place for its Save and its profile bar
- * (Ellenőr #273: the bar followed profileUpdateFromForm below, which also takes dots, while the Save refuses them).
- * Spaces are thousands separators and are removed ("50 000 000"); after that only digits are accepted, so "1.5",
- * "50.000.000", "-5" and "abc" are refused, and so is a number over its field's limit. Returns the digits, or null
- * for a refused value.
+ * The one rule for a number field of the company: for the company form (OnboardingScreen: its Save and its profile bar)
+ * and for the dialog before a plan. Returns the digits, or null for a refused value (companyNumberProblem says why).
  */
 export function companyFormNumber(raw: string, field: ProfileNumberKey): string | null {
-  return companyNumberProblem(raw, field) === null ? raw.replace(/\s/g, '') : null;
+  return companyNumberProblem(raw, field) === null ? digitsOf(raw, field) : null;
 }
 
 /** The two number fields of the company. */
@@ -61,9 +58,25 @@ const overLimit = (digits: string, field: ProfileNumberKey): boolean => {
   return field === 'employee_count' ? bare.length > String(MAX_EMPLOYEES).length || Number(bare) > MAX_EMPLOYEES : bare.length > MAX_FORINT_DIGITS;
 };
 
-/** What is wrong with a number field of the company form, if anything: the reason, so that the form can say which. */
+/** A whole number written with dots between its thousands: "1.000", "50.000.000". Not "0.500": that reads as a fraction. */
+const DOTTED_THOUSANDS = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
+
+/** The field's own unit after the number, as people write it: "8 fő", "120 000 000 Ft". The other field's unit is a mistake and stays. */
+const UNIT: Record<ProfileNumberKey, RegExp> = { employee_count: /fő$/i, yearly_revenue: /(?:ft|huf|forint)$/i };
+
+/**
+ * A number as it was typed, without its unit and its thousands separators: spaces (\s covers the no-break space too),
+ * or dots with three digits after each. Whatever else is in it stays, so "1.5", "120 M" and "120 millió" are refused
+ * and never read as another number.
+ */
+const digitsOf = (raw: string, field: ProfileNumberKey): string => {
+  const bare = raw.normalize('NFC').replace(/\s/g, '').replace(UNIT[field], '');
+  return DOTTED_THOUSANDS.test(bare) ? bare.replace(/\./g, '') : bare;
+};
+
+/** What is wrong with a number field of the company, if anything: the reason, so that the form can say which. */
 export function companyNumberProblem(raw: string, field: ProfileNumberKey): 'notNumber' | 'tooLarge' | null {
-  const digits = raw.replace(/\s/g, '');
+  const digits = digitsOf(raw, field);
   if (!/^\d+$/.test(digits)) return 'notNumber';
   return overLimit(digits, field) ? 'tooLarge' : null;
 }
@@ -71,13 +84,9 @@ export function companyNumberProblem(raw: string, field: ProfileNumberKey): 'not
 /** The limit of a number field in words, for the end of a sentence about it. */
 const LIMIT_SAID: Record<ProfileNumberKey, string> = { employee_count: 'legfeljebb 1 000 000', yearly_revenue: `legfeljebb ${MAX_FORINT_DIGITS} számjegy` };
 
-/** A whole number written with dots between its thousands: "1.000", "50.000.000". Not "0.500": that reads as a fraction. */
-const DOTTED_THOUSANDS = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
-
 /**
- * The form -> the business_profiles update. Only the filled fields go in; numbers may carry spaces or dots
- * as thousands separators ("50 000 000", "50.000.000"). A dot is one only with three digits after each ("1.000"), so
- * "1.5" is not read as 15. Anything else that is not a whole number is an error, and so is a number over its limit.
+ * The form -> the business_profiles update. Only the filled fields go in; the numbers by the one rule above. Anything
+ * that is not a whole number is an error, and so is a number over its limit.
  */
 export function profileUpdateFromForm(form: ProfileForm): { ok: true; update: Partial<ProfileLike> } | { ok: false; error: string } {
   const update: Partial<ProfileLike> = {};
@@ -85,11 +94,10 @@ export function profileUpdateFromForm(form: ProfileForm): { ok: true; update: Pa
     const raw = (form[f.key] ?? '').trim();
     if (!raw) continue;
     if (isProfileNumberKey(f.key)) {
-      const spaceless = raw.replace(/\s/g, ''); // \s covers the no-break space too
-      const digits = DOTTED_THOUSANDS.test(spaceless) ? spaceless.replace(/\./g, '') : spaceless;
-      if (!/^\d+$/.test(digits)) return { ok: false, error: `${f.label}: egész számot adj meg.` };
-      if (overLimit(digits, f.key)) return { ok: false, error: `${f.label}: ${LIMIT_SAID[f.key]}.` };
-      (update as Record<string, unknown>)[f.key] = Number(digits);
+      const problem = companyNumberProblem(raw, f.key);
+      if (problem === 'notNumber') return { ok: false, error: `${f.label}: egész számot adj meg.` };
+      if (problem === 'tooLarge') return { ok: false, error: `${f.label}: ${LIMIT_SAID[f.key]}.` };
+      (update as Record<string, unknown>)[f.key] = Number(digitsOf(raw, f.key));
     } else {
       (update as Record<string, unknown>)[f.key] = raw;
     }

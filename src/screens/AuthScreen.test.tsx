@@ -786,7 +786,7 @@ describe('AuthScreen, round 12-10', () => {
   });
 
   // The trial without a card is the web's; the phone app sells through the store and must not say it.
-  it('the 14-day line stands in the wide web layout only, never in the phone app however wide the screen is', () => {
+  it('the 14-day line stands on the web, at every width, never in the phone app however wide the screen is', () => {
     const hasPro = (platform: string, width: number) => {
       (Platform as { OS: string }).OS = platform;
       size(width);
@@ -796,9 +796,21 @@ describe('AuthScreen, round 12-10', () => {
       return [/14\s*napig/.test(text), /kártya nélkül/.test(text), (text.match(/"auth-sample-card"/g) ?? []).length];
     };
     expect(hasPro('web', 1280)).toEqual([true, true, 3]);
-    expect(hasPro('web', 1023)).toEqual([false, false, 1]);
+    expect(hasPro('web', 1023)).toEqual([true, true, 1]);
+    expect(hasPro('web', 360)).toEqual([true, true, 1]);
     expect(hasPro('android', 1280)).toEqual([false, false, 1]);
     expect(hasPro('android', 360)).toEqual([false, false, 1]);
+  });
+
+  it('on a phone\'s browser it stands once, under the sign-up button, and not on the sign-in tab', () => {
+    (Platform as { OS: string }).OS = 'web';
+    size(360);
+    const c = create();
+    const ids = () => c.root.findAll((n: any) => typeof n.type === 'string' && n.props.testID).map((n: any) => n.props.testID);
+    expect(ids().filter((id: string) => id === 'auth-pro-line')).toHaveLength(1);
+    expect(ids().indexOf('auth-pro-line')).toBeGreaterThan(ids().indexOf('auth-submit'));
+    openTab(c, 'signin');
+    expect(ids()).not.toContain('auth-pro-line');
   });
 });
 

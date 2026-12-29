@@ -13,6 +13,8 @@ interface Props {
   freshness: GrantFreshness | null;
   /** Matches newer than the previous visit. */
   newCount: number;
+  /** AI searches left today on a free account, by the server's count; null when there is none to tell. */
+  searchesLeft?: number | null;
   /** The closed test's active days so far; null when there is nothing to show (useTesterDays). */
   testerDays?: number | null;
 }
@@ -22,11 +24,15 @@ interface Props {
  * days. "B) Idővonal" made it one line instead of three blocks; round 12-10 (A4) took its box away and moved the
  * tester card into it. Nothing is shown when there is nothing to say; a failed read is never a guess.
  */
-export function HomeStatusLine({ countdown, freshness, newCount, testerDays = null }: Props) {
+export function HomeStatusLine({ countdown, freshness, newCount, searchesLeft = null, testerDays = null }: Props) {
   const trial = countdown && countdown.state === 'running' && !countdown.soon ? `Pro-próba: még ${countdown.daysLeft} nap` : null;
   const day = freshness ? shortDay(freshness.updatedAt) : null;
   const parts: { key: string; text: string; style: object }[] = [];
   if (trial) parts.push({ key: 'trial', text: trial, style: styles.good });
+  if (searchesLeft !== null) {
+    const text = searchesLeft > 0 ? `ma még ${searchesLeft} keresésed van` : 'ma nincs több keresésed';
+    parts.push({ key: 'searches', text: parts.length === 0 ? `M${text.slice(1)}` : text, style: styles.muted });
+  }
   if (newCount > 0) parts.push({ key: 'new', text: `${newCount} új`, style: styles.accent });
   if (day) parts.push({ key: 'fresh', text: `${parts.length === 0 ? 'Frissítve' : 'frissítve'} ${day}`, style: styles.muted });
   if (testerDays !== null) parts.push({ key: 'tester', text: `Béta-teszt: ${testerDays}/${REQUIRED_TESTER_DAYS} nap`, style: styles.muted });

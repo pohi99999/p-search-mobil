@@ -4,7 +4,7 @@ import { TextInput, Button, Text, HelperText, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '../lib/legalLinks';
-import { AuthHero } from '../components/auth/AuthHero';
+import { AuthHero, AuthProLine } from '../components/auth/AuthHero';
 import { AuthModeTabs, type AuthMode } from '../components/auth/AuthModeTabs';
 import { AuthTrustFooter } from '../components/auth/AuthTrustFooter';
 import { AuthTextButton } from '../components/auth/AuthTextButton';
@@ -414,6 +414,9 @@ export function AuthScreen() {
               {'.'}
             </Text>
           )}
+
+          {/* The wide window has it in the blue panel; the phone app must not say it (AuthHero). */}
+          {!isLogin && !wide && Platform.OS === 'web' && <AuthProLine onPage />}
 
           {isLogin && (
             <AuthTextButton

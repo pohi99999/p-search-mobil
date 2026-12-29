@@ -217,6 +217,18 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
     fetchData();
   }, [fetchData]);
 
+  /** The user's row again, for the search count: a search that failed was either counted or given back. */
+  const refreshUser = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) return;
+      const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+      if (data) setUserProfile(data as UserProfile);
+    } catch (e) {
+      logger.warn('The search count could not be read again:', e);
+    }
+  }, []);
+
   const checked = shared && shared.id === profile?.id ? shared : profile;
   const matches = useMemo(() => {
     // Round 12-10 (C3): what surely rules the company out, from the profile as it is now: an answer given on a grant's
@@ -228,7 +240,7 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
     return sortFreshFirst(plans ? withoutWeakMatches(withoutExpired(rows, plans), plans) : rows);
   }, [loaded, calls, checked]);
 
-  return { loading, loadError, profile, userProfile, setUserProfile, matches, fetchData };
+  return { loading, loadError, profile, userProfile, refreshUser, matches, fetchData };
 }
 
 interface UseGrantSearchProps {
@@ -237,6 +249,7 @@ interface UseGrantSearchProps {
   userProfile: UserProfile | null;
   isPro: boolean;
   onSearchSuccess: () => Promise<void>;
+  onSearchFailed: () => Promise<void>;
 }
 
 function useGrantSearch({
@@ -244,7 +257,8 @@ function useGrantSearch({
   profile,
   userProfile,
   isPro,
-  onSearchSuccess
+  onSearchSuccess,
+  onSearchFailed
 }: UseGrantSearchProps) {
   const [searching, setSearching] = useState(false);
   // vc23 (Lumen L3): the result of the last search run in this session, shown as a line on the list instead of a
@@ -269,6 +283,7 @@ function useGrantSearch({
       // The modal used to be the screen reader's cue that the search ended; the summary line is announced instead.
       AccessibilityInfo.announceForAccessibility?.(searchSummaryText({ matchesFound, candidatesConsidered }));
     } catch (err) {
+      void onSearchFailed();
       const paywallErr = err as { paywall?: boolean; code?: string; serverMessage?: string };
       const aiFailure = err as { aiUnavailable?: boolean; code?: string; searchRefunded?: boolean };
       track('search_result', {
@@ -356,7 +371,7 @@ export function useHomeData(navigation: RootStackNavigationProp, searchRequested
     loadError,
     profile,
     userProfile,
-    setUserProfile,
+    refreshUser,
     matches,
     fetchData
   } = useHomeDataFetch(navigation);
@@ -366,7 +381,8 @@ export function useHomeData(navigation: RootStackNavigationProp, searchRequested
     profile,
     userProfile,
     isPro,
-    onSearchSuccess: fetchData
+    onSearchSuccess: fetchData,
+    onSearchFailed: refreshUser
   });
 
   // Card [D]: the empty home tells "never searched" from "0 matches". A company that has never been scanned gets its
@@ -443,6 +459,7 @@ export function useHomeData(navigation: RootStackNavigationProp, searchRequested
     lastSearch,
     hasSearched,
     profile,
+    userProfile,
     matches,
     isPro,
     fetchData,

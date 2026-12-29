@@ -4,6 +4,7 @@ import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { openFromMenu, TABS, type MenuNavigation, type TabRoute } from './AppTabBar';
 import { LogoMark } from './brand/LogoMark';
+import { SEARCH_LABEL, SEARCH_NAME, SEARCHING_NAME } from './home/HomeTopBar';
 import { WEB_MAX_CONTENT_WIDTH } from './WebFrame';
 import { WIDE_MAX_WIDTH } from '../lib/layoutMode';
 import { FONT } from '../config/fonts';
@@ -60,14 +61,14 @@ export function SideMenu({ current, navigation, isPro, searching = false, onSear
           <Pressable
             onPress={() => { if (!searching) onSearch(); }}
             accessibilityRole="button"
-            accessibilityLabel={searching ? 'Keresés folyamatban' : 'Új AI keresés indítása'}
+            accessibilityLabel={searching ? SEARCHING_NAME : SEARCH_NAME}
             accessibilityState={{ busy: searching }}
             aria-busy={searching}
             testID="home-search-button"
             style={({ pressed }) => [item, styles.search, pressed && styles.active]}
           >
             <MaterialCommunityIcons name={searching ? 'progress-clock' : 'magnify'} size={22} color={tokens.ink} />
-            <Text style={[label, styles.labelInk]}>{searching ? 'Keresés…' : rail ? 'Keresés' : 'Új AI keresés'}</Text>
+            <Text style={[label, styles.labelInk]}>{searching ? 'Keresés…' : rail ? 'Keresés' : SEARCH_LABEL}</Text>
           </Pressable>
         ) : null}
         {TABS.map((t) => {
