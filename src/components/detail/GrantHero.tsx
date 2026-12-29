@@ -18,6 +18,8 @@ interface GrantHeroProps {
   reopens?: string | null;
   /** The exact amount ("5 000 000 Ft - 25 000 000 Ft"), or null when the listing does not say it clearly. */
   amount: string | null;
+  /** The amount names the programme's whole budget, so it is not what one company can apply for. */
+  amountIsBudget?: boolean;
   score: number;
   /** A match the latest scan did not re-score: its old score is said in a sentence, not drawn as a bar. */
   stale: boolean;
@@ -63,6 +65,7 @@ export function hyphenateFrom(title: string, width: number, fontScale: number): 
 /** The browser's own hyphenation, only for the words that may not fit ("kiírás" stays whole); not in RN's style types. */
 const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars: `${letters} 3 3` }) as unknown as TextStyle;
 
+export const HERO_AMOUNT_LABEL = 'Igényelhető összeg';
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
 
 /**
@@ -72,7 +75,7 @@ export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyért
  * onHero2 and accent at least 4.5:1 on it). The row wraps, so a large font stacks it instead of pushing it off screen
  * (the old deadline label ran 12 px out at 360 px ×1.3).
  */
-export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, score, stale, unscored = false, titleLevel = 2 }: GrantHeroProps) {
+export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, amountIsBudget = false, score, stale, unscored = false, titleLevel = 2 }: GrantHeroProps) {
   const days = heroDays(deadline);
   const { width, fontScale } = useWindowDimensions();
   const hyphensFrom = hyphenateFrom(title, width, fontScale);
@@ -122,6 +125,11 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
           {reopens && !expired ? (
             <Text variant="bodyMedium" style={styles.missing} testID="grant-hero-reopens">
               {reopens}
+            </Text>
+          ) : null}
+          {amount && !amountIsBudget ? (
+            <Text variant="bodyMedium" style={styles.amountLabel} testID="grant-hero-amount-label">
+              {HERO_AMOUNT_LABEL}
             </Text>
           ) : null}
           <Text variant={amount ? 'bodyLarge' : 'bodyMedium'} style={amount ? styles.fact : styles.missing} testID="grant-hero-amount">
@@ -214,6 +222,12 @@ const styles = StyleSheet.create({
   },
   missing: {
     color: tokens.onHero2,
+  },
+  // Belongs to the number under it, not to the date above.
+  amountLabel: {
+    color: tokens.onHero2,
+    marginTop: 6,
+    marginBottom: -2,
   },
   scoreRow: {
     flexDirection: 'row',

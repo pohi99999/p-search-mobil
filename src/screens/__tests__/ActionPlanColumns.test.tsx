@@ -336,6 +336,48 @@ describe('"Segítség" beside the chat', () => {
   });
 });
 
+describe('"Segítség" with the chat on its own screen (a phone)', () => {
+  const FIRST = 'Hogyan kezdjek hozzá ehhez a lépéshez: „Iratok összegyűjtése”?';
+  const SECOND = 'Hogyan kezdjek hozzá ehhez a lépéshez: „Árajánlatok bekérése”?';
+  const press = (screen: Awaited<ReturnType<typeof open>>, id: string) => act(async () => { screen.button(id).props.onPress(); });
+  /** What the chat screen that opens now has in its input. */
+  const draft = async () => {
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<CopilotPanel matchId="m-1" profileId="bp-1" />); });
+    mounted.push(tree);
+    return tree.root.findAllByType(TextInput)[0].props.value;
+  };
+
+  it('takes the step\'s question along, unsent; the general button takes none', async () => {
+    const screen = await open(390, { matchId: 'm-1' }, 'android');
+    await press(screen, 'task-help-t-1');
+    expect(screen.navigation.navigate).toHaveBeenCalledWith('CopilotChat', { matchId: 'm-1' });
+    expect(await draft()).toBe(FIRST);
+    await press(screen, 'ask-copilot-button');
+    expect(await draft()).toBe('');
+    expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it('works from the list of every plan too', async () => {
+    const screen = await open(390, {});
+    await press(screen, 'task-help-t-1');
+    expect(await draft()).toBe(FIRST);
+  });
+
+  it('after a window made narrow, the user\'s own begun text goes first, an untouched suggestion does not', async () => {
+    mockSteps[0].status = 'in_progress';
+    mockSteps[1].status = 'in_progress';
+    const screen = await open(1440);
+    await press(screen, 'task-help-t-1');
+    await screen.resize(800);
+    await press(screen, 'task-help-t-2');
+    expect(await draft()).toBe(SECOND);
+    await screen.type('Félig írt kérd');
+    await press(screen, 'task-help-t-1');
+    expect(await draft()).toBe('Félig írt kérd');
+  });
+});
+
 it('a window made narrower and wide again keeps the plan and brings the chat back', async () => {
   const screen = await open(1440);
   await screen.resize(900);

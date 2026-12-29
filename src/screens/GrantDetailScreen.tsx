@@ -6,11 +6,12 @@ import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
 import { useMatch } from '../hooks/useMatch';
+import { handDraft } from '../hooks/useCopilotChat';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
 import { useCallTexts } from '../lib/callTexts';
 import { conditionsUnread, grantEligibility } from '../lib/matchExclusion';
 import { reasonWithSource } from '../lib/matchExclusionReason';
-import { formatGrantAmount } from '../lib/grantAmount';
+import { formatGrantAmount, isProgrammeBudget } from '../lib/grantAmount';
 import { isListedOnly } from '../lib/listedGrant';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { grantDeadline, reopensLine } from '../lib/grantSchedule';
@@ -18,6 +19,7 @@ import { logger } from '../utils/logger';
 import { scoreBand, track } from '../services/events';
 import { AiReport } from '../components/AiReport';
 import { FollowButton } from '../components/FollowButton';
+import { StarterQuestions } from '../components/copilot/StarterQuestions';
 import { EligibilityPanel } from '../components/detail/EligibilityPanel';
 import { GrantHero } from '../components/detail/GrantHero';
 import { MainActionButton } from '../components/detail/MainActionButton';
@@ -50,6 +52,11 @@ export const GO_PRO_LABEL = 'Pro-ra váltok';
 /** Round 12-24 (D2): a call from the full list that is not among the user's matches. */
 export const NOT_A_MATCH =
   'Ez a kiírás nincs a keresésed találatai között, ezért nincs hozzá AI-pontszám. Akcióterv és dokumentum-vázlat csak a találatokhoz készíthető.';
+
+/** After "Követem": where the grant went. No e-mail is promised, whether one goes is the server's to say. */
+export function followedLine(hasDeadline: boolean): string {
+  return hasDeadline ? 'Felvettük a Követett lapra, ott látod, mennyi idő van a határidőig.' : 'Felvettük a Követett lapra.';
+}
 
 /** The line under the offer: what the main button leads to. The web sells nothing, so it names no price there. */
 export function offerNoteText(trialAvailable: boolean, platform: string = Platform.OS): string {
@@ -140,6 +147,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const description = grant?.description?.trim() || '';
   const foldable = description.length > DESCRIPTION_FOLD_CHARS;
   const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [justFollowed, setJustFollowed] = useState(false);
 
   // [G2]: one match_open per opening of the view (rank 0 = opened from somewhere other than the home list).
   useEffect(() => {
@@ -179,6 +187,11 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             }),
         };
   const openCopilot = () => navigation.navigate('CopilotChat', { matchId: match.id });
+  /** The question goes into the chat's input, not out: a free day has five messages, the user sends it. */
+  const askCopilot = (question: string) => {
+    handDraft(match.id, question);
+    openCopilot();
+  };
 
   return (
     <View style={styles.container}>
@@ -208,6 +221,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           deadline={deadline}
           reopens={reopensLine(grant)}
           amount={amount}
+          amountIsBudget={isProgrammeBudget(grant?.amount_max)}
           score={match.match_score}
           stale={stale}
           unscored={unscored}
@@ -224,6 +238,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               userId={profile?.user_id}
               isPro={isPro}
               onOpenPaywall={() => navigation.navigate('Paywall', { source: 'grant_detail' })}
+              onChange={setJustFollowed}
             />
             {sourceUrl ? (
               <Button
@@ -237,6 +252,10 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
                 Hivatalos kiírás
               </Button>
             ) : null}
+            {/* There before its text, or a screen reader would not say it. */}
+            <View style={justFollowed ? styles.followed : null} accessibilityLiveRegion="polite" testID="grant-detail-followed">
+              {justFollowed ? <Text variant="bodyMedium" style={styles.followedText}>{followedLine(deadline.tone !== 'unknown' && !expired)}</Text> : null}
+            </View>
           </View>
         ) : null}
 
@@ -297,6 +316,12 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               <AiReport subject={{ surface: 'recommendation', matchId: match.id }} style={styles.report} />
             </>
           ) : null}
+          {expired || excluded ? null : (
+            <View style={styles.ask}>
+              <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Kérdezd meg az AI-segítőt</Text>
+              <StarterQuestions onPick={askCopilot} action="Megnyitás a Copilotban" testID="grant-detail-questions" />
+            </View>
+          )}
           <View style={styles.feedbackRow}>
             <Text variant="bodyMedium" style={styles.feedbackLabel}>Hasznos volt?</Text>
             <MatchFeedback
@@ -474,6 +499,17 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     color: tokens.heading,
+    marginBottom: 8,
+  },
+  // On its own line under the two buttons.
+  followed: {
+    width: '100%',
+  },
+  followedText: {
+    color: tokens.good,
+  },
+  ask: {
+    marginTop: 12,
     marginBottom: 8,
   },
   feedbackRow: {

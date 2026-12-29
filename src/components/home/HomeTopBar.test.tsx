@@ -56,11 +56,14 @@ describe('HomeTopBar ("B) Idővonal")', () => {
     const onSearch = jest.fn();
     const t = render({ searching, onSearch });
     const btn = t.root.findAll((n) => n.props.testID === 'home-search-button' && typeof n.props.onPress === 'function')[0];
-    expect(btn.props.accessibilityLabel).toBe(searching ? 'Keresés folyamatban' : 'Új AI keresés indítása');
+    expect(btn.props.accessibilityLabel).toBe(searching ? 'Keresés folyamatban' : 'Új AI-keresés indítása');
     expect(btn.props.accessibilityState).toEqual(expect.objectContaining({ busy: searching }));
-    const flat = StyleSheet.flatten(t.root.findAll((n) => n.props.testID === 'home-search-button')[0].props.style) as { width?: number; height?: number };
-    expect(flat.width).toBeGreaterThanOrEqual(48);
-    expect(flat.height).toBeGreaterThanOrEqual(48);
+    const host = t.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'home-search-button')[0];
+    const flat = StyleSheet.flatten(host.props.style) as { minWidth?: number; minHeight?: number };
+    expect(flat.minWidth).toBeGreaterThanOrEqual(48);
+    expect(flat.minHeight).toBeGreaterThanOrEqual(48);
+    // round 12-29: what the magnifier does is written under it, not only told to a screen reader
+    expect(hostText(t, searching ? 'Keresés…' : 'Új AI-keresés')).toHaveLength(1);
     act(() => btn.props.onPress());
     expect(onSearch).toHaveBeenCalledTimes(searching ? 0 : 1);
   });

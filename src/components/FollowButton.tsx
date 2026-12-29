@@ -12,6 +12,8 @@ interface FollowButtonProps {
   isPro: boolean;
   /** Opens the paywall when a free account reaches the limit. */
   onOpenPaywall: () => void;
+  /** After a press that was stored: is the grant followed now. */
+  onChange?: (followed: boolean) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -26,7 +28,7 @@ export const FOLLOW_LIMIT_MESSAGE =
  * Round 11-21 (#5): follow or unfollow this grant. The followed ones are on "Saját pályázataim" with their deadline.
  * Without a user id (profile not read yet) the button is not shown.
  */
-export function FollowButton({ match, userId, isPro, onOpenPaywall, style }: FollowButtonProps) {
+export function FollowButton({ match, userId, isPro, onOpenPaywall, onChange, style }: FollowButtonProps) {
   const { followed } = useFollowed(userId);
   const [busy, setBusy] = useState(false);
   if (!userId) return null;
@@ -39,6 +41,7 @@ export function FollowButton({ match, userId, isPro, onOpenPaywall, style }: Fol
     try {
       if (isFollowed) {
         await unfollowGrant(userId, match.grant_id);
+        onChange?.(false);
         return;
       }
       const result = await followGrant(userId, match, isPro);
@@ -47,6 +50,8 @@ export function FollowButton({ match, userId, isPro, onOpenPaywall, style }: Fol
           { text: 'Rendben', style: 'cancel' },
           { text: 'Pro megnézése', onPress: onOpenPaywall },
         ]);
+      } else {
+        onChange?.(true);
       }
     } catch {
       notify('Nem sikerült menteni', 'A követést nem tudtuk elmenteni. Ellenőrizd az internetkapcsolatot, és próbáld újra.');

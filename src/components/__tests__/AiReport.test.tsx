@@ -4,7 +4,7 @@ import React from 'react';
 import { Linking } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { PaperProvider, Text } from 'react-native-paper';
-import { AiReport } from '../AiReport';
+import { AiReport, REPORT_LABEL } from '../AiReport';
 import type { AiReportSubject } from '../../services/aiReports';
 import { supabase } from '../../lib/supabase';
 
@@ -141,4 +141,16 @@ it('cancelling sends nothing, and the next report starts empty', async () => {
   expect(ui.pressable('ai-report-send').props.disabled).toBe(true);
   expect(ui.all('ai-report-note').find((n) => n.props.onChangeText)!.props.value).toBe('');
   expect(mockInsert).not.toHaveBeenCalled();
+});
+
+// Round 12-29 (F): "Indoklás jelentése" also reads as "what the reasoning means".
+it.each([
+  [COPILOT, 'Hibát jelzek a válaszban'],
+  [{ surface: 'action_plan', planId: 'p-1', matchId: null } as AiReportSubject, 'Hibát jelzek az akciótervben'],
+  [{ surface: 'document', planId: 'p-1', matchId: null } as AiReportSubject, 'Hibát jelzek a dokumentumban'],
+  [{ surface: 'recommendation', matchId: 'm-1' } as AiReportSubject, 'Hibát jelzek az indoklásban'],
+])('the button says the same everywhere, and a screen reader hears where (%#)', async (subject, name) => {
+  const ui = await open(subject);
+  expect(ui.texts()).toContain(REPORT_LABEL);
+  expect(ui.pressable(`ai-report-${subject.surface}`).props.accessibilityLabel).toBe(name);
 });

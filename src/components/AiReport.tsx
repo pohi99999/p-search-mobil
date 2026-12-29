@@ -6,28 +6,31 @@ import { logger } from '../utils/logger';
 import { tokens } from '../config/tokens';
 
 // Google Play asks an app that writes with AI for a report button that does not lead out of the app (Marveen 13740).
-const WORDS: Record<AiReportSubject['surface'], { button: string; title: string; sent: string }> = {
+const WORDS: Record<AiReportSubject['surface'], { about: string; title: string; sent: string }> = {
   copilot: {
-    button: 'Válasz jelentése',
+    about: 'a válaszban',
     title: 'Hibás vagy kifogásolható válasz',
     sent: 'A beszélgetés többi részét nem küldjük el.',
   },
   action_plan: {
-    button: 'Akcióterv jelentése',
+    about: 'az akciótervben',
     title: 'Hibás vagy kifogásolható akcióterv',
     sent: 'A jelentéssel az akcióterv azonosítóját küldjük el, az akcióterv szövegét nem.',
   },
   document: {
-    button: 'Dokumentum jelentése',
+    about: 'a dokumentumban',
     title: 'Hibás vagy kifogásolható dokumentum',
     sent: 'A jelentéssel az akcióterv azonosítóját küldjük el, a dokumentum szövegét nem.',
   },
   recommendation: {
-    button: 'Indoklás jelentése',
+    about: 'az indoklásban',
     title: 'Hibás vagy kifogásolható indoklás',
     sent: 'A jelentéssel a találat azonosítóját küldjük el, az indoklás szövegét nem.',
   },
 };
+
+/** "Indoklás jelentése" also means "what the reasoning means", so the button says what the user does. */
+export const REPORT_LABEL = 'Hibát jelzek';
 
 const REASONS: { value: AiReportReason; label: string }[] = [
   { value: 'wrong', label: 'Téves vagy félrevezető' },
@@ -51,9 +54,10 @@ export function AiReport({ subject, style }: { subject: AiReportSubject; style?:
         style={style}
         contentStyle={styles.target44}
         labelStyle={styles.buttonLabel}
+        accessibilityLabel={`${REPORT_LABEL} ${words.about}`}
         testID={`ai-report-${subject.surface}`}
       >
-        {words.button}
+        {REPORT_LABEL}
       </Button>
       {/* Mounted only while open, so every report starts empty. */}
       {open ? <AiReportDialog subject={subject} onClose={() => setOpen(false)} /> : null}

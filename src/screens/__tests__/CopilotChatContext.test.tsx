@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text, TextInput } from 'react-native-paper';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 import { AiReport } from '../../components/AiReport';
-import { STARTER_QUESTIONS } from '../../components/copilot/CopilotPanel';
+import { STARTER_QUESTIONS } from '../../components/copilot/StarterQuestions';
 import { COPILOT_WELCOME } from '../../hooks/useCopilotChat';
 import { SCREEN_TITLES } from '../../config/screenTitles';
 import { formatChatErrorMessage } from '../../utils/error';

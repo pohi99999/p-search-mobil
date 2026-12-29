@@ -42,7 +42,8 @@ describe('FollowButton (round 11-21 #5)', () => {
   });
 
   it('follows on a press, then reads "Követed", and a second press unfollows', async () => {
-    const { button, press } = await render();
+    const onChange = jest.fn();
+    const { button, press } = await render({ onChange });
     expect(button().props.children).toBe(FOLLOW_LABEL);
     expect(button().props.accessibilityLabel).toBe('Követem: Pályázat 1');
     await press();
@@ -52,12 +53,15 @@ describe('FollowButton (round 11-21 #5)', () => {
     await press();
     expect(await loadFollowed('u1')).toEqual([]);
     expect(button().props.children).toBe(FOLLOW_LABEL);
+    expect(onChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it('a free account at 3 gets the limit notice with a Pro button, and nothing is stored', async () => {
     for (const n of [2, 3, 4]) await followGrant('u1', match(n), false);
-    const { press, onOpenPaywall, button } = await render();
+    const onChange = jest.fn();
+    const { press, onOpenPaywall, button } = await render({ onChange });
     await press();
+    expect(onChange).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith(FOLLOW_LIMIT_TITLE, FOLLOW_LIMIT_MESSAGE, expect.any(Array));
     const buttons = (notify as jest.Mock).mock.calls[0][2];
     expect(buttons.map((b: { text: string }) => b.text)).toEqual(['Rendben', 'Pro megnézése']);

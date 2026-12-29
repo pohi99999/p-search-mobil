@@ -2,7 +2,7 @@ import React from 'react';
 import { Linking } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { GrantDetailScreen, GrantDetailView, isOpenableUrl, offerNoteText } from '../GrantDetailScreen';
+import { GrantDetailScreen, GrantDetailView, followedLine, isOpenableUrl, offerNoteText } from '../GrantDetailScreen';
 import { StyleSheet } from 'react-native';
 import { STALE_MATCH_STATUS } from '../../lib/matchStatus';
 import { useBilling } from '../../context/BillingContext';
@@ -21,6 +21,7 @@ import { join } from 'path';
 import { supabase } from '../../lib/supabase';
 import { loadCallTexts, resetCallTextsForTest } from '../../lib/callTexts';
 import { AiReport } from '../../components/AiReport';
+import { STARTER_QUESTIONS } from '../../components/copilot/StarterQuestions';
 import { EligibilityPanel } from '../../components/detail/EligibilityPanel';
 
 jest.mock('../../context/BillingContext', () => ({ useBilling: jest.fn() }));
@@ -285,6 +286,51 @@ describe('GrantDetailScreen (card [B])', () => {
     expect(text).toContain('Ez a kiírás lezárult');
     expect(byTestId('grant-detail-plan')).toBeUndefined();
     expect(byTestId('grant-detail-upgrade')).toBeUndefined();
+  });
+
+  // Round 12-29 (B): the chat's three questions are here too, and go into its input, not out.
+  describe('the ready questions', () => {
+    const questions = (tree: renderer.ReactTestRenderer) =>
+      tree.root.findAll((n) => /^Megnyitás a Copilotban: /.test(n.props.accessibilityLabel ?? '') && typeof n.props.onPress === 'function' && n.props.accessibilityRole === 'button');
+
+    it('open the chat on this match with the question handed over', async () => {
+      const { tree, navigation } = await renderScreen(makeMatch());
+      const spy = jest.spyOn(require('../../hooks/useCopilotChat'), 'handDraft');
+      const one = questions(tree).find((n) => n.props.accessibilityLabel.endsWith(STARTER_QUESTIONS[1]))!;
+      await act(async () => { one.props.onPress(); });
+      expect(spy).toHaveBeenCalledWith('match-1', STARTER_QUESTIONS[1]);
+      expect(navigation.navigate).toHaveBeenCalledWith('CopilotChat', { matchId: 'match-1' });
+      spy.mockRestore();
+    });
+
+    it('are not offered on a closed grant', async () => {
+      expect((await renderScreen(makeMatch())).text).toContain('Kérdezd meg az AI-segítőt');
+      const { tree, text } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
+      expect(questions(tree)).toHaveLength(0);
+      expect(text).not.toContain('Kérdezd meg az AI-segítőt');
+    });
+  });
+
+  it('the amount has its name, except when it is the whole programme\'s budget', async () => {
+    expect((await renderScreen(makeMatch({ amount_min: 5_000_000, amount_max: 25_000_000 }))).text).toContain('Igényelhető összeg');
+    const budget = (await renderScreen(makeMatch({ amount_min: 1, amount_max: 138_937_500_000 }))).text;
+    expect(budget).toContain('keretösszeg 138 937 500 000 Ft');
+    expect(budget).not.toContain('Igényelhető összeg');
+    expect((await renderScreen(makeMatch({ amount_min: null, amount_max: null }))).text).not.toContain('Igényelhető összeg');
+  });
+
+  it('after "Követem" one line says where the grant went, and it goes with the unfollowing', async () => {
+    (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp-1', user_id: 'u-1' } });
+    const { tree } = await renderScreen(makeMatch());
+    const { FollowButton } = require('../../components/FollowButton');
+    const line = () => JSON.stringify(tree.toJSON());
+    expect(line()).not.toContain('Felvettük');
+    act(() => { tree.root.findByType(FollowButton).props.onChange(true); });
+    expect(line()).toContain(followedLine(true));
+    // nobody has measured that a reminder goes to this account, so none is promised
+    expect(followedLine(true) + followedLine(false)).not.toMatch(/e-mail|szólunk/);
+    act(() => { tree.root.findByType(FollowButton).props.onChange(false); });
+    expect(line()).not.toContain('Felvettük');
   });
 
   it('the Copilot button opens the chat on this match', async () => {

@@ -1,19 +1,14 @@
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
-import { View, StyleSheet, FlatList, Pressable, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
+import { View, StyleSheet, FlatList, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface } from 'react-native-paper';
 import { useCopilotChat, Message } from '../../hooks/useCopilotChat';
 import { AboutProButton } from '../AboutProButton';
 import { AiReport } from '../AiReport';
+import { STARTER_QUESTIONS, StarterQuestions } from './StarterQuestions';
 import { splitBold } from '../../lib/inlineBold';
 import { hasDesktopKeyboard, isSubmitEnter } from '../../lib/enterKey';
 import { BRAND_BLUE } from '../../config/brand';
 import { tokens } from '../../config/tokens';
-
-/**
- * Round 12-10 (A5): the first question in one tap. They ask about the listing, not for a verdict on the company
- * ("Jogosult a cégem?" would invite a yes the AI cannot vouch for).
- */
-export const STARTER_QUESTIONS = ['Milyen feltételeknek kell megfelelnem?', 'Milyen iratok kellenek?', 'Mennyi önerő kell?'];
 
 const MessageItem = React.memo(({ item, docked, matchId, onAboutPro }: { item: Message; docked: boolean; matchId: string | null; onAboutPro?: () => void }) => {
   const isUser = item.sender === 'user';
@@ -85,8 +80,8 @@ MessageItem.displayName = 'MessageItem';
 export interface CopilotPanelHandle {
   /** Writes the question into the input and puts the cursor there, unsent. A text the user has started stays as it is. */
   suggest: (question: string) => void;
-  /** Takes the unsent text out of the input. */
-  takeDraft: () => string;
+  /** Takes the unsent text out of the input; `question` instead, unless the user has begun a text of their own. */
+  takeDraft: (question?: string) => string;
 }
 
 interface CopilotPanelProps {
@@ -122,17 +117,18 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
   const suggested = useRef('');
   // The input is disabled while an answer is being written and cannot take the cursor; it gets it right after.
   const focusLater = useRef(false);
+  // An earlier suggestion nobody touched is not the user's text: the one for the next step takes its place.
+  const ownText = () => !!inputText.trim() && inputText !== suggested.current;
   useImperativeHandle(ref, () => ({
     suggest: (question) => {
-      // An earlier suggestion nobody touched is not the user's text: the one for the next step takes its place.
-      if (!inputText.trim() || inputText === suggested.current) {
+      if (!ownText()) {
         suggested.current = question;
         setInputText(question);
       }
       if (isTyping) focusLater.current = true;
       else inputRef.current?.focus();
     },
-    takeDraft: () => { setInputText(''); return inputText; },
+    takeDraft: (question) => { setInputText(''); return question && !ownText() ? question : inputText; },
   }));
   useEffect(() => {
     if (isTyping || !focusLater.current) return;
@@ -176,19 +172,8 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
               </Surface>
             </View>
           ) : showStarters ? (
-            <View style={styles.starters} testID="copilot-starters">
-              {STARTER_QUESTIONS.map((q) => (
-                <Pressable
-                  key={q}
-                  onPress={() => sendText(q)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Kérdés küldése: ${q}`}
-                  style={({ pressed }) => [styles.starter, pressed && styles.starterPressed]}
-                >
-                  <Text variant="bodyMedium" style={styles.starterText}>{q}</Text>
-                </Pressable>
-              ))}
-            </View>
+            // The one brought here from the grant's details stands in the input already.
+            <StarterQuestions questions={STARTER_QUESTIONS.filter((q) => q !== inputText)} onPick={(q) => void sendText(q)} action="Kérdés küldése" testID="copilot-starters" />
           ) : null
         }
       />
@@ -227,27 +212,6 @@ const styles = StyleSheet.create({
   iconTarget44: {
     width: 44,
     height: 44,
-  },
-  starters: {
-    alignItems: 'flex-start',
-    gap: 8,
-    marginTop: 10,
-  },
-  starter: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: tokens.lineStrong,
-  },
-  starterPressed: {
-    backgroundColor: tokens.surface2,
-  },
-  starterText: {
-    color: tokens.accentInk,
-    fontWeight: '600',
   },
   listContent: {
     paddingHorizontal: 16,

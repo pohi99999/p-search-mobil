@@ -15,11 +15,24 @@ export const AUTH_HEADLINE = 'Pályázatok és hitelek a\u00a0vállalkozásodhoz
 export const AUTH_SUBLINE = 'Megtalálod, követed és felkészülsz a beadásra.';
 export const AUTH_SAMPLE_LABEL = 'Így néznek ki a találataid (minta)';
 /**
- * Only in the wide layout, which is the web alone (layoutMode): the trial without a card is the web's, the phone app
- * sells through the store and must not say this.
+ * On the web only, beside the form or under it: the trial without a card is the web's, the phone app sells through the
+ * store and must not say this.
  */
 export const AUTH_PRO_TITLE = 'Pro, ha komolyra fordul.';
 export const AUTH_PRO_TEXT = 'Akcióterv és dokumentumvázlat a beadáshoz, 14\u00a0napig ingyen, kártya nélkül.';
+
+/** `onPage`: under the form on the light page, instead of on the blue panel. */
+export function AuthProLine({ onPage = false }: { onPage?: boolean }) {
+  return (
+    <View style={[styles.pro, onPage && styles.proOnPage]} testID="auth-pro-line">
+      <MaterialCommunityIcons name="file-document-edit-outline" size={22} color={onPage ? tokens.accentInk : tokens.accent} />
+      <Text style={[styles.proText, onPage && styles.proTextOnPage]}>
+        <Text style={[styles.proTitle, onPage && styles.proTitleOnPage]}>{AUTH_PRO_TITLE}</Text>
+        {` ${AUTH_PRO_TEXT}`}
+      </Text>
+    </View>
+  );
+}
 
 type Sample = { title: string; days: number; score: number; dot: string; dayColor: string };
 
@@ -40,6 +53,8 @@ export const AUTH_HERO_COLORS = {
   cardTitle: [tokens.ink, tokens.surface],
   cardQuiet: [tokens.ink2, tokens.surface],
   dayQuiet: [tokens.ink2, tokens.surface2],
+  proOnPage: [tokens.ink2, tokens.bg],
+  proTitleOnPage: [tokens.ink, tokens.bg],
 } as const;
 
 function SampleCard({ sample, timeline }: { sample: Sample; timeline: boolean }) {
@@ -107,15 +122,7 @@ export function AuthHero({ wide, insets }: { wide: boolean; insets: { top: numbe
             </View>
           </>
         ) : null}
-        {wide ? (
-          <View style={styles.pro} testID="auth-pro-line">
-            <MaterialCommunityIcons name="file-document-edit-outline" size={22} color={tokens.accent} />
-            <Text style={styles.proText}>
-              <Text style={styles.proTitle}>{AUTH_PRO_TITLE}</Text>
-              {` ${AUTH_PRO_TEXT}`}
-            </Text>
-          </View>
-        ) : null}
+        {wide ? <AuthProLine /> : null}
       </View>
     </View>
   );
@@ -155,4 +162,7 @@ const styles = StyleSheet.create({
   pro: { flexDirection: 'row', gap: 12, marginTop: 'auto', paddingTop: 28 },
   proText: { flex: 1, fontSize: 15, lineHeight: 24, color: tokens.onHero2 },
   proTitle: { fontFamily: FONT.semibold, fontWeight: 'normal', fontSize: 15, lineHeight: 24, color: tokens.onHero },
+  proOnPage: { marginTop: 4, paddingTop: 0 },
+  proTextOnPage: { fontSize: 14, lineHeight: 20, color: tokens.ink2 },
+  proTitleOnPage: { fontSize: 14, lineHeight: 20, color: tokens.ink },
 });

@@ -77,6 +77,9 @@ export interface UserProfile {
   search_frequency: string;
   search_count: number;
   last_scan_at?: string | null;
+  /** AI searches of `daily_search_date` (a UTC day), counted by the server for a free account only. */
+  daily_search_count?: number | null;
+  daily_search_date?: string | null;
 }
 
 export interface ActionPlan {
