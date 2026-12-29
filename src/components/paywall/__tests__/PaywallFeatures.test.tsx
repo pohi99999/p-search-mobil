@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { PAYWALL_FEATURES, PaywallFeatures, paywallFeatures } from '../PaywallFeatures';
+import { FEATURE_TITLE_LINES, FREE_SEARCH_AND_QUESTIONS, PAYWALL_FEATURES, PRO_SEARCH_AND_QUESTIONS, PaywallFeatures, paywallFeatures } from '../PaywallFeatures';
+import { FREE_DAILY_COPILOT_MESSAGES, FREE_DAILY_SEARCHES } from '../../../lib/planLimits';
 
 jest.mock('react-native-paper', () => {
   const React = require('react');
@@ -47,12 +48,14 @@ describe('PaywallFeatures', () => {
     expect(titles).toEqual([
       'Akcióterv és pályázati dokumentum',
       'Napi automatikus figyelés',
-      'Korlátlan keresés és Copilot',
+      'Új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz',
     ]);
     const text = items.map((n) => `${n.props.title} ${n.props.description}`).join(' ');
     expect(text).not.toMatch(/DOCX|Hitel|OCR/);
     expect(text).not.toMatch(/emlékeztet/i);
-    expect(text).toContain('Ingyen naponta 3 keresés és 5 Copilot-üzenet jár.');
+    expect(text).toContain('Ingyen naponta 3 keresés és 5 kérdés jár.');
+    // owner, Telegram 22817: the table's words; "korlátlan keresés" and "Copilot" are gone from the list
+    expect(text).not.toMatch(/korlátlan keresés|Copilot/i);
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(items.every((n) => typeof n.props.left === 'function')).toBe(true);
   });
@@ -80,6 +83,28 @@ describe('PaywallFeatures', () => {
     const items = component!.root.findAll((n) => n.props['data-testID'] === 'list-item' && typeof n.props.title === 'string');
     expect(items.length).toBeGreaterThan(0);
     for (const n of items) expect(n.props.titleNumberOfLines).toBeGreaterThanOrEqual(3);
+  });
+
+  // Owner, Telegram 22817 (12-29): the search feature in the comparison table's words. Its title is a whole sentence,
+  // 4 lines at 360 px in the browser, so the cap is well above that.
+  it('the search title is the shared wording, and no title is cut under 6 lines', () => {
+    const search = PAYWALL_FEATURES.find((f) => f.icon === 'magnify')!;
+    expect(PRO_SEARCH_AND_QUESTIONS).toBe('új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz');
+    expect(search.title).toBe('Új' + PRO_SEARCH_AND_QUESTIONS.slice(2));
+    expect(FEATURE_TITLE_LINES).toBeGreaterThanOrEqual(6);
+    let component: renderer.ReactTestRenderer;
+    act(() => {
+      component = renderer.create(<PaywallFeatures />);
+    });
+    const items = component!.root.findAll((n) => n.props['data-testID'] === 'list-item' && typeof n.props.title === 'string');
+    for (const n of items) expect(n.props.titleNumberOfLines).toBe(FEATURE_TITLE_LINES);
+  });
+
+  it('the free numbers are the limits themselves, not written a second time', () => {
+    const search = PAYWALL_FEATURES.find((f) => f.icon === 'magnify')!;
+    expect(search.description).toBe(FREE_SEARCH_AND_QUESTIONS);
+    expect(FREE_SEARCH_AND_QUESTIONS).toBe(`Ingyen naponta ${FREE_DAILY_SEARCHES} keresés és ${FREE_DAILY_COPILOT_MESSAGES} kérdés jár.`);
+    expect([FREE_DAILY_SEARCHES, FREE_DAILY_COPILOT_MESSAGES]).toEqual([3, 5]);
   });
 });
 

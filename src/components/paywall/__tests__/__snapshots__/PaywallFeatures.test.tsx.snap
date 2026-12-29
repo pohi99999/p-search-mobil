@@ -29,7 +29,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
       }
       left={[Function]}
       title="Akcióterv és pályázati dokumentum"
-      titleNumberOfLines={3}
+      titleNumberOfLines={6}
       titleStyle={
         {
           "color": "#F0C27A",
@@ -51,7 +51,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
       }
       left={[Function]}
       title="Napi automatikus figyelés"
-      titleNumberOfLines={3}
+      titleNumberOfLines={6}
       titleStyle={
         {
           "color": "#F0C27A",
@@ -62,7 +62,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
     />
     <View
       data-testID="list-item"
-      description="Ingyen naponta 3 keresés és 5 Copilot-üzenet jár."
+      description="Ingyen naponta 3 keresés és 5 kérdés jár."
       descriptionNumberOfLines={8}
       descriptionStyle={
         {
@@ -72,8 +72,8 @@ exports[`PaywallFeatures renders correctly 1`] = `
         }
       }
       left={[Function]}
-      title="Korlátlan keresés és Copilot"
-      titleNumberOfLines={3}
+      title="Új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz"
+      titleNumberOfLines={6}
       titleStyle={
         {
           "color": "#F0C27A",

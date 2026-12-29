@@ -3,9 +3,22 @@ import { Platform, StyleSheet } from 'react-native';
 import { Card, List } from 'react-native-paper';
 import { adsOn } from '../../config/ads';
 import { tokens } from '../../config/tokens';
+import { FREE_DAILY_COPILOT_MESSAGES, FREE_DAILY_SEARCHES } from '../../lib/planLimits';
 
 /** The feature titles' blue (#1565C0, 5.75:1 on white). */
 const ICON_COLOR = tokens.accentInk;
+
+/**
+ * What Pro gives in searches and questions, in the words of the comparison table above the list (owner, Telegram
+ * 22817). One wording for the feature's title here and for the Pro row of the Settings: "korlátlan keresés" said more
+ * than the table (a new search comes when the company's data change), and "Copilot" is "AI-segítő" there.
+ */
+export const PRO_SEARCH_AND_QUESTIONS = 'új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz';
+
+/** The free account's share of the same, with the numbers of the limits (planLimits, the server's caps). */
+export const FREE_SEARCH_AND_QUESTIONS = `Ingyen naponta ${FREE_DAILY_SEARCHES} keresés és ${FREE_DAILY_COPILOT_MESSAGES} kérdés jár.`;
+
+const sentenceCase = (text: string) => text.charAt(0).toLocaleUpperCase('hu-HU') + text.slice(1);
 
 /** The Pro features, the strongest first. */
 export const PAYWALL_FEATURES: { icon: string; title: string; description: string }[] = [
@@ -21,8 +34,8 @@ export const PAYWALL_FEATURES: { icon: string; title: string; description: strin
   },
   {
     icon: 'magnify',
-    title: 'Korlátlan keresés és Copilot',
-    description: 'Ingyen naponta 3 keresés és 5 Copilot-üzenet jár.',
+    title: sentenceCase(PRO_SEARCH_AND_QUESTIONS),
+    description: FREE_SEARCH_AND_QUESTIONS,
   },
   {
     icon: 'advertisements-off',
@@ -38,6 +51,8 @@ export const PAYWALL_FEATURES: { icon: string; title: string; description: strin
 export function paywallFeatures(platform: string = Platform.OS) {
   return PAYWALL_FEATURES.filter((f) => f.icon !== 'advertisements-off' || adsOn(platform));
 }
+
+export const FEATURE_TITLE_LINES = 6;
 
 export const PaywallFeatures = () => {
   return (
@@ -57,7 +72,8 @@ export const PaywallFeatures = () => {
             left={(props) => <List.Icon {...props} icon={f.icon} color={ICON_COLOR} />}
             titleStyle={styles.featureTitle}
             // 3, not 2: with the icon, "Akcióterv és pályázati dokumentum" needed 3 lines at 320 px and was cut (web).
-            titleNumberOfLines={3}
+            // 6 since the search title is a whole sentence (12-29): it takes 4 lines at 360 px, more at a larger font.
+            titleNumberOfLines={FEATURE_TITLE_LINES}
             description={f.description}
             descriptionStyle={styles.featureDesc}
             descriptionNumberOfLines={8}
