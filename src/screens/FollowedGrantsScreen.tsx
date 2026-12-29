@@ -15,11 +15,12 @@ import { withWindows } from '../lib/withWindows';
 import { logger } from '../utils/logger';
 import type { FollowedGrantsScreenProps } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
+import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
 import { MENU_PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 
-export const FOLLOWED_TITLE = 'Saját pályázataim';
+export const FOLLOWED_TITLE = TAB_PAGE_HEADINGS.FollowedGrants;
 export const FOLLOWED_EMPTY =
   'Még nem követsz pályázatot. Egy pályázat részleteinél a „Követem” gombbal veheted fel, és itt látod, mennyi idő van a beadásig.';
 /** Round 6 (P2-4): the way on from the empty list. */

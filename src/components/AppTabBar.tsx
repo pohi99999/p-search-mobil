@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackNavigationProp, RootStackParamList } from '../types/navigation';
 import { FONT } from '../config/fonts';
+import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
 
 /**
@@ -21,8 +22,8 @@ type Tab = {
   route: TabRoute;
   label: string;
   /**
-   * The spoken name, where the short label differs from the title of the screen it opens: it has both, the visible
-   * label first (WCAG 2.5.3).
+   * The spoken name, where the short label differs from the heading of the screen it opens: that heading, which begins
+   * with the visible label (WCAG 2.5.3; TAB_PAGE_HEADINGS).
    */
   fullName?: string;
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -31,10 +32,10 @@ type Tab = {
 
 export const TABS: Tab[] = [
   { route: 'Home', label: 'Találatok', icon: 'format-list-bulleted', activeIcon: 'format-list-bulleted' },
-  { route: 'FollowedGrants', label: 'Követett', fullName: 'Követett: Saját pályázataim', icon: 'bookmark-multiple-outline', activeIcon: 'bookmark-multiple' },
+  { route: 'FollowedGrants', label: 'Követett', fullName: TAB_PAGE_HEADINGS.FollowedGrants, icon: 'bookmark-multiple-outline', activeIcon: 'bookmark-multiple' },
   // "B) Idővonal" (Marveen 10667): "Iratok", not "Dokumentumok": the long word was cut to "Dokumen..." on Péter's
   // phone at a large font, and it is the shorter, everyday word for the papers the user keeps here.
-  { route: 'DocumentUpload', label: 'Iratok', fullName: 'Iratok: Dokumentum feltöltése', icon: 'file-document-outline', activeIcon: 'file-document' },
+  { route: 'DocumentUpload', label: 'Iratok', fullName: TAB_PAGE_HEADINGS.DocumentUpload, icon: 'file-document-outline', activeIcon: 'file-document' },
   { route: 'Settings', label: 'Beállítások', icon: 'cog-outline', activeIcon: 'cog' },
 ];
 

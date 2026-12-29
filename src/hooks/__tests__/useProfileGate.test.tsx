@@ -48,6 +48,10 @@ it("Péter's empty profile: the dialog asks for the four fields first, the actio
   await act(async () => { api.gate(action); });
   expect(action).not.toHaveBeenCalled();
   for (const k of ['industry_code', 'yearly_revenue', 'employee_count', 'goals']) expect(byTestId(root, `profile-field-${k}`)).toBeTruthy();
+  // Round 2026-12-29 (P5): the labels the company form uses, word for word.
+  expect(['industry_code', 'yearly_revenue', 'employee_count', 'goals'].map((k) => byTestId(root, `profile-field-${k}`).props.label))
+    .toEqual(['Főtevékenység (TEÁOR)', 'Éves árbevétel (Ft)', 'Alkalmazottak száma', 'Fejlesztési célok']);
+  expect(byTestId(root, 'profile-field-yearly_revenue').props.placeholder).toBe('pl. 120\u00a0000\u00a0000');
   // round 12-18: as wide as the window on a laptop; now a centred box that still fills a phone
   expect(root.root.findByType('Surface' as never).props.style).toMatchObject({ width: '100%', maxWidth: 560, alignSelf: 'center' });
 });

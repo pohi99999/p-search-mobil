@@ -5,12 +5,33 @@ import type { BusinessProfile } from '../types/database';
 // app asks for these fields once (skippable).
 export type ProfileFieldKey = 'industry_code' | 'employee_count' | 'yearly_revenue' | 'goals';
 
+/**
+ * The example of each field, the same wherever the field is asked or refused (round 2026-12-29: the company form said
+ * "például 120 000 000" under the revenue and "például 50000000" in its error, "például 8" and "például 5" for the heads).
+ */
+export const PROFILE_EXAMPLES: Record<ProfileFieldKey, string> = {
+  industry_code: '62.01',
+  // No-break spaces: on a 360 px screen the error line broke the number in two ("120 000" and "000."). Typed with
+  // either kind of space it is the same number (digitsOf).
+  yearly_revenue: '120\u00a0000\u00a0000',
+  employee_count: '8',
+  goals: 'gépbeszerzés, zöldítés',
+};
+
+/**
+ * The company's four key fields, with the ONE label each has in the app: the company form (OnboardingScreen) and the
+ * dialog before a plan (ProfileCompletionDialog) both read it from here. They used to differ: "Főtevékenység (TEÁOR)"
+ * and "TEÁOR kód (iparág)", "Fejlesztési célok" and "A cég céljai" (Stratéga 12-28, item 9).
+ */
 export const PROFILE_FIELDS: { key: ProfileFieldKey; label: string; numeric: boolean; placeholder: string }[] = [
-  { key: 'industry_code', label: 'TEÁOR kód (iparág)', numeric: false, placeholder: 'pl. 62.01' },
-  { key: 'yearly_revenue', label: 'Éves árbevétel (Ft)', numeric: true, placeholder: 'pl. 50000000' },
-  { key: 'employee_count', label: 'Alkalmazottak száma', numeric: true, placeholder: 'pl. 8' },
-  { key: 'goals', label: 'A cég céljai', numeric: false, placeholder: 'pl. új gyártósor, digitalizáció' },
+  { key: 'industry_code', label: 'Főtevékenység (TEÁOR)', numeric: false, placeholder: `pl. ${PROFILE_EXAMPLES.industry_code}` },
+  { key: 'yearly_revenue', label: 'Éves árbevétel (Ft)', numeric: true, placeholder: `pl. ${PROFILE_EXAMPLES.yearly_revenue}` },
+  { key: 'employee_count', label: 'Alkalmazottak száma', numeric: true, placeholder: `pl. ${PROFILE_EXAMPLES.employee_count}` },
+  { key: 'goals', label: 'Fejlesztési célok', numeric: false, placeholder: `pl. ${PROFILE_EXAMPLES.goals}` },
 ];
+
+/** The label of a key field. */
+export const profileFieldLabel = (key: ProfileFieldKey): string => PROFILE_FIELDS.find((f) => f.key === key)!.label;
 
 type ProfileLike = Pick<BusinessProfile, ProfileFieldKey>;
 

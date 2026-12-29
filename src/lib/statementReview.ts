@@ -1,7 +1,7 @@
 // The "is this right?" step after a financial statement was read (round 12-10, B1): what the user may correct, how
 // their text becomes numbers, and what exactly is saved. No React here.
 import type { BusinessProfile } from '../types/database';
-import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, profileRevenue } from './profileCompleteness';
+import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, PROFILE_EXAMPLES, profileRevenue } from './profileCompleteness';
 
 export type StatementWarning =
   | 'other_company'
@@ -149,7 +149,7 @@ export function reviewUpdates(
   const ebitda = money('ebitda');
   const equity = money('equity');
   const employees = parseWhole(form.employees);
-  if (employees === undefined || (employees !== null && (employees < 0 || employees > MAX_EMPLOYEES))) errors.employees = 'Csak egész számot írj, például 5.';
+  if (employees === undefined || (employees !== null && (employees < 0 || employees > MAX_EMPLOYEES))) errors.employees = `Csak egész számot írj, például ${PROFILE_EXAMPLES.employee_count}.`;
   const year = parseWhole(form.year);
   if (year === undefined || (year !== null && (year < 1990 || year > now.getFullYear() + 1))) errors.year = 'Négyjegyű évszámot írj, például 2025.';
   if (Object.keys(errors).length > 0) return { errors };
