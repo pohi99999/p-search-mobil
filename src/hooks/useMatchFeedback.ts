@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { scoreBand, setMatchFeedback } from '../services/events';
 import { logger } from '../utils/logger';
 import { getFeedbackSave, getMatchFeedback, setStoredMatchFeedback, subscribeMatchFeedback, type FeedbackValue } from '../lib/matchFeedbackStore';
+import { confirmHideHint, offerHideHint, retireHideHint, withdrawHideHint } from '../lib/hideHint';
 
 interface Match {
   matchId: string;
@@ -23,12 +24,18 @@ export function useMatchFeedback({ matchId, grantId, score, rank, initial }: Mat
   const answer = async (target: FeedbackValue) => {
     if (getFeedbackSave(matchId) === 'saving') return;
     setStoredMatchFeedback(matchId, target, 'saving');
+    // The first hide on this device: the row that takes the card's place says what happened (P8). Not waited for.
+    const hides = target === 'not_relevant';
+    if (hides) void offerHideHint(matchId);
+    else retireHideHint(matchId);
     try {
       await setMatchFeedback({ match_id: matchId, grant_id: grantId, rank, score_band: scoreBand(score) }, target);
       setStoredMatchFeedback(matchId, target);
+      if (hides) void confirmHideHint(matchId);
     } catch (e) {
       logger.warn('match feedback not saved:', e);
       setStoredMatchFeedback(matchId, value, 'failed');
+      if (hides) void withdrawHideHint(matchId);
     }
   };
 
