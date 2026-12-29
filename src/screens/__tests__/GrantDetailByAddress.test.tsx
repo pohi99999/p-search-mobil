@@ -52,7 +52,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   (useBilling as jest.Mock).mockReturnValue({ isPro: true });
   (useProfile as jest.Mock).mockReturnValue({ profile: null });
-  (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+  (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
   (fetchGrantWindows as jest.Mock).mockResolvedValue([]);
 });
 afterEach(() => {

@@ -646,3 +646,96 @@ describe('useActionPlan.refreshQuietly', () => {
     expect(result.current.tasks['p-1'][0].status).toBe('done');
   });
 });
+
+// Ellenőr, 2026-12-29: an empty `plans` said "no plan" while the list was on its way and after its read failed, and a
+// free account with a plan was shown the Pro offer. The list says of itself whether it is known.
+describe('useActionPlan.listState', () => {
+  const list = (ids: string[]) => ({ data: ids.map((id) => ({ id, match_id: 'm-' + id, action_tasks: [] })), error: null });
+  const FAILED = { data: null, error: new Error('no answer') };
+  let answers: ((v: unknown) => void)[];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    answers = [];
+    (supabase.from as jest.Mock).mockImplementation(() => {
+      const query: Record<string, unknown> = {};
+      for (const k of ['select', 'eq', 'order']) query[k] = () => query;
+      query.then = (ok: any, bad: any) => new Promise((r) => { answers.push(r); }).then(ok, bad);
+      return query;
+    });
+  });
+
+  it('is "reading" until the first answer, then "ready": with plans and with none', async () => {
+    const { result } = renderHook(() => useActionPlan('bp-1'));
+    expect(result.current.listState).toBe('reading');
+    await act(async () => {});
+    expect([result.current.listState, result.current.plans]).toEqual(['reading', []]);
+    await act(async () => { answers[0](list(['p-1'])); });
+    expect([result.current.listState, result.current.plans.map((p) => p.id)]).toEqual(['ready', ['p-1']]);
+
+    const empty = renderHook(() => useActionPlan('bp-2'));
+    await act(async () => {});
+    await act(async () => { answers[1](list([])); });
+    expect([empty.result.current.listState, empty.result.current.plans]).toEqual(['ready', []]);
+  });
+
+  it('a first read that fails is "failed", asking again is "reading", and its answer "ready"', async () => {
+    const { result } = renderHook(() => useActionPlan('bp-1'));
+    await act(async () => {});
+    await act(async () => { answers[0](FAILED); });
+    expect([result.current.listState, result.current.plans, result.current.error]).toEqual(['failed', [], 'no answer']);
+    await act(async () => { void result.current.refetch(); });
+    expect(result.current.listState).toBe('reading');
+    await act(async () => { answers[1](FAILED); });
+    expect(result.current.listState).toBe('failed');
+    await act(async () => { void result.current.refetch(); });
+    await act(async () => { answers[2](list(['p-1'])); });
+    expect([result.current.listState, result.current.plans.map((p) => p.id)]).toEqual(['ready', ['p-1']]);
+  });
+
+  it('a list read once stays known while it is read again, and after a later read that fails', async () => {
+    const { result } = renderHook(() => useActionPlan('bp-1'));
+    await act(async () => {});
+    await act(async () => { answers[0](list(['p-1'])); });
+    await act(async () => { void result.current.refetch(); });
+    expect([result.current.listState, result.current.loading]).toEqual(['ready', true]);
+    await act(async () => { answers[1](FAILED); });
+    expect([result.current.listState, result.current.plans.map((p) => p.id), result.current.error]).toEqual(['ready', ['p-1'], 'no answer']);
+  });
+
+  it('a quiet read: its answer makes the list known, its failure changes nothing', async () => {
+    const { result } = renderHook(() => useActionPlan('bp-1'));
+    await act(async () => {});
+    await act(async () => { answers[0](FAILED); });
+    await act(async () => { void result.current.refreshQuietly(); });
+    expect(result.current.listState).toBe('failed');
+    await act(async () => { answers[1](FAILED); });
+    expect(result.current.listState).toBe('failed');
+    await act(async () => { void result.current.refreshQuietly(); });
+    await act(async () => { answers[2](list([])); });
+    expect(result.current.listState).toBe('ready');
+    // and a list that is known stays known when a quiet read of it fails
+    await act(async () => { void result.current.refreshQuietly(); });
+    await act(async () => { answers[3](FAILED); });
+    expect(result.current.listState).toBe('ready');
+  });
+
+  it('the list of another company is not known from the one read before', async () => {
+    let id = 'bp-1';
+    const { result, rerender } = renderHook(() => useActionPlan(id));
+    await act(async () => {});
+    await act(async () => { answers[0](list(['p-1'])); });
+    expect(result.current.listState).toBe('ready');
+    id = 'bp-2';
+    await act(async () => { rerender(); });
+    expect(result.current.listState).toBe('reading');
+    await act(async () => { answers[1](FAILED); });
+    expect(result.current.listState).toBe('failed');
+  });
+
+  it('without a company nothing is asked, and the list stays "reading"', async () => {
+    const { result } = renderHook(() => useActionPlan(undefined));
+    await act(async () => {});
+    expect([result.current.listState, answers.length]).toEqual(['reading', 0]);
+  });
+});

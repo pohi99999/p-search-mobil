@@ -4,7 +4,7 @@ import { ActivityIndicator, Button, Icon, IconButton, Text } from 'react-native-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
-import { useActionPlan } from '../hooks/useActionPlan';
+import { useActionPlan, type PlanListState } from '../hooks/useActionPlan';
 import { useMatch } from '../hooks/useMatch';
 import { handDraft } from '../hooks/useCopilotChat';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
@@ -48,7 +48,12 @@ export function isOpenableUrl(url: string | null | undefined): url is string {
 
 /** Round 12-10 (A2, Marveen 11277): the free trial is said on the button itself, not first on the next screen. */
 export const TRY_PRO_LABEL = 'Kipróbálom 14 napig ingyen';
+interface MainAction { label: string; testID: string; onPress: () => void; waiting?: boolean }
+
 export const GO_PRO_LABEL = 'Pro-ra váltok';
+/** The main action's place while it is not known whether this grant has a plan, and after that read failed. */
+export const PLAN_LIST_READING_LABEL = 'Betöltés…';
+export const PLAN_LIST_RETRY_LABEL = 'Nem sikerült betölteni. Újra';
 
 /** Round 12-24 (D2): a call from the full list that is not among the user's matches. */
 export const NOT_A_MATCH =
@@ -118,11 +123,13 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const { isPro, trial } = useBilling();
   // False for a user who already had the trial: no free offer for them.
   const trialAvailable = trial?.available === true;
-  const { profile, setProfile } = useProfile();
+  const { profile, loading: profileLoading, setProfile } = useProfile();
   // P1 (Péter, 12-29): a plan that was made stays readable after the trial or the subscription ends, so every account is
   // asked whether one exists. The server gives a stored plan to its owner whatever the tier; making one is Pro there too.
-  const { plans } = useActionPlan(profile?.id);
+  const { plans, listState, refetch } = useActionPlan(profile?.id);
   const hasPlan = plans.some((p) => p.match_id === match.id);
+  // Without a company there is no plan to wait for; while the company itself is read, the list is not known either.
+  const planList: PlanListState = profile?.id ? listState : profileLoading ? 'reading' : 'ready';
   // Without a stored match the server can make no plan and the Copilot does not know the call, for a Pro user either: so
   // nothing here leads to them, and Pro is not offered for what it would not give.
   const onlyListed = isListedOnly(match);
@@ -170,25 +177,44 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // "B) Idővonal" PR 3: the view's one main action stays in reach at the bottom (Pro: the plan, free: the upgrade);
   // an expired grant has none, only the Copilot. A surely excluded one offers neither a plan nor Pro (Marveen 11373),
   // but a plan already made stays in reach: for a free account too (P1), which opens it and can make no new one.
-  const mainAction = expired || (excluded && !hasPlan)
+  // Ellenőr, 12-29: "no plan" is known only from a list that was read. Until then a free account is offered neither
+  // the plan nor Pro, and after a failed read the list can be asked for again: a plan already made must not turn into
+  // a Pro offer because a request was slow or failed. An excluded grant keeps its empty place while the list is read
+  // (most of them have no plan), and gets the retry after a failure. A Pro account is led to the plan screen either way.
+  // (A closed grant has no main action and no offer whatever this says: both ask `expired` first.)
+  const planWait: 'reading' | 'failed' | null =
+    hasPlan || planList === 'ready'
+      ? null
+      : excluded
+        ? planList === 'failed' ? 'failed' : null
+        : isPro ? null : planList;
+  const knownAction = (): MainAction | null =>
+    excluded && !hasPlan
+      ? null
+      : isPro || hasPlan
+        ? {
+            label: hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése',
+            testID: 'grant-detail-plan',
+            onPress: () => navigation.navigate('ActionPlan', { matchId: match.id, deadline: grant?.deadline ?? null, create: !hasPlan }),
+          }
+        : {
+            label: trialAvailable ? TRY_PRO_LABEL : GO_PRO_LABEL,
+            testID: 'grant-detail-upgrade',
+            onPress: () =>
+              navigation.navigate('Paywall', {
+                source: 'grant_detail',
+                grantTitle: grant?.title ?? undefined,
+                deadline: grant?.deadline ?? null,
+                matchId: match.id,
+              }),
+          };
+  const mainAction: MainAction | null = expired
     ? null
-    : isPro || hasPlan
-      ? {
-          label: hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése',
-          testID: 'grant-detail-plan',
-          onPress: () => navigation.navigate('ActionPlan', { matchId: match.id, deadline: grant?.deadline ?? null, create: !hasPlan }),
-        }
-      : {
-          label: trialAvailable ? TRY_PRO_LABEL : GO_PRO_LABEL,
-          testID: 'grant-detail-upgrade',
-          onPress: () =>
-            navigation.navigate('Paywall', {
-              source: 'grant_detail',
-              grantTitle: grant?.title ?? undefined,
-              deadline: grant?.deadline ?? null,
-              matchId: match.id,
-            }),
-        };
+    : planWait === 'failed'
+      ? { label: PLAN_LIST_RETRY_LABEL, testID: 'grant-detail-plan-retry', onPress: () => { void refetch(); } }
+      : planWait === 'reading'
+        ? { label: PLAN_LIST_READING_LABEL, testID: 'grant-detail-plan-reading', onPress: () => undefined, waiting: true }
+        : knownAction();
   const openCopilot = () => navigation.navigate('CopilotChat', { matchId: match.id });
   /** The question goes into the chat's input, not out: a free day has five messages, the user sends it. */
   const askCopilot = (question: string) => {
@@ -353,7 +379,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               Ez a kiírás lezárult, beadni már nem lehet. A hasonló, nyitott lehetőségeket a kezdőlapon találod.
             </Text>
           </View>
-        ) : isPro || excluded || onlyListed || hasPlan ? null : (
+        ) : isPro || excluded || onlyListed || hasPlan || planWait ? null : (
           <View style={styles.panel} testID="grant-detail-offer">
             <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Készülj fel a beadásra</Text>
             <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>
@@ -409,7 +435,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
       <View style={[styles.bottomBar, { paddingBottom: 12 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-bar">
         {mainAction ? (
           <>
-            <MainActionButton onPress={mainAction.onPress} style={styles.mainButton} testID={mainAction.testID}>
+            <MainActionButton onPress={mainAction.onPress} style={styles.mainButton} testID={mainAction.testID} waiting={mainAction.waiting}>
               {mainAction.label}
             </MainActionButton>
             <IconButton
