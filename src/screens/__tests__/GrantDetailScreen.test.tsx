@@ -304,7 +304,10 @@ describe('GrantDetailScreen (card [B])', () => {
     });
 
     it('are not offered on a closed grant', async () => {
-      expect((await renderScreen(makeMatch())).text).toContain('Kérdezd meg az AI-segítőt');
+      const open = (await renderScreen(makeMatch())).text;
+      expect(open).toContain('Kérdezd meg az AI-segítőt');
+      // "Hasznos volt?" is about the reasoning, so it stays right under it, not under the questions
+      expect(open.indexOf('Hasznos volt?')).toBeLessThan(open.indexOf('Kérdezd meg az AI-segítőt'));
       const { tree, text } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
       expect(questions(tree)).toHaveLength(0);
       expect(text).not.toContain('Kérdezd meg az AI-segítőt');

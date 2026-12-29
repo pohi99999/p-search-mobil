@@ -316,12 +316,6 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               <AiReport subject={{ surface: 'recommendation', matchId: match.id }} style={styles.report} />
             </>
           ) : null}
-          {expired || excluded ? null : (
-            <View style={styles.ask}>
-              <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Kérdezd meg az AI-segítőt</Text>
-              <StarterQuestions onPick={askCopilot} action="Megnyitás a Copilotban" testID="grant-detail-questions" />
-            </View>
-          )}
           <View style={styles.feedbackRow}>
             <Text variant="bodyMedium" style={styles.feedbackLabel}>Hasznos volt?</Text>
             <MatchFeedback
@@ -334,6 +328,12 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
               quiet
             />
           </View>
+          {expired || excluded ? null : (
+            <View style={styles.ask}>
+              <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Kérdezd meg az AI-segítőt</Text>
+              <StarterQuestions onPick={askCopilot} action="Megnyitás a Copilotban" testID="grant-detail-questions" />
+            </View>
+          )}
         </View>
         )}
 
@@ -509,8 +509,7 @@ const styles = StyleSheet.create({
     color: tokens.good,
   },
   ask: {
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: 16,
   },
   feedbackRow: {
     flexDirection: 'row',

@@ -1,9 +1,10 @@
-import React, { useEffect, useImperativeHandle, useRef } from 'react';
-import { View, StyleSheet, FlatList, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { Platform, View, StyleSheet, FlatList, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface } from 'react-native-paper';
 import { useCopilotChat, Message } from '../../hooks/useCopilotChat';
 import { AboutProButton } from '../AboutProButton';
 import { AiReport } from '../AiReport';
+import { fitTextarea, type TextareaLike } from '../../lib/fitTextarea';
 import { STARTER_QUESTIONS, StarterQuestions } from './StarterQuestions';
 import { splitBold } from '../../lib/inlineBold';
 import { hasDesktopKeyboard, isSubmitEnter } from '../../lib/enterKey';
@@ -139,6 +140,14 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
   // Only about a grant, and only until the first question of this chat.
   const showStarters = !!matchId && !isTyping && !messages.some((m) => m.sender === 'user');
 
+  const inputBox = useRef<View>(null);
+  const fitInput = useCallback(() => {
+    if (Platform.OS !== 'web') return;
+    const box = inputBox.current as unknown as { querySelector?: (s: string) => TextareaLike | null } | null;
+    fitTextarea(box?.querySelector?.('textarea'), INPUT_MAX_HEIGHT);
+  }, []);
+  useLayoutEffect(fitInput, [fitInput, inputText]);
+
   /** At a computer Enter sends and Shift+Enter is a new line; on a phone or a tablet Enter stays a new line. */
   function sendOnEnter(e: TextInputKeyPressEvent) {
     if (!isSubmitEnter(e) || !hasDesktopKeyboard()) return;
@@ -178,7 +187,7 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
         }
       />
 
-      <View style={styles.inputContainer}>
+      <View ref={inputBox} style={styles.inputContainer} onLayout={fitInput}>
         <TextInput
           ref={inputRef}
           mode="outlined"
@@ -206,6 +215,9 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
     </>
   );
 }
+
+/** Five lines; more scrolls. */
+const INPUT_MAX_HEIGHT = 124;
 
 const styles = StyleSheet.create({
   // Paper's IconButton box is 40 px; 44 px is the smallest comfortable touch target (visual review 12-05).
@@ -332,7 +344,7 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.line,
   },
   textInput: {
-    maxHeight: 100,
+    maxHeight: INPUT_MAX_HEIGHT,
     backgroundColor: tokens.surface,
   },
   textInputOutline: {
