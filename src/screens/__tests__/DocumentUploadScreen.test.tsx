@@ -99,6 +99,16 @@ describe('DocumentUploadScreen', () => {
     });
   });
 
+  // Stratéga 12-28, item 9: the "Iratok" tab opened a page called "Dokumentum feltöltése".
+  it('the screen is one level-1 heading that opens with its tab\'s word: "Iratok a cégedről"', async () => {
+    let component: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderDocumentUploadScreen();
+    });
+    const h = component!.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading' && n.props['aria-level'] === 1);
+    expect(h.map((n) => n.props.children)).toEqual(['Iratok a cégedről']);
+  });
+
   it('shows snackbar and prevents upload when profile is missing', async () => {
     (useProfile as jest.Mock).mockReturnValue({
       profile: null,
@@ -444,6 +454,8 @@ describe('DocumentUploadScreen', () => {
       expect(setProfile).toHaveBeenCalledTimes(1);
       expect(text()).not.toContain('Ezeket olvastuk ki');
       expect(text()).toContain('Amit a cégedről tudunk');
+      // Round 2026-12-29 (P5): the page's one abbreviation in plain words, by the figure.
+      expect(text()).toContain('EBITDA: üzemi eredmény + értékcsökkenés.');
       expect(text()).toContain((7500001).toLocaleString('hu-HU'));
       expect(text()).toContain('Keresés az új adatokkal');
       expect(text()).not.toContain('merleg.pdf');
@@ -477,6 +489,11 @@ describe('DocumentUploadScreen', () => {
       expect(text()).not.toContain(COMPUTED);
       const printed = await upload({ answer: answer({ extracted_data: { ...extracted, ebitda_computed: false } }) });
       expect(printed.text()).not.toContain(COMPUTED);
+      // Round 2026-12-29 (P5): what the EBITDA is stands under its field either way; only "számolt érték" is the computed one's.
+      const hint = (c: renderer.ReactTestRenderer) => byId(c, 'statement-hint-ebitda').props.children as string;
+      expect(hint(printed.component)).toMatch(/^Üzemi eredmény \+ értékcsökkenés\./);
+      expect(hint(component)).toMatch(/^Üzemi eredmény \+ értékcsökkenés\./);
+      expect(hint((await upload({ answer: answer({ extracted_data: { ...extracted, ebitda_computed: true } }) })).component)).toMatch(/^Üzemi eredmény \+ értékcsökkenés, számolt érték\./);
     });
 
     it("a ledger after the annual report: the warning, and the report's own figure next to the new one", async () => {
@@ -497,9 +514,9 @@ describe('DocumentUploadScreen', () => {
       await type(component, 'employees', '4,5');
       await tap(component, 'statement-save');
       expect(update).not.toHaveBeenCalled();
-      expect(text()).toContain('Csak egész számot írj, például 5.');
+      expect(text()).toContain('Csak egész számot írj, például 8.');
       await type(component, 'employees', '5');
-      expect(text()).not.toContain('Csak egész számot írj, például 5.');
+      expect(text()).not.toContain('Csak egész számot írj, például 8.');
     });
 
     it.each([

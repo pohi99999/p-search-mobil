@@ -156,6 +156,25 @@ describe('GrantDetailScreen (card [B])', () => {
     expect(byTestId('grant-detail-source')).toBeDefined();
   });
 
+  // Round 2026-12-29 (P5): "KKV" and "K+F+I" stood in the listing's texts without a word on what they are.
+  it('says the listing\'s abbreviations in plain words once, under the head; nothing where there is none', async () => {
+    const note = (tree: renderer.ReactTestRenderer) =>
+      tree.root.findAll((n) => n.props.testID === 'grant-detail-abbreviations' && typeof n.type === 'string').map((n) => n.props.children);
+    expect(note((await renderScreen(makeMatch())).tree)).toEqual(['KKV: kis- és középvállalkozás.']);
+    expect(note((await renderScreen(makeMatch({ title: 'KKV-k számára nyújtandó K+F+I szolgáltatások' }))).tree))
+      .toEqual(['KKV: kis- és középvállalkozás. K+F+I: kutatás, fejlesztés és innováció.']);
+    // only in the description: still said
+    expect(note((await renderScreen(makeMatch({ title: 'Kutatási program', eligibility_criteria: 'Vállalkozások.', description: 'Vállalati K+F+I projektek.' }))).tree))
+      .toEqual(['K+F+I: kutatás, fejlesztés és innováció.']);
+    expect(note((await renderScreen(makeMatch({ title: 'Eszközbeszerzés', eligibility_criteria: 'Mikrovállalkozások.', description: 'Gépek.' }))).tree)).toEqual([]);
+  });
+
+  it('the issuer is shown without the database code\'s underscore', async () => {
+    const { text } = await renderScreen(makeMatch({ provider: 'Széchenyi Terv Plusz / GINOP_PLUSZ' }));
+    expect(text).toContain('Széchenyi Terv Plusz / GINOP Plusz');
+    expect(text).not.toContain('GINOP_PLUSZ');
+  });
+
   // Péter's test 2026-11-07: a loan was nowhere called a loan on the view.
   it.each([
     ['hitel', 'Hitel'],

@@ -25,7 +25,7 @@ export const FOLLOW_LIMIT_MESSAGE =
   'a Pro-val korlátlanul követhetsz.';
 
 /**
- * Round 11-21 (#5): follow or unfollow this grant. The followed ones are on "Saját pályázataim" with their deadline.
+ * Round 11-21 (#5): follow or unfollow this grant. The followed ones are on "Követett pályázataim" with their deadline.
  * Without a user id (profile not read yet) the button is not shown.
  */
 export function FollowButton({ match, userId, isPro, onOpenPaywall, onChange, style }: FollowButtonProps) {

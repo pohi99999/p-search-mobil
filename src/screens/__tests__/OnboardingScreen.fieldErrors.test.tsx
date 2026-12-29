@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Button, TextInput } from 'react-native-paper';
 import { OnboardingScreen, validateProfileForm } from '../OnboardingScreen';
+import { PROFILE_EXAMPLES, PROFILE_FIELDS } from '../../lib/profileCompleteness';
 import { supabase } from '../../lib/supabase';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -36,6 +37,22 @@ async function fillAndSave(values: Record<string, string>) {
 }
 
 describe('OnboardingScreen field errors', () => {
+  // Round 2026-12-29 (P5; Stratéga 15025, 2): "például 120 000 000" under the field and "például 50000000" in its error.
+  it('the four key fields carry the labels of the one list, and an error names the example its hint named', async () => {
+    const empty = await fillAndSave({});
+    const labels = empty.root.findAllByType(TextInput).map((n) => n.props.label);
+    for (const f of PROFILE_FIELDS) expect(labels.filter((l) => l === f.label)).toEqual([f.label]);
+    expect(labels).not.toContain('TEÁOR kód (iparág)');
+    expect(labels).not.toContain('A cég céljai');
+    const hints = texts(empty.root);
+    expect(hints).toContain(`Számmal, például ${PROFILE_EXAMPLES.employee_count}`);
+    expect(hints).toContain(`Számmal, például ${PROFILE_EXAMPLES.yearly_revenue}`);
+    const wrong = texts((await fillAndSave({ 'Alkalmazottak száma': 'öt', 'Éves árbevétel (Ft)': 'sok' })).root);
+    expect(wrong).toContain(`Csak számot írj, például ${PROFILE_EXAMPLES.employee_count}.`);
+    expect(wrong).toContain(`Csak számot írj forintban, például ${PROFILE_EXAMPLES.yearly_revenue}.`);
+    expect(wrong.join(' ')).not.toMatch(/például 5\.|50000000/);
+  });
+
   const insert = jest.fn();
   beforeEach(() => {
     jest.clearAllMocks();
@@ -47,7 +64,7 @@ describe('OnboardingScreen field errors', () => {
   it('a non-number employee count is reported at its field, marked red, and nothing is saved', async () => {
     const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': 'öt fő' });
     const all = texts(c.root);
-    expect(all).toContain('Csak számot írj, például 5.');
+    expect(all).toContain('Csak számot írj, például 8.');
     expect(all).toContain('Javítsd a pirossal jelölt mezőt, és mentsd újra.');
     expect(all).not.toContain('Hiba történt a mentés során.');
     expect(input(c.root, 'Alkalmazottak száma').props.error).toBe(true);
@@ -57,9 +74,9 @@ describe('OnboardingScreen field errors', () => {
 
   it('typing into the field clears its error', async () => {
     const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Éves árbevétel (Ft)': '50 millió' });
-    expect(texts(c.root)).toContain('Csak számot írj forintban, például 50000000.');
+    expect(texts(c.root)).toContain('Csak számot írj forintban, például 120\u00a0000\u00a0000.');
     await act(async () => { input(c.root, 'Éves árbevétel (Ft)').props.onChangeText('50000000'); });
-    expect(texts(c.root)).not.toContain('Csak számot írj forintban, például 50000000.');
+    expect(texts(c.root)).not.toContain('Csak számot írj forintban, például 120\u00a0000\u00a0000.');
     expect(input(c.root, 'Éves árbevétel (Ft)').props.error).toBe(false);
   });
 
@@ -78,14 +95,14 @@ describe('OnboardingScreen field errors', () => {
 
   it.each([['120 M'], ['120 millió'], ['1.5'], ['8 fő']])('a revenue of %p is not guessed: the field is red, nothing is saved', async (typed) => {
     const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Éves árbevétel (Ft)': typed });
-    expect(texts(c.root)).toContain('Csak számot írj forintban, például 50000000.');
+    expect(texts(c.root)).toContain('Csak számot írj forintban, például 120\u00a0000\u00a0000.');
     expect(insert).not.toHaveBeenCalled();
   });
 
   it('each number field says beforehand how to write it; its error takes the place of that line', async () => {
     const c = await fillAndSave({ 'Alkalmazottak száma': '1.5' });
-    expect(texts(c.root)).toContain('Számmal, például 120 000 000');
-    expect(texts(c.root)).toContain('Csak számot írj, például 5.');
+    expect(texts(c.root)).toContain('Számmal, például 120\u00a0000\u00a0000');
+    expect(texts(c.root)).toContain('Csak számot írj, például 8.');
     expect(texts(c.root)).not.toContain('Számmal, például 8');
     await act(async () => { input(c.root, 'Alkalmazottak száma').props.onChangeText('1'); });
     expect(texts(c.root)).toContain('Számmal, például 8');
@@ -114,8 +131,8 @@ describe('validateProfileForm', () => {
     expect(validateProfileForm('', '', '')).toEqual({ company_name: 'A cégnév megadása kötelező!' });
     expect(validateProfileForm('  ', '5', '')).toEqual({ company_name: 'A cégnév megadása kötelező!' });
     expect(validateProfileForm('X', '5,5', 'sok')).toEqual({
-      employee_count: 'Csak számot írj, például 5.',
-      yearly_revenue: 'Csak számot írj forintban, például 50000000.',
+      employee_count: 'Csak számot írj, például 8.',
+      yearly_revenue: 'Csak számot írj forintban, például 120\u00a0000\u00a0000.',
     });
     expect(validateProfileForm('X', '5', '50000000')).toEqual({});
     expect(validateProfileForm('X', '1000001', '1000000000000000')).toEqual({

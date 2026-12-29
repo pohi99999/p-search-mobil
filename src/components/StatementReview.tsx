@@ -4,6 +4,7 @@ import { Button, Card, HelperText, Icon, Text, TextInput } from 'react-native-pa
 import type { BusinessProfile } from '../types/database';
 import { tokens } from '../config/tokens';
 import { profileRevenue } from '../lib/profileCompleteness';
+import { EBITDA_MEANING } from '../lib/glossary';
 import {
   formatWhole,
   formFromStatement,
@@ -17,6 +18,9 @@ import {
   type Statement,
   type StatementWarning,
 } from '../lib/statementReview';
+
+/** The meaning as a sentence's start: "Üzemi eredmény + értékcsökkenés". */
+const EBITDA_SAID = EBITDA_MEANING.charAt(0).toUpperCase() + EBITDA_MEANING.slice(1);
 
 interface Props {
   /** 'edit': the figures are the profile's own (statementFromProfile), not a freshly read document's. */
@@ -92,8 +96,9 @@ export function StatementReview({ mode = 'review', statement, documentCompany, w
 
         {fields.map((f) => {
           const hint = editing ? '' : [
-            f.key === 'ebitda' && statement.ebitda_computed && form.ebitda === read.ebitda
-              ? 'Üzemi eredmény + értékcsökkenés, számolt érték.'
+            // P5 (2026-12-29): what the EBITDA is stands under its field always, not only when we computed it.
+            f.key === 'ebitda'
+              ? (statement.ebitda_computed && form.ebitda === read.ebitda ? `${EBITDA_SAID}, számolt érték.` : `${EBITDA_SAID}.`)
               : '',
             f.key !== 'year' && read[f.key] === '' ? 'Ebben az iratban nem találtuk. Ha üresen hagyod, nem változik.' : '',
             typeof f.now === 'number' ? `Most a profilodban: ${formatWhole(f.now)}${f.unit}` : '',

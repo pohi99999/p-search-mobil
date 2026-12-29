@@ -174,9 +174,9 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     expect(style.color).toBe(tokens.heading);
   });
 
-  it('the screen is a level-1 heading "Saját pályázataim"', async () => {
+  it('the screen is a level-1 heading "Követett pályázataim"', async () => {
     const tree = await render();
     const h = tree.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading');
-    expect(h.map((n) => [n.props['aria-level'], n.props.children])).toEqual([[1, 'Saját pályázataim']]);
+    expect(h.map((n) => [n.props['aria-level'], n.props.children])).toEqual([[1, 'Követett pályázataim']]);
   });
 });

@@ -5,6 +5,7 @@ import { heroDays, type DeadlineInfo } from '../../lib/deadline';
 import { GrantKindBadge } from '../GrantKindBadge';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
+import { providerLabel } from '../../lib/glossary';
 
 // Moved to lib/deadline (the action plan's head uses it too); re-exported for the existing imports.
 export { heroDays };
@@ -95,9 +96,9 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
       >
         {title}
       </Text>
-      {provider ? (
+      {providerLabel(provider) ? (
         <Text variant="bodyMedium" style={styles.provider} testID="grant-hero-provider">
-          {provider}
+          {providerLabel(provider)}
         </Text>
       ) : null}
 

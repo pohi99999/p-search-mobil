@@ -3,6 +3,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Platform, StyleSheet } from 'react-native';
 import { AppTabBar, TABS, tabStack, TAB_BAR_HEIGHT, TAB_ACTIVE, TAB_ACTIVE_BG, TAB_INK, TAB_LABEL_MAX_SCALE } from '../AppTabBar';
+import { SCREEN_TITLES, TAB_PAGE_HEADINGS } from '../../config/screenTitles';
 import { tokens } from '../../config/tokens';
 import { contrastRatio } from '../../test-utils/contrast';
 import { layoutMode, WIDE_MIN_WIDTH } from '../../lib/layoutMode';
@@ -24,6 +25,19 @@ describe('AppTabBar', () => {
   it('has the four tabs Péter approved, in this order', () => {
     // "B) Idővonal" (Marveen 10667): "Iratok" instead of "Dokumentumok".
     expect(TABS.map((x) => x.label)).toEqual(['Találatok', 'Követett', 'Iratok', 'Beállítások']);
+  });
+
+  // Stratéga 12-28, item 9: "Követett" opened "Saját pályázataim" and "Iratok" opened "Dokumentum feltöltése".
+  it('the page a tab opens is headed with the tab\'s own word first; the spoken name and the browser tab say the same', () => {
+    const paged = TABS.filter((x) => x.route !== 'Home');
+    expect(Object.keys(TAB_PAGE_HEADINGS).sort()).toEqual(paged.map((x) => x.route).sort());
+    for (const x of paged) {
+      const heading = TAB_PAGE_HEADINGS[x.route as keyof typeof TAB_PAGE_HEADINGS];
+      expect(heading.startsWith(x.label)).toBe(true);
+      expect(x.fullName ?? x.label).toBe(heading);
+      expect(SCREEN_TITLES[x.route]).toBe(`${heading} | P-Search`);
+    }
+    expect(TAB_PAGE_HEADINGS).toEqual({ FollowedGrants: 'Követett pályázataim', DocumentUpload: 'Iratok a cégedről', Settings: 'Beállítások' });
   });
 
   it('each tab is a named tab with its selected state; the visible label opens the name', () => {

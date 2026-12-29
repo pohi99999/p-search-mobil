@@ -28,6 +28,7 @@ import { MENU_PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 import { markAccountDeleted } from '../lib/accountDeleted';
 import { bringIntoView } from '../lib/bringIntoView';
+import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 export { PRIVACY_POLICY_URL };
 import type { SettingsScreenProps } from '../types/navigation';
 import { tokens } from '../config/tokens';
@@ -300,7 +301,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
         />
         )}
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
-          Beállítások
+          {TAB_PAGE_HEADINGS.Settings}
         </Text>
       </View>
 

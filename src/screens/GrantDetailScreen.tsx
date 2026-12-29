@@ -12,6 +12,7 @@ import { useCallTexts } from '../lib/callTexts';
 import { conditionsUnread, grantEligibility } from '../lib/matchExclusion';
 import { reasonWithSource } from '../lib/matchExclusionReason';
 import { formatGrantAmount, isProgrammeBudget } from '../lib/grantAmount';
+import { abbreviationNote } from '../lib/glossary';
 import { isListedOnly } from '../lib/listedGrant';
 import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import { grantDeadline, reopensLine } from '../lib/grantSchedule';
@@ -142,6 +143,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const showUnread = !!profile && conditionsUnread(grant, calls) && !expired && !wasExcluded;
   // The panel says the reason itself; without it (an expired grant, rules that did not load) it stands alone.
   const reason = eligibility ? reasonWithSource(eligibility) : match.match_reasoning;
+  const abbreviations = abbreviationNote(grant?.title, grant?.eligibility_criteria, grant?.description, match.match_reasoning);
   const unscoredText = !excluded ? AWAITS_SCORE : showCheck ? null : reason;
   const rawUrl = grant?.source_url;
   const sourceUrl = isOpenableUrl(rawUrl) ? rawUrl.trim() : null;
@@ -229,11 +231,16 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           titleLevel={embedded ? 3 : 2}
         />
 
+        {/* P5 (2026-12-29): the listing's abbreviations in plain words, once, right under the head where the title has them. */}
+        {abbreviations ? (
+          <Text variant="bodySmall" style={styles.abbreviations} testID="grant-detail-abbreviations">{abbreviations}</Text>
+        ) : null}
+
         {/* Feature 4: the official listing next to "Követem": it is the source of trust, checked before deciding. Two
             buttons in one row; on a narrow phone or at a large font they wrap under each other. */}
         {profile?.user_id || sourceUrl ? (
           <View style={styles.actions}>
-            {/* Round 11-21 (#5): follow the grant; it goes on "Saját pályázataim" with its deadline. */}
+            {/* Round 11-21 (#5): follow the grant; it goes on "Követett pályázataim" with its deadline. */}
             <FollowButton
               match={match}
               userId={profile?.user_id}
@@ -569,6 +576,10 @@ const styles = StyleSheet.create({
   missing: {
     color: tokens.ink3,
     fontStyle: 'italic',
+  },
+  abbreviations: {
+    color: tokens.ink2,
+    paddingHorizontal: 4,
   },
   disclaimer: {
     color: tokens.ink3,

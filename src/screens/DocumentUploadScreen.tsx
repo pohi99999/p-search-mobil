@@ -22,7 +22,9 @@ import type { BusinessProfile } from '../types/database';
 import { StatementReview } from '../components/StatementReview';
 import { differingStatementRevenue, formatWhole, hasFinancials, statementFromProfile, type ReviewUpdates, type Statement, type StatementWarning } from '../lib/statementReview';
 import type { DocumentUploadScreenProps } from '../types/navigation';
+import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
+import { EBITDA_MEANING } from '../lib/glossary';
 import { MENU_PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 
@@ -249,7 +251,7 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
         />
         )}
         <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
-          Dokumentum feltöltése
+          {TAB_PAGE_HEADINGS.DocumentUpload}
         </Text>
       </View>
 
@@ -314,6 +316,8 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                   ) : null}
                   {typeof known.operating_result === 'number' ? <ResultRow label="Üzemi eredmény" value={figure(known.operating_result, 'Ft')} /> : null}
                   <ResultRow label="EBITDA" value={figure(known.ebitda, 'Ft')} />
+                  {/* P5 (2026-12-29): the one abbreviation of this page, said in plain words where it stands. */}
+                  <Text variant="bodySmall" style={styles.resultNote} testID="company-figures-ebitda-note">{`EBITDA: ${EBITDA_MEANING}.`}</Text>
                   <ResultRow label="Saját tőke" value={figure(known.equity, 'Ft')} />
                   <ResultRow label="Létszám" value={figure(known.employee_count, 'fő')} />
                   {known.document_year !== null ? <ResultRow label="Melyik évről szól" value={String(known.document_year)} /> : null}
@@ -507,6 +511,11 @@ const styles = StyleSheet.create({
   },
   resultLabel: {
     color: tokens.ink2,
+  },
+  resultNote: {
+    color: tokens.ink2,
+    marginTop: -4,
+    marginBottom: 4,
   },
   resultValue: {
     flex: 1,
