@@ -12,6 +12,7 @@ import {
   TextInput,
 } from 'react-native-paper';
 import { adsOn } from '../config/ads';
+import { PRO_SEARCH_AND_QUESTIONS } from '../components/paywall/PaywallFeatures';
 import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
 import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
@@ -110,6 +111,9 @@ const computeNextScanAt = (frequency: SearchFrequency) => {
   return now.toISOString();
 };
 
+/** Lines the Pro row's description may take before it is cut. */
+export const PRO_ROW_LINES = 6;
+
 export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // Android gesture/navigation bar: without the bottom inset the last rows
   // (version footer) slide behind the system bar (Péter's screenshot, 1786).
@@ -122,7 +126,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
     ? trialLine
     : billing?.isPro
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
-    : `Copilot akcióterv, ${adsOn() ? 'reklámmentes használat, ' : ''}korlátlan keresés.`;
+    : `Akcióterv, ${adsOn() ? 'reklámmentes használat, ' : ''}${PRO_SEARCH_AND_QUESTIONS}.`;
   const [loading, setLoading] = useState(true);
   // Round 6 item 9: the schedule could not be read; the block says so and no choice is saved over it.
   const [loadFailed, setLoadFailed] = useState(false);
@@ -316,6 +320,8 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           <List.Item
             title="P-Search Pro"
             description={proDescription}
+            // Paper cuts a description at 2 lines; the free account's sentence takes more on a phone (12-29).
+            descriptionNumberOfLines={PRO_ROW_LINES}
             left={(props) => <List.Icon {...props} icon="star" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
             onPress={() => navigation.navigate('Paywall', { source: 'settings' })}
