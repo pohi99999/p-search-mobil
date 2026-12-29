@@ -72,7 +72,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
         }
       }
       left={[Function]}
-      title="Új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz"
+      title="Új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI‑segítőhöz"
       titleNumberOfLines={6}
       titleStyle={
         {

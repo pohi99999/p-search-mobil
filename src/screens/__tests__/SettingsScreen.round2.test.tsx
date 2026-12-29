@@ -270,9 +270,9 @@ describe('SettingsScreen navigation rows are named buttons', () => {
     mockBilling.isPro = false;
     try {
       for (const [platform, flag, text] of [
-        ['android', 'true', 'Akcióterv, reklámmentes használat, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz.'],
-        ['android', '', 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz.'],
-        ['web', 'true', 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz.'],
+        ['android', 'true', 'Akcióterv, reklámmentes használat, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.'],
+        ['android', '', 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.'],
+        ['web', 'true', 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.'],
       ]) {
         Platform.OS = platform as typeof Platform.OS;
         process.env.EXPO_PUBLIC_ADS_ON = flag;
@@ -310,7 +310,7 @@ describe('SettingsScreen navigation rows are named buttons', () => {
         const c = await render();
         const node = host(c, 'settings-pro-entry');
         const [title, description] = visible(node);
-        expect(description).toBe(isPro ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.' : 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz.');
+        expect(description).toBe(isPro ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.' : 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.');
         expect(node.props.accessibilityLabel).toBe(`${title}: ${description}`);
       }
     } finally {

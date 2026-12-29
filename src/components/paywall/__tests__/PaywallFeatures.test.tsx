@@ -48,7 +48,7 @@ describe('PaywallFeatures', () => {
     expect(titles).toEqual([
       'Akcióterv és pályázati dokumentum',
       'Napi automatikus figyelés',
-      'Új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz',
+      'Új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz',
     ]);
     const text = items.map((n) => `${n.props.title} ${n.props.description}`).join(' ');
     expect(text).not.toMatch(/DOCX|Hitel|OCR/);
@@ -89,7 +89,10 @@ describe('PaywallFeatures', () => {
   // 4 lines at 360 px in the browser, so the cap is well above that.
   it('the search title is the shared wording, and no title is cut under 6 lines', () => {
     const search = PAYWALL_FEATURES.find((f) => f.icon === 'magnify')!;
-    expect(PRO_SEARCH_AND_QUESTIONS).toBe('új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz');
+    // the hyphen is the non-breaking one (U+2011): "AI-" must not end a line; read with a plain hyphen it is the owner's sentence
+    expect(PRO_SEARCH_AND_QUESTIONS).toBe('új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz');
+    expect(PRO_SEARCH_AND_QUESTIONS.replace('\u2011', '-')).toBe('új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI-segítőhöz');
+    expect(PRO_SEARCH_AND_QUESTIONS).not.toContain('AI-');
     expect(search.title).toBe('Új' + PRO_SEARCH_AND_QUESTIONS.slice(2));
     expect(FEATURE_TITLE_LINES).toBeGreaterThanOrEqual(6);
     let component: renderer.ReactTestRenderer;
