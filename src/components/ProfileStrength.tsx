@@ -7,8 +7,7 @@ import { tokens } from '../config/tokens';
 
 /**
  * How many of the fields the matching reads (matching.ts buildProfileText) hold a value this form's Save keeps.
- * Ellenőr #273: counting any non-blank text showed 4/4 and green for "abc" employees, which the Save refuses; the
- * first fix used the other form's rule (dots allowed), so "50.000.000" still counted while this Save refuses it.
+ * Ellenőr #273: counting any non-blank text showed 4/4 and green for "abc" employees, which the Save refuses.
  * Numbers go through companyFormNumber, the rule validateProfileForm uses; 0 counts, it is an answer (B2, round 12-10).
  * Text fields count when not blank.
  */

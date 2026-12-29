@@ -492,7 +492,7 @@ describe('OnboardingScreen edit save path', () => {
     (supabase.from as jest.Mock).mockReturnValue({ update: mockUpdate, insert: jest.fn() });
     const navigation = nav();
     await act(async () => { component = renderer.create(<OnboardingScreen navigation={navigation} route={editRoute} />); });
-    await act(async () => { input(component.root, 'Éves árbevétel (HUF)').props.onChangeText('sok'); });
+    await act(async () => { input(component.root, 'Éves árbevétel (Ft)').props.onChangeText('sok'); });
     await act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(navigation.goBack).not.toHaveBeenCalled();
@@ -522,7 +522,7 @@ describe('OnboardingScreen edit save path', () => {
     expect(c.lookupEq).toHaveBeenCalledWith('user_id', 'test-user-id');
     expect(fieldValues(component.root)).toMatchObject({
       'Cégnév *': 'Tárolt Kft', 'Adószám': '12345678-2-41', 'Főtevékenység (TEÁOR)': '6201',
-      'Alkalmazottak száma': '12', 'Éves árbevétel (HUF)': '180000000',
+      'Alkalmazottak száma': '12', 'Éves árbevétel (Ft)': '180000000',
     });
     await act(async () => { input(component.root, 'Cégnév *').props.onChangeText('Javított Kft'); });
     await act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
@@ -540,7 +540,7 @@ describe('OnboardingScreen edit save path', () => {
     mockProfileContext.profile = null;
     const c = fallbackClient({ data: { ...STORED, yearly_revenue: null, net_revenue: 9000000 }, error: null });
     await act(async () => { component = renderer.create(<OnboardingScreen navigation={nav()} route={editRoute} />); });
-    expect(fieldValues(component.root)).toMatchObject({ 'Éves árbevétel (HUF)': '9000000' });
+    expect(fieldValues(component.root)).toMatchObject({ 'Éves árbevétel (Ft)': '9000000' });
     await act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
     expect(c.update.mock.calls[0][0]).toMatchObject({ yearly_revenue: 9000000, net_revenue: null });
   });

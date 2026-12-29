@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ProfileStrength } from '../components/ProfileStrength';
-import { companyNumberProblem, profileRevenue } from '../lib/profileCompleteness';
+import { companyFormNumber, companyNumberProblem, profileRevenue, type ProfileNumberKey } from '../lib/profileCompleteness';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { TextInput, Button, Text, Surface, HelperText, IconButton } from 'react-native-paper';
 import { supabase } from '../lib/supabase';
@@ -137,10 +137,8 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
       return;
     }
     setTaxTouched(true);
-    // Spaces are allowed in the numbers ("50 000 000"); anything else is reported at its field.
-    const employeeCountStr = form.employee_count ? form.employee_count.replace(/\s/g, '') : '';
-    const yearlyRevenueStr = form.yearly_revenue ? form.yearly_revenue.replace(/\s/g, '') : '';
-    const errors = validateProfileForm(form.company_name, employeeCountStr, yearlyRevenueStr);
+    // "8 fő", "120.000.000" and "120 000 000 Ft" are numbers too (profileCompleteness.ts); anything else is reported at its field.
+    const errors = validateProfileForm(form.company_name, form.employee_count, form.yearly_revenue);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setError(null);
@@ -158,8 +156,8 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
         company_name: form.company_name,
         tax_number: form.tax_number,
         industry_code: form.industry_code,
-        employee_count: employeeCountStr ? parseInt(employeeCountStr, 10) : null,
-        yearly_revenue: yearlyRevenueStr ? parseInt(yearlyRevenueStr, 10) : null,
+        employee_count: numberOrNull(form.employee_count, 'employee_count'),
+        yearly_revenue: numberOrNull(form.yearly_revenue, 'yearly_revenue'),
         // One revenue: the form was filled from it (profileRevenue), so an older net_revenue must not come back.
         net_revenue: null,
         goals: form.goals,
@@ -328,10 +326,13 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
             error={!!fieldErrors.employee_count}
           />
           <FieldError message={fieldErrors.employee_count} />
+          {fieldErrors.employee_count ? null : (
+            <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-employees-hint">Számmal, például 8</Text>
+          )}
 
           <TextInput
-            label="Éves árbevétel (HUF)"
-            accessibilityLabel="Éves árbevétel (HUF)"
+            label="Éves árbevétel (Ft)"
+            accessibilityLabel="Éves árbevétel (Ft)"
             value={form.yearly_revenue}
             onChangeText={(text) => {
               setForm({ ...form, yearly_revenue: text });
@@ -343,6 +344,9 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
             error={!!fieldErrors.yearly_revenue}
           />
           <FieldError message={fieldErrors.yearly_revenue} />
+          {fieldErrors.yearly_revenue ? null : (
+            <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-revenue-hint">Számmal, például 120 000 000</Text>
+          )}
 
           <TextInput
             // Péter's test 2026-11-07 (P2-5): the long label was cut at "pl. gépbeszer..."; the example is the placeholder now.
@@ -405,13 +409,19 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
 
 type FieldErrors = Partial<Record<'company_name' | 'employee_count' | 'yearly_revenue', string>>;
 
-/** Field-level validation of the company form; the numbers come in without spaces. */
+/** The number to save from a field that passed validateProfileForm; an empty field is null. */
+const numberOrNull = (raw: string, field: ProfileNumberKey): number | null => {
+  const digits = companyFormNumber(raw, field);
+  return digits === null ? null : Number(digits);
+};
+
+/** Field-level validation of the company form, on the numbers as they were typed. */
 export function validateProfileForm(companyName: string, employeeCount: string, yearlyRevenue: string): FieldErrors {
   const errors: FieldErrors = {};
   if (!companyName.trim()) errors.company_name = 'A cégnév megadása kötelező!';
   // The same rule the profile bar counts by (companyFormNumber, vc23 L8), with its upper limits (card 7a7cfa69).
-  const employees = employeeCount ? companyNumberProblem(employeeCount, 'employee_count') : null;
-  const revenue = yearlyRevenue ? companyNumberProblem(yearlyRevenue, 'yearly_revenue') : null;
+  const employees = employeeCount.trim() ? companyNumberProblem(employeeCount, 'employee_count') : null;
+  const revenue = yearlyRevenue.trim() ? companyNumberProblem(yearlyRevenue, 'yearly_revenue') : null;
   if (employees === 'notNumber') errors.employee_count = 'Csak számot írj, például 5.';
   if (employees === 'tooLarge') errors.employee_count = 'Legfeljebb 1 000 000 főt írhatsz.';
   if (revenue === 'notNumber') errors.yearly_revenue = 'Csak számot írj forintban, például 50000000.';

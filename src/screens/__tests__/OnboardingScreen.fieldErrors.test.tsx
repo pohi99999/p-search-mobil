@@ -45,43 +45,66 @@ describe('OnboardingScreen field errors', () => {
   });
 
   it('a non-number employee count is reported at its field, marked red, and nothing is saved', async () => {
-    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '5 fő' });
+    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': 'öt fő' });
     const all = texts(c.root);
     expect(all).toContain('Csak számot írj, például 5.');
     expect(all).toContain('Javítsd a pirossal jelölt mezőt, és mentsd újra.');
     expect(all).not.toContain('Hiba történt a mentés során.');
     expect(input(c.root, 'Alkalmazottak száma').props.error).toBe(true);
-    expect(input(c.root, 'Éves árbevétel (HUF)').props.error).toBe(false);
+    expect(input(c.root, 'Éves árbevétel (Ft)').props.error).toBe(false);
     expect(insert).not.toHaveBeenCalled();
   });
 
   it('typing into the field clears its error', async () => {
-    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Éves árbevétel (HUF)': '50 millió' });
+    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Éves árbevétel (Ft)': '50 millió' });
     expect(texts(c.root)).toContain('Csak számot írj forintban, például 50000000.');
-    await act(async () => { input(c.root, 'Éves árbevétel (HUF)').props.onChangeText('50000000'); });
+    await act(async () => { input(c.root, 'Éves árbevétel (Ft)').props.onChangeText('50000000'); });
     expect(texts(c.root)).not.toContain('Csak számot írj forintban, például 50000000.');
-    expect(input(c.root, 'Éves árbevétel (HUF)').props.error).toBe(false);
+    expect(input(c.root, 'Éves árbevétel (Ft)').props.error).toBe(false);
   });
 
   it('spaces in the numbers are accepted and saved as a number', async () => {
-    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '12', 'Éves árbevétel (HUF)': '50 000 000' });
+    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '12', 'Éves árbevétel (Ft)': '50 000 000' });
     expect(insert).toHaveBeenCalledWith([expect.objectContaining({ employee_count: 12, yearly_revenue: 50000000 })]);
+  });
+
+  // Card be9a29ea: the way a company's leader writes a number was refused, and the form said how to write it only after that.
+  it('a number with its unit, or with dots between its thousands, is saved as that number', async () => {
+    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '8 fő', 'Éves árbevétel (Ft)': '120.000.000' });
+    expect(insert).toHaveBeenLastCalledWith([expect.objectContaining({ employee_count: 8, yearly_revenue: 120000000 })]);
+    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': ' ', 'Éves árbevétel (Ft)': '120000000 Ft' });
+    expect(insert).toHaveBeenLastCalledWith([expect.objectContaining({ employee_count: null, yearly_revenue: 120000000 })]);
+  });
+
+  it.each([['120 M'], ['120 millió'], ['1.5'], ['8 fő']])('a revenue of %p is not guessed: the field is red, nothing is saved', async (typed) => {
+    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Éves árbevétel (Ft)': typed });
+    expect(texts(c.root)).toContain('Csak számot írj forintban, például 50000000.');
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('each number field says beforehand how to write it; its error takes the place of that line', async () => {
+    const c = await fillAndSave({ 'Alkalmazottak száma': '1.5' });
+    expect(texts(c.root)).toContain('Számmal, például 120 000 000');
+    expect(texts(c.root)).toContain('Csak számot írj, például 5.');
+    expect(texts(c.root)).not.toContain('Számmal, például 8');
+    await act(async () => { input(c.root, 'Alkalmazottak száma').props.onChangeText('1'); });
+    expect(texts(c.root)).toContain('Számmal, például 8');
   });
 
   // Card 7a7cfa69: 99999999999999999999 passed the form, and the database refused the save with the general error.
   it('a number too large is reported at its field with its limit, and nothing is saved', async () => {
-    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '99999999999999999999', 'Éves árbevétel (HUF)': '99 999 999 999 999 999 999' });
+    const c = await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '99999999999999999999', 'Éves árbevétel (Ft)': '99 999 999 999 999 999 999' });
     const all = texts(c.root);
     expect(all).toContain('Legfeljebb 1 000 000 főt írhatsz.');
     expect(all).toContain('Legfeljebb 15 számjegyű összeget írhatsz.');
     expect(all).not.toContain('Hiba történt a mentés során.');
     expect(input(c.root, 'Alkalmazottak száma').props.error).toBe(true);
-    expect(input(c.root, 'Éves árbevétel (HUF)').props.error).toBe(true);
+    expect(input(c.root, 'Éves árbevétel (Ft)').props.error).toBe(true);
     expect(insert).not.toHaveBeenCalled();
   });
 
   it('the largest numbers are saved as they are', async () => {
-    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '1 000 000', 'Éves árbevétel (HUF)': '999 999 999 999 999' });
+    await fillAndSave({ 'Cégnév *': 'Teszt Kft.', 'Alkalmazottak száma': '1 000 000', 'Éves árbevétel (Ft)': '999 999 999 999 999' });
     expect(insert).toHaveBeenCalledWith([expect.objectContaining({ employee_count: 1000000, yearly_revenue: 999999999999999 })]);
   });
 });
