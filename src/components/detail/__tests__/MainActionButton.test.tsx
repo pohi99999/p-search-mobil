@@ -6,16 +6,17 @@ import { Provider as PaperProvider } from 'react-native-paper';
 import { MainActionButton } from '../MainActionButton';
 import { appTheme } from '../../../config/theme';
 import { contrastRatio } from '../../../test-utils/contrast';
+import { tokens } from '../../../config/tokens';
 
-type Flat = { minHeight?: number; backgroundColor?: string; opacity?: number; flex?: number; color?: string };
+type Flat = { minHeight?: number; backgroundColor?: string; opacity?: number; flex?: number; color?: string; borderWidth?: number };
 
-const mount = (style?: object) => {
+const mount = (style?: object, waiting?: boolean) => {
   const onPress = jest.fn();
   let t!: renderer.ReactTestRenderer;
   act(() => {
     t = renderer.create(
       <PaperProvider theme={appTheme}>
-        <MainActionButton onPress={onPress} testID="main" style={style}>
+        <MainActionButton onPress={onPress} testID="main" style={style} waiting={waiting}>
           Akcióterv megnyitása
         </MainActionButton>
       </PaperProvider>
@@ -48,5 +49,26 @@ describe('MainActionButton', () => {
     expect(at(false).flex).toBe(1);
     act(() => button.props.onPress());
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  // Ellenőr, 12-29: the place of an action that is not known yet.
+  it('waiting: the same size, not the primary colour, readable, cannot be pressed, and says it is busy', () => {
+    const { at, label, button } = mount(undefined, true);
+    expect(at(false).minHeight).toBe(mount().at(false).minHeight);
+    expect(at(false).backgroundColor).toBe(tokens.surface);
+    expect(at(false).backgroundColor).not.toBe(appTheme.colors.primary);
+    expect(at(false).borderWidth).toBe(1);
+    const ink = (StyleSheet.flatten(label.props.style) as Flat).color!;
+    expect(contrastRatio(ink, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(button.props.disabled).toBe(true);
+    expect(button.props.accessibilityState).toEqual({ disabled: true, busy: true });
+    expect(button.props['aria-busy']).toBe(true);
+  });
+
+  it('not waiting: can be pressed and says nothing of being busy', () => {
+    const { button } = mount();
+    expect(button.props.disabled).toBe(false);
+    expect(button.props.accessibilityState).toBeUndefined();
+    expect(button.props['aria-busy']).toBeUndefined();
   });
 });
