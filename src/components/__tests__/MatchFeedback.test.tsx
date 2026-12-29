@@ -5,6 +5,8 @@ import { MatchFeedback } from '../MatchFeedback';
 import { MatchCard } from '../MatchCard';
 import { setMatchFeedback } from '../../services/events';
 import { resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { HIDE_HINT_KEY, hideHintMatch, resetHideHintForTest } from '../../lib/hideHint';
 import type { MatchWithGrant } from '../../hooks/useHomeData';
 import { QUIET_SELECTED_BG } from '../MatchFeedback';
 import { tokens } from '../../config/tokens';
@@ -140,4 +142,32 @@ it('a second press while the first is being saved sends nothing, so two answers 
   await act(async () => { done(); });
   await act(async () => { button('feedback-not-relevant-m-1').props.onPress(); });
   expect(setMatchFeedback).toHaveBeenCalledTimes(2);
+});
+
+// Round 2026-12-29 (P8): the press that hides a match offers the one-time line; the device remembers only a saved hide.
+describe('the line after the first hide', () => {
+  beforeEach(async () => { resetHideHintForTest(); await AsyncStorage.clear(); });
+
+  it('"Nem releváns" offers it for this match, and the saved hide is remembered on the device', async () => {
+    const { button } = await render();
+    await act(async () => { button('feedback-not-relevant-m-1').props.onPress(); });
+    expect(hideHintMatch()).toBe('m-1');
+    await expect(AsyncStorage.getItem(HIDE_HINT_KEY)).resolves.toBe('1');
+  });
+
+  it('a hide that could not be saved leaves no line and nothing on the device', async () => {
+    (setMatchFeedback as jest.Mock).mockRejectedValue(new Error('match not found'));
+    const { button } = await render();
+    await act(async () => { button('feedback-not-relevant-m-1').props.onPress(); });
+    expect(hideHintMatch()).toBeNull();
+    await expect(AsyncStorage.getItem(HIDE_HINT_KEY)).resolves.toBeNull();
+  });
+
+  it('"Hasznos" and taking an answer back offer nothing', async () => {
+    const { button } = await render('not_relevant');
+    await act(async () => { button('feedback-useful-m-1').props.onPress(); });
+    await act(async () => { button('feedback-useful-m-1').props.onPress(); });
+    expect(hideHintMatch()).toBeNull();
+    await expect(AsyncStorage.getItem(HIDE_HINT_KEY)).resolves.toBeNull();
+  });
 });
