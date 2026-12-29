@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
+import { useActionPlan } from '../../hooks/useActionPlan';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SideMenu, SideMenuLayout } from '../../components/SideMenu';
 
@@ -149,6 +150,10 @@ jest.mock('../../utils/logger', () => ({
     warn: jest.fn(),
   },
 }));
+// Round 2026-12-29 (P3): the plans as the plan hook hands them; none by default. The card has its own test.
+let mockPlanData: { plans: any[]; tasks: Record<string, any[]>; refreshQuietly: jest.Mock } = { plans: [], tasks: {}, refreshQuietly: jest.fn() };
+jest.mock('../../hooks/useActionPlan', () => ({ useActionPlan: jest.fn(() => mockPlanData) }));
+jest.mock('../../components/home/NextStepCard', () => ({ NextStepCard: 'NextStepCard' }));
 jest.mock('../../lib/supabase', () => ({
     supabase: {}
 }));
@@ -439,6 +444,62 @@ describe('HomeScreen', () => {
     const root = renderScreen();
     expect(root.root.findAll((n) => n.type === 'AnimatedFAB' || n.type === 'FAB')).toHaveLength(0);
     expect(root.root.findByType('HomeTopBar').props.onSearch).toEqual(expect.any(Function));
+  });
+
+  // Round 2026-12-29 (P3): the step to do next stands above everything else on the list; one press opens its plan.
+  describe('the next step of a plan', () => {
+    const far = '2099-03-01T10:00:00Z';
+    const withPlan = (over: object = {}, steps = [{ id: 'a', status: 'done', order_index: 0, title: 'Első' }, { id: 'b', status: 'todo', order_index: 1, title: 'Kérj be három árajánlatot', due_date: '2099-01-04' }]) => {
+      mockPlanData = { plans: [{ id: 'p1', match_id: '1' }], tasks: { p1: steps }, refreshQuietly: jest.fn() };
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, profile: { id: 'bp-1', company_name: 'Test' }, matches: [{ id: '1', status: 'new', grants: { title: 'Eszközbeszerzés', deadline: far } }], ...over });
+      const root = renderScreen();
+      const list = root.root.findAllByType('FlatList')[0];
+      const parts = list ? ([] as any[]).concat(list.props.ListHeaderComponent.props.children).filter(Boolean) : [];
+      return { root, parts, card: parts.find((p: any) => p.type === 'NextStepCard') };
+    };
+    afterEach(() => { mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() }; });
+
+    it('is the first thing in the list header, above the search\'s numbers, and reads the plans of this company', () => {
+      mockHomeStatus.freshness = { updatedAt: '2026-12-10T09:00:00Z', openCount: 63 };
+      const { parts, card } = withPlan();
+      mockHomeStatus.freshness = null;
+      expect(parts.slice(0, 3).map((x: any) => x.type)).toEqual(['NextStepCard', 'SearchFunnel', 'HomeStatusLine']);
+      expect(card.props.next).toMatchObject({ matchId: '1', step: 'Kérj be három árajánlatot', grantTitle: 'Eszközbeszerzés', left: 1, total: 2 });
+      expect(card.props.next.due.label).toMatch(/^Határidő: 2099\. 01\. 04\./);
+      expect((useActionPlan as jest.Mock).mock.calls.at(-1)).toEqual(['bp-1']);
+    });
+
+    it('one press opens the plan of that grant, with the grant\'s deadline, and asks for no new plan', () => {
+      const { card } = withPlan();
+      act(() => { card.props.onOpen(); });
+      expect(mockNavigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: '1', deadline: far });
+    });
+
+    it('no card without a plan, with every step done, for a hidden grant, or while a search runs', () => {
+      mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() };
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', status: 'new', grants: { title: 'K', deadline: far } }] });
+      const none = ([] as any[]).concat(renderScreen().root.findByType('FlatList').props.ListHeaderComponent.props.children).filter(Boolean);
+      expect(none.map((p: any) => p.type)).not.toContain('NextStepCard');
+      expect(withPlan({}, [{ id: 'a', status: 'done', order_index: 0, title: 'Első' }]).card).toBeUndefined();
+      expect(withPlan({ matches: [{ id: '1', status: 'new', feedback: 'not_relevant', grants: { title: 'K', deadline: far } }] }).card).toBeUndefined();
+      expect(withPlan({ searching: true }).card).toBeUndefined();
+      expect(withPlan().card).toBeDefined();
+    });
+
+    it('the plans are read again when the screen comes back to the front, and the listener is taken off with the screen', () => {
+      const off = jest.fn();
+      const addListener = jest.fn((_event: string, _cb: () => void) => off);
+      mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() };
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', grants: {} }] });
+      let root: any;
+      act(() => { root = renderer.create(<HomeScreen navigation={{ ...mockNavigation, addListener }} />); });
+      expect(addListener.mock.calls.map((c) => c[0])).toEqual(['focus']);
+      expect(mockPlanData.refreshQuietly).not.toHaveBeenCalled();
+      act(() => { addListener.mock.calls[0][1](); });
+      expect(mockPlanData.refreshQuietly).toHaveBeenCalledTimes(1);
+      act(() => { root.unmount(); });
+      expect(off).toHaveBeenCalledTimes(1);
+    });
   });
 
   // Round 12-10 (A4): everything above the cards scrolls with the list (Péter's test 2026-11-07), the funnel first.

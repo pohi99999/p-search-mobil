@@ -40,6 +40,9 @@ import { GrantDetailView } from './GrantDetailScreen';
 import { useBilling } from '../context/BillingContext';
 import { trialCountdown } from '../lib/trialCountdown';
 import { TrialCountdownCard } from '../components/TrialCountdownCard';
+import { useActionPlan } from '../hooks/useActionPlan';
+import { nextPlanStep } from '../lib/nextPlanStep';
+import { NextStepCard } from '../components/home/NextStepCard';
 
 /** Card 4762e3d7: the collapsed section of the matches an earlier search found. */
 export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
@@ -104,6 +107,11 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   // Round 11-21 (#2, #4): the matches since the previous visit, and how fresh the grant list is. The freshness is read
   // again whenever the match list changes (a reload or a finished search).
   const { previousVisit, freshness } = useHomeStatus(profile?.user_id, matches);
+
+  // Round 2026-12-29 (P3): the plans and their steps, as the plan screen reads them, for the step to do next. Read
+  // again quietly when the screen comes back to the front: a step ticked on the plan screen changes which one is next.
+  const { plans, tasks: planTasks, refreshQuietly: rereadPlans } = useActionPlan(profile?.id);
+  useEffect(() => navigation.addListener?.('focus', () => { void rereadPlans(); }), [navigation, rereadPlans]);
   const testerDays = useTesterDays(showTesterProgress());
 
   // Card [D]: which empty state; while a search runs the funnel stands in its place (A4).
@@ -230,8 +238,17 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
     matchCount: fitting.length,
     nearestDays: nearestDeadlineDays(fitting),
   });
+  // P3: only a plan of a grant that is on the list now (not a hidden one's), and nothing while a search runs: its
+  // funnel is the top of the screen then.
+  const nextStep = searching ? null : nextPlanStep(plans, planTasks, visible);
   const listHeader = (
     <View testID="home-list-header">
+      {nextStep ? (
+        <NextStepCard
+          next={nextStep}
+          onOpen={() => navigation.navigate('ActionPlan', { matchId: nextStep.matchId, deadline: nextStep.deadline })}
+        />
+      ) : null}
       {countdownCard ? (
         <TrialCountdownCard countdown={countdownCard} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
       ) : null}
