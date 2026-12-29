@@ -118,8 +118,9 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // False for a user who already had the trial: no free offer for them.
   const trialAvailable = trial?.available === true;
   const { profile, setProfile } = useProfile();
-  // Only a Pro user gets the plan button, so only then is it worth asking whether a plan exists.
-  const { plans } = useActionPlan(isPro ? profile?.id : undefined);
+  // P1 (Péter, 12-29): a plan that was made stays readable after the trial or the subscription ends, so every account is
+  // asked whether one exists. The server gives a stored plan to its owner whatever the tier; making one is Pro there too.
+  const { plans } = useActionPlan(profile?.id);
   const hasPlan = plans.some((p) => p.match_id === match.id);
   // Without a stored match the server can make no plan and the Copilot does not know the call, for a Pro user either: so
   // nothing here leads to them, and Pro is not offered for what it would not give.
@@ -166,10 +167,10 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
 
   // "B) Idővonal" PR 3: the view's one main action stays in reach at the bottom (Pro: the plan, free: the upgrade);
   // an expired grant has none, only the Copilot. A surely excluded one offers neither a plan nor Pro (Marveen 11373),
-  // but a plan already made stays in reach.
+  // but a plan already made stays in reach: for a free account too (P1), which opens it and can make no new one.
   const mainAction = expired || (excluded && !hasPlan)
     ? null
-    : isPro
+    : isPro || hasPlan
       ? {
           label: hasPlan ? 'Akcióterv megnyitása' : 'Akcióterv készítése',
           testID: 'grant-detail-plan',
@@ -337,13 +338,15 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         </View>
         )}
 
+        {/* P1: a free account with a plan of its own gets no offer here: the main action opens the plan, and the offer's
+            note is about the upgrade button. */}
         {expired ? (
           <View style={styles.panel} testID="grant-detail-offer">
             <Text variant="bodyMedium" style={styles.body}>
               Ez a kiírás lezárult, beadni már nem lehet. A hasonló, nyitott lehetőségeket a kezdőlapon találod.
             </Text>
           </View>
-        ) : isPro || excluded || onlyListed ? null : (
+        ) : isPro || excluded || onlyListed || hasPlan ? null : (
           <View style={styles.panel} testID="grant-detail-offer">
             <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Készülj fel a beadásra</Text>
             <OfferLine icon="clipboard-list-outline">Lépésenkénti akcióterv ehhez a kiíráshoz</OfferLine>

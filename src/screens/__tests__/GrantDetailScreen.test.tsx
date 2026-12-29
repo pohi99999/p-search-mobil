@@ -278,6 +278,47 @@ describe('GrantDetailScreen (card [B])', () => {
     expect(again.navigation.navigate).toHaveBeenCalledWith('ActionPlan', expect.objectContaining({ create: false }));
   });
 
+  // P1 (Péter, 12-29): a plan that was made stays readable when the trial or the subscription is over.
+  describe('a free account and a plan made earlier', () => {
+    const PROFILE = { id: 'bp-1' };
+    beforeEach(() => {
+      (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: false } });
+      (useProfile as jest.Mock).mockReturnValue({ profile: PROFILE });
+    });
+
+    it('the plan of this grant opens, and is not made again', async () => {
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
+      const { text, byTestId, navigation, tree } = await renderScreen(makeMatch());
+      // the plans are asked for with the company's id, whatever the tier
+      expect((useActionPlan as jest.Mock).mock.calls.every(([id]) => id === 'bp-1')).toBe(true);
+      expect(text).toContain('Akcióterv megnyitása');
+      expect(text).not.toContain('Akcióterv készítése');
+      expect(byTestId('grant-detail-upgrade')).toBeUndefined();
+      expect(tree.root.findAll((n) => n.props.testID === 'grant-detail-offer')).toHaveLength(0);
+      await act(async () => { byTestId('grant-detail-plan').props.onPress(); });
+      expect(navigation.navigate).toHaveBeenCalledTimes(1);
+      expect(navigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: 'match-1', deadline: new Date(2026, 11, 15, 12).toISOString(), create: false });
+    });
+
+    it('a grant without a plan still leads to the paywall: a plan of another grant does not count', async () => {
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p2', match_id: 'match-2' }] });
+      const { text, byTestId, navigation, tree } = await renderScreen(makeMatch());
+      expect(byTestId('grant-detail-plan')).toBeUndefined();
+      expect(text).not.toContain('Akcióterv megnyitása');
+      expect(tree.root.findAll((n) => n.props.testID === 'grant-detail-offer').length).toBeGreaterThan(0);
+      await act(async () => { byTestId('grant-detail-upgrade').props.onPress(); });
+      expect(navigation.navigate).toHaveBeenCalledTimes(1);
+      expect(navigation.navigate).toHaveBeenCalledWith('Paywall', expect.objectContaining({ source: 'grant_detail', matchId: 'match-1' }));
+    });
+
+    it('a closed grant has no plan button for a free account either', async () => {
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
+      const { byTestId } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
+      expect(byTestId('grant-detail-plan')).toBeUndefined();
+      expect(byTestId('grant-detail-upgrade')).toBeUndefined();
+    });
+  });
+
   it('an expired grant shows it is closed, without the Pro offer or the plan button', async () => {
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });
     const { text, byTestId } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
