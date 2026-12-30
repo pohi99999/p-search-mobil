@@ -23,6 +23,7 @@ import { handDraft } from '../hooks/useCopilotChat';
 import { useMatchGrant } from '../hooks/useMatchGrant';
 import { useLayoutMode } from '../lib/layoutMode';
 import { helpQuestion } from '../lib/planSteps';
+import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
 
 /** Under the empty list of plans, on a free account. */
 export const PLAN_IS_PRO = 'Akcióterv a P-Search Pro előfizetéssel készíthető.';
@@ -43,7 +44,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   // Beside the menu the plan is opened again after a reload or from a link, without the detail view: read it then.
   const grant = useMatchGrant(wide && matchId && !givenDeadline ? matchId : null);
   const deadline = givenDeadline ?? grant?.deadline;
-  const { profile, setProfile, loading: profileLoading } = useProfile();
+  const { profile, setProfile, loading: profileLoading, failed: profileFailed, refreshProfile } = useProfile();
   // Free only once the billing has answered: it starts as "not Pro" on every account.
   const { isPro, isLoading: billingLoading } = useBilling();
   const free = !isPro && !billingLoading;
@@ -61,7 +62,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
 
   // Egyedi hook meghívása a cégprofil azonosítóval
-  const { plans, tasks, loading: plansLoading, error, refetch, refreshQuietly, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
+  const { plans, tasks, listState, loading: plansLoading, error, refetch, refreshQuietly, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
 
   const visiblePlans = matchId ? plans.filter(p => p.match_id === matchId) : plans;
   const eligibilityOf = usePlanEligibility(visiblePlans, profile);
@@ -211,6 +212,17 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   }
 
   if (!profile) {
+    // The company's own read failed: a null profile then does not say that the account has none (#451), and the form is not the
+    // way out, it would be filled in for nothing. The read is offered again, in the grant page's words.
+    if (profileFailed) {
+      return beside(
+        <View style={styles.centerContainer}>
+          <Button mode="contained" contentStyle={styles.target44} onPress={() => { void refreshProfile(); }} testID="action-plan-profile-retry">
+            {LOAD_RETRY_LABEL}
+          </Button>
+        </View>
+      );
+    }
     return beside(
       <View style={styles.centerContainer}>
         <Text variant="bodyLarge" style={{ marginBottom: 16 }}>Nincs kitöltött cégprofilod.</Text>
@@ -271,7 +283,13 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
       {visiblePlans.length === 0 ? (
         <View style={styles.emptyContainer}>
-          {matchId ? (
+          {listState === 'failed' && !generating ? (
+            // The list of plans was never read for this company: an empty list then does not say "no plan yet", and a plan made
+            // from here could be a second one for the grant. The read is offered again, in the same words as on the grant's page.
+            <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => { setFailure(null); refetch(); }} testID="action-plan-list-retry">
+              {LOAD_RETRY_LABEL}
+            </Button>
+          ) : matchId ? (
             generating ? (
               <>
                 <ActivityIndicator size="large" color={tokens.heading} style={{ marginBottom: 16 }} />
