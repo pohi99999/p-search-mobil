@@ -151,8 +151,27 @@ describe('useActionPlan', () => {
 
 
   describe('generatePlanForMatch', () => {
+    // Owner's decision of 2026-12-30: one name, "Akcióterv". The gate's own words said "A Copilot akcióterv".
+    it('a 403 without a message from the server names the plan by its one name', async () => {
+      const err403 = Object.assign(new Error('403'), { context: { status: 403, json: async () => ({}) } });
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: null, error: err403 });
+      (supabase.from as jest.Mock).mockReturnValue({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnValue({ order: jest.fn().mockResolvedValue({ data: [], error: null }) }),
+      });
+      const { result } = renderHook(() => useActionPlan('test-business-id'));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      let thrown: (Error & { proRequired?: boolean }) | undefined;
+      await act(async () => {
+        try { await result.current.generatePlanForMatch('test-business-id', 'test-match-id'); } catch (e) { thrown = e as Error & { proRequired?: boolean }; }
+      });
+      expect(thrown?.message).toBe('Az akcióterv a Pro csomag része. Válts Pro-ra a használatához.');
+      expect(thrown?.proRequired).toBe(true);
+    });
+
     it('surfaces the server message and marks proRequired on a 403 Pro-gate', async () => {
-      const serverMsg = 'A Copilot akcióterv a Pro csomag része. Válts Pro-ra a használatához.';
+      const serverMsg = 'Az akcióterv a Pro csomag része. Válts Pro-ra a használatához.';
       const err403 = Object.assign(new Error('403'), {
         context: { status: 403, json: async () => ({ code: 'pro_required', error: serverMsg }) },
       });

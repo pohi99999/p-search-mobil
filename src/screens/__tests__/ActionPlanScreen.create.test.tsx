@@ -130,7 +130,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     await update({ loading: false });
     expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: 'm-1', deadline: DEADLINE });
     // the hook keeps the gate's message as its error; the trial was started, the paywall popped to this screen
-    await update({ error: 'A Copilot akcióterv a Pro csomag része.' });
+    await update({ error: 'Az akcióterv a Pro csomag része.' });
     await update({}, { create: true });
     expect(mockGenerate).toHaveBeenCalledTimes(2);
   });

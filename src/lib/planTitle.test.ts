@@ -41,13 +41,14 @@ describe('one name for the plan in the app', () => {
     return /\.(ts|tsx)$/.test(e.name) && !/\.test\.(ts|tsx)$/.test(e.name) ? [full] : [];
   });
 
-  it('no source file says "felkészülési terv" outside the two places that must', () => {
+  it('no source file says "felkészülési terv" or "Copilot akcióterv" outside the two places that must', () => {
     const src = path.join(__dirname, '..');
     const found: string[] = [];
     for (const file of walk(src)) {
       const rel = path.relative(src, file).split(path.sep).join('/');
       const text = fs.readFileSync(file, 'utf8').replace(ALLOWED[rel] ?? /$^/g, '');
-      text.split('\n').forEach((line, i) => { if (/felkészülési\s+(üzleti\s+)?terv/i.test(line)) found.push(`${rel}:${i + 1}`); });
+      // "Copilot akcióterv" was a third wording of the same name, in the Pro gate's message
+      text.split('\n').forEach((line, i) => { if (/felkészülési\s+(üzleti\s+)?terv|copilot\s+akcióterv/i.test(line)) found.push(`${rel}:${i + 1}`); });
     }
     expect(found).toEqual([]);
   });
