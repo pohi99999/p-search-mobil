@@ -62,7 +62,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
 
   // Egyedi hook meghívása a cégprofil azonosítóval
-  const { plans, tasks, loading: plansLoading, error, refetch, refreshQuietly, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
+  const { plans, tasks, listState, loading: plansLoading, error, refetch, refreshQuietly, updateTaskStatus, generatePlanForMatch, isPlanRunning } = useActionPlan(profile?.id);
 
   const visiblePlans = matchId ? plans.filter(p => p.match_id === matchId) : plans;
   const eligibilityOf = usePlanEligibility(visiblePlans, profile);
@@ -283,7 +283,13 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
       {visiblePlans.length === 0 ? (
         <View style={styles.emptyContainer}>
-          {matchId ? (
+          {listState === 'failed' && !generating ? (
+            // The list of plans was never read for this company: an empty list then does not say "no plan yet", and a plan made
+            // from here could be a second one for the grant. The read is offered again, in the same words as on the grant's page.
+            <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => { setFailure(null); refetch(); }} testID="action-plan-list-retry">
+              {LOAD_RETRY_LABEL}
+            </Button>
+          ) : matchId ? (
             generating ? (
               <>
                 <ActivityIndicator size="large" color={tokens.heading} style={{ marginBottom: 16 }} />

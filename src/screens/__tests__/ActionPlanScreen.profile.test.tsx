@@ -13,7 +13,7 @@ jest.mock('../../hooks/usePlanEligibility', () => ({ usePlanEligibility: () => (
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 const mockGenerate = jest.fn();
 const mockRefetch = jest.fn();
-let mockPlan: { plans: unknown[]; loading: boolean; error: string | null };
+let mockPlan: { plans: unknown[]; loading: boolean; error: string | null; listState?: 'reading' | 'ready' | 'failed' };
 jest.mock('../../hooks/useActionPlan', () => ({
   useActionPlan: () => ({ ...mockPlan, tasks: {}, refetch: mockRefetch, updateTaskStatus: jest.fn(), generatePlanForMatch: mockGenerate, isPlanRunning: () => false }),
 }));
@@ -138,5 +138,79 @@ describe('ActionPlanScreen without a company profile', () => {
     const { tree } = await open({ matchId: 'm-1' });
     expect(texts(tree)).not.toContain(PLAN_LIST_RETRY_LABEL);
     expect(mockCard).toHaveBeenCalled();
+  });
+});
+
+// The same rule for the list of plans (found on the way, 2026-12-30): after a read that failed, the empty list said "Ehhez a
+// pályázathoz még nincs akcióterv" with the button that makes one, so a grant with a plan could get a second.
+describe('ActionPlanScreen when the list of plans could not be read', () => {
+  const NO_PLAN_YET = 'Ehhez a pályázathoz még nincs akcióterv';
+  const NO_PLANS = 'Nincs aktív akcióterved';
+  const MAKE = 'Akcióterv készítése';
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    mockGenerate.mockResolvedValue(undefined);
+    Object.assign(mockProfile, { profile: { id: 'bp-1' }, loading: false, failed: false });
+    Object.assign(mockBilling, { isPro: true, isLoading: false });
+    mockPlan = { plans: [], loading: false, error: 'boom', listState: 'failed' };
+  });
+  afterEach(() => { act(() => { mounted.splice(0).forEach((t) => t.unmount()); }); jest.useRealTimers(); });
+
+  it('on a grant: the read is offered again, and no plan can be made from here', async () => {
+    const { tree } = await open({ matchId: 'm-1' });
+    expect(texts(tree)).not.toContain(NO_PLAN_YET);
+    const shown = buttons(tree).map(labelOf);
+    expect(shown).toEqual([PLAN_LIST_RETRY_LABEL]);
+    expect(shown).not.toContain(MAKE);
+    const retry = buttons(tree)[0];
+    expect(retry.props.testID).toBe('action-plan-list-retry');
+    await act(async () => { retry.props.onPress(); });
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(mockGenerate).not.toHaveBeenCalled();
+    expect(mockRefreshProfile).not.toHaveBeenCalled();
+  });
+
+  it('on the plans tab: not "Nincs aktív akcióterved"', async () => {
+    const { tree } = await open({});
+    expect(texts(tree)).not.toContain(NO_PLANS);
+    expect(buttons(tree).map(labelOf)).toEqual([PLAN_LIST_RETRY_LABEL]);
+  });
+
+  it('for a free account too, with no offer of Pro in its place', async () => {
+    mockBilling.isPro = false;
+    const { tree } = await open({ matchId: 'm-1' });
+    expect(buttons(tree).map(labelOf)).toEqual([PLAN_LIST_RETRY_LABEL]);
+    expect(tree.root.findAll((n) => n.props.testID === 'action-plan-about-pro')).toHaveLength(0);
+  });
+
+  it('the list was read and is empty: "no plan yet" and the button that makes one, as before', async () => {
+    mockPlan = { plans: [], loading: false, error: null, listState: 'ready' };
+    const { tree } = await open({ matchId: 'm-1' });
+    expect(texts(tree)).toContain(NO_PLAN_YET);
+    expect(buttons(tree).map(labelOf)).toEqual([MAKE]);
+    expect(texts(tree)).not.toContain(PLAN_LIST_RETRY_LABEL);
+  });
+
+  it('the list was read and is empty, on the plans tab: the sentence and the way to the grants, as before', async () => {
+    mockPlan = { plans: [], loading: false, error: null, listState: 'ready' };
+    const { tree } = await open({});
+    expect(texts(tree)).toContain(NO_PLANS);
+    expect(buttons(tree).map(labelOf)).toEqual(['Pályázatok keresése']);
+  });
+
+  it('a later read that failed leaves a known list alone: another error does not hide the button', async () => {
+    // the hook keeps 'ready' once the list was read; an error then is a step's or a making's own
+    mockPlan = { plans: [], loading: false, error: 'boom', listState: 'ready' };
+    const { tree } = await open({ matchId: 'm-1' });
+    expect(texts(tree)).toContain(NO_PLAN_YET);
+    expect(buttons(tree).map(labelOf)).toEqual([MAKE]);
+  });
+
+  it('plans in hand are shown whatever the state says', async () => {
+    mockPlan = { plans: [{ id: 'p-1', match_id: 'm-1', title: 'Terv' }], loading: false, error: 'boom', listState: 'failed' };
+    const { tree } = await open({ matchId: 'm-1' });
+    expect(mockCard).toHaveBeenCalled();
+    expect(texts(tree)).not.toContain(PLAN_LIST_RETRY_LABEL);
   });
 });
