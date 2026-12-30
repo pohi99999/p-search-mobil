@@ -96,11 +96,11 @@ export async function handler(req: Request): Promise<Response> {
       );
     }
 
-    // Pro-kapu (owner döntés 2026-09-12): a Copilot akcióterv a Pro csomag része.
+    // Pro-kapu (owner döntés 2026-09-12): az akcióterv a Pro csomag része. One name since 2026-12-30: "Akcióterv".
     const tier = await getSubscriptionTier(supabaseClient, user.id);
     if (!isPro(tier)) {
       return new Response(
-        JSON.stringify({ error: 'A Copilot akcióterv a Pro csomag része. Válts Pro-ra a használatához.', code: 'pro_required' }),
+        JSON.stringify({ error: 'Az akcióterv a Pro csomag része. Válts Pro-ra a használatához.', code: 'pro_required' }),
         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       );
     }
