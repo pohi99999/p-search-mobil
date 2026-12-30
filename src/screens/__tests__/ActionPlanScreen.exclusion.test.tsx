@@ -6,6 +6,7 @@ import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActionPlanScreen } from '../ActionPlanScreen';
 import { MAX_ACTION_FONT_SCALE } from '../../components/detail/EligibilityPanel';
+import { SCREEN_TITLES } from '../../config/screenTitles';
 import { saveEligibilityAnswers } from '../../lib/eligibilityData';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 import type { BusinessProfile } from '../../types/database';
@@ -126,7 +127,9 @@ describe('a saved plan of a call that rules the company out', () => {
   it("the page title stops growing before it pushes the Copilot button off a 320 px screen", async () => {
     await open(ZALA, 'm1');
     const title = tree.root.findAll((n) => n.props.role === 'heading' && n.props['aria-level'] === 1 && n.props.maxFontSizeMultiplier)[0];
-    expect(strings(title)).toBe('Pályázati felkészülés');
+    // the screen is named as the button that opens it ("Akcióterv megnyitása") and as its browser title
+    expect(strings(title)).toBe('Akcióterv');
+    expect(SCREEN_TITLES.ActionPlan.startsWith('Akcióterv')).toBe(true);
     expect(title.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.5);
   });
 

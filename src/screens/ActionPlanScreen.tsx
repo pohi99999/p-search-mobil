@@ -233,8 +233,9 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        {/* Above this "felkészülés" is wider than the room between the icons at 320 px, and pushed the Copilot off it. */}
-        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Pályázati felkészülés</Text>
+        {/* The screen carries the feature's one name (owner, 2026-12-30), as the button that opens it and the browser title.
+            The cap is from the longer title it had ("Pályázati felkészülés"), which pushed the Copilot off a 320 px screen. */}
+        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Akcióterv</Text>
         <IconButton
           icon="refresh"
           size={24}
