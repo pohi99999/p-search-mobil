@@ -9,6 +9,8 @@ interface Props {
   next: NextPlanStep;
   /** Opens the plan the step is in. */
   onOpen: () => void;
+  /** Between two match cards (under the first match) instead of at the list's top: the cards' own distance on both sides. */
+  between?: boolean;
 }
 
 /**
@@ -24,13 +26,13 @@ export const SHORT_WINDOW_HEIGHT = 640;
  * In a short window the grant's line is left out and the card is tighter: the step itself is never cut for room
  * (Marveen 15081). The spoken name keeps the grant.
  */
-export function NextStepCard({ next, onOpen }: Props) {
+export function NextStepCard({ next, onOpen, between = false }: Props) {
   const short = useWindowDimensions().height < SHORT_WINDOW_HEIGHT;
   return (
     <TouchableRipple
       onPress={onOpen}
       borderless
-      style={[styles.card, short && styles.cardShort]}
+      style={[styles.card, short && styles.cardShort, between && styles.cardBetween]}
       accessibilityRole="button"
       accessibilityLabel={nextPlanStepSpoken(next)}
       testID="home-next-step"
@@ -85,6 +87,11 @@ const styles = StyleSheet.create({
   cardShort: {
     marginTop: 8,
     paddingVertical: 8,
+  },
+  // A match card has 6 px above and below it (MatchCard): with the same, the three cards are 12 px apart.
+  cardBetween: {
+    marginTop: 6,
+    marginBottom: 6,
   },
   row: {
     flexDirection: 'row',

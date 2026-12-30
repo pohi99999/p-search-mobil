@@ -181,8 +181,10 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   };
   // vc23 (Lumen L3): the first cards come in one after the other; the rest (and the stale ones) appear as they are,
   // so scrolling a long list never waits for an entrance.
-  const renderItem = ({ item, index }: { item: MatchWithGrant; index: number }) =>
-    index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
+  const renderItem = ({ item, index }: { item: MatchWithGrant; index: number }) => {
+    const row = index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
+    return item.id === stepUnderId ? <>{row}{stepCard}</> : row;
+  };
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
   // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `counted` and `freshShown`.
@@ -238,17 +240,27 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
     matchCount: fitting.length,
     nearestDays: nearestDeadlineDays(fitting),
   });
-  // P3: only a plan of a grant that is on the list now (not a hidden one's), and nothing while a search runs: its
+  // P3: only a plan of a grant that is on the list now (not a hidden one's, nor of one the company is surely excluded
+  // from: that one stays at the list's end, but it is nothing to go on with), and nothing while a search runs: its
   // funnel is the top of the screen then.
-  const nextStep = searching ? null : nextPlanStep(plans, planTasks, visible);
+  const nextStep = searching ? null : nextPlanStep(plans, planTasks, visible.filter((m) => !m.exclusion_reason));
+  // Beside the trial's countdown card the step's card stands under the first match drawn, not above the list: the two
+  // cards together pushed the first match's title under the tab bar on a phone (Ellenőr 15137: by 73 to 131 px at
+  // 360x588, 360x640 and 390x664). So the first match is where it is without a plan. With no match drawn (the earlier
+  // ones closed) there is no title to push, and it stays in the header.
+  const stepUnderId = nextStep && countdownCard
+    ? (fresh.find((m) => !isHidden(m)) ?? (staleExpanded ? stale.find((m) => !isHidden(m)) : undefined))?.id
+    : undefined;
+  const stepCard = nextStep ? (
+    <NextStepCard
+      next={nextStep}
+      between={stepUnderId !== undefined}
+      onOpen={() => navigation.navigate('ActionPlan', { matchId: nextStep.matchId, deadline: nextStep.deadline })}
+    />
+  ) : null;
   const listHeader = (
     <View testID="home-list-header">
-      {nextStep ? (
-        <NextStepCard
-          next={nextStep}
-          onOpen={() => navigation.navigate('ActionPlan', { matchId: nextStep.matchId, deadline: nextStep.deadline })}
-        />
-      ) : null}
+      {stepUnderId ? null : stepCard}
       {countdownCard ? (
         <TrialCountdownCard countdown={countdownCard} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
       ) : null}
@@ -274,7 +286,10 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       {stale.length === 0 ? null : (
         <CollapsedSection label={staleSectionLabel(stale.length)} expanded={staleExpanded} onToggle={() => setStaleOpen(!staleExpanded)} testID="home-stale">
           {stale.map((item, i) => (
-            <React.Fragment key={item.id}>{renderCard(item, fresh.length + i)}</React.Fragment>
+            <React.Fragment key={item.id}>
+              {renderCard(item, fresh.length + i)}
+              {item.id === stepUnderId ? stepCard : null}
+            </React.Fragment>
           ))}
         </CollapsedSection>
       )}

@@ -25,9 +25,9 @@ const window = (height: number) =>
 beforeEach(() => { window(800); });
 afterEach(() => { jest.restoreAllMocks(); });
 
-const render = (next: NextPlanStep, onOpen = jest.fn()) => {
+const render = (next: NextPlanStep, onOpen = jest.fn(), between = false) => {
   let t!: renderer.ReactTestRenderer;
-  act(() => { t = renderer.create(<PaperProvider><NextStepCard next={next} onOpen={onOpen} /></PaperProvider>); });
+  act(() => { t = renderer.create(<PaperProvider><NextStepCard next={next} onOpen={onOpen} between={between} /></PaperProvider>); });
   const text = (id: string) => t.root.findAll((n) => n.props.testID === id && typeof n.type === 'string').map((n) => n.props.children);
   const card = t.root.findAll((n) => n.props.testID === 'home-next-step' && typeof n.props.onPress === 'function')[0];
   return { t, text, card, onOpen };
@@ -77,6 +77,22 @@ describe('NextStepCard', () => {
     act(() => { card.props.onPress(); });
     expect(onOpen).toHaveBeenCalledTimes(1);
     act(() => t.unmount());
+  });
+
+  // Round 2026-12-30 (Marveen 15139): beside the trial's countdown card it stands between the first two matches.
+  it('between two matches it keeps the cards\' own distance on both sides (6 + 6 px), in a short window too; at the top it has none below', () => {
+    const margins = (height: number, between: boolean) => {
+      window(height);
+      const { t } = render(NEXT, jest.fn(), between);
+      const outer = t.root.findAll((n) => n.props.testID === 'home-next-step' && typeof n.type === 'string')[0];
+      const box = StyleSheet.flatten(outer.props.style);
+      act(() => t.unmount());
+      return [box.marginTop, box.marginBottom ?? 0];
+    };
+    expect(margins(800, true)).toEqual([6, 6]);
+    expect(margins(588, true)).toEqual([6, 6]);
+    expect(margins(800, false)).toEqual([12, 0]);
+    expect(margins(588, false)).toEqual([8, 0]);
   });
 
   it('the day and the grant stand under the row of the arrow, at the whole width of the card', () => {
