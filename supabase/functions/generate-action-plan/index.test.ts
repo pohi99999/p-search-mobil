@@ -19,6 +19,7 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
   const prompts: string[] = [];
   let tasks: Task[] = [];
   let markdown = '';
+  let planTitle = '';
   const rows: Record<string, unknown[]> = {
     profiles: [{ id: USER, subscription_tier: 'pro', trial_ends_at: null }],
     business_profiles: [{ id: 'b1', user_id: USER, company_name: 'Minta Kft.', yearly_revenue: o.revenue ?? 5_000_000 }],
@@ -41,6 +42,7 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
     const table = url.pathname.split('/').pop()!;
     if (init?.method === 'POST' && table === 'action_plans') {
       markdown = body[0].ai_context.markdown_plan;
+      planTitle = body[0].title;
       return Promise.resolve(json(body.map((r: object, i: number) => ({ id: `p${i}`, ...r })), 201));
     }
     if (init?.method === 'POST' && table === 'action_tasks') {
@@ -58,7 +60,7 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
       body: JSON.stringify({ business_profile_id: 'b1', ...(o.match === false ? {} : { match_id: 'm1' }) }),
     }));
     await res.text();
-    return { status: res.status, prompts, tasks, markdown, titles: tasks.map((t) => t.title) };
+    return { status: res.status, prompts, tasks, markdown, planTitle, titles: tasks.map((t) => t.title) };
   } finally {
     globalThis.fetch = real.fetch;
     for (const [k, v] of real.env) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
@@ -78,6 +80,15 @@ Deno.test("the model gets the check for this company, and the check's own words 
   assertStringIncludes(r.prompts[0], 'A fenti ellenőrzésnek soha ne mondj ellent.');
   assertEquals(r.markdown, CLEAN);
   assertEquals((await plan([CLEAN], { revenue: 90_000_000 })).titles[0], 'Nézd át a jogosultsági feltételeket', 'the own figure decides');
+});
+
+// Owner's decision of 2026-12-30: the feature has one name, "Akcióterv". The saved title carried "Felkészülési Terv".
+Deno.test('the saved plan is titled with the one name: the grant and "Akcióterv", or "Pályázati akcióterv" without a grant', async () => {
+  const withGrant = await plan([CLEAN]);
+  assertEquals([withGrant.status, withGrant.planTitle], [200, 'GINOP Plusz 2.1.3 - Akcióterv']);
+  const none = await plan([CLEAN], { match: false });
+  assertEquals([none.status, none.planTitle], [200, 'Pályázati akcióterv']);
+  for (const t of [withGrant.planTitle, none.planTitle]) assertEquals(/felkészülési/i.test(t), false);
 });
 
 Deno.test('the plan is timed to the window that counts now, and without windows to the one deadline', async () => {

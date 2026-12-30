@@ -152,11 +152,13 @@ export async function handler(req: Request): Promise<Response> {
     // 4. Modellhívások párhuzamosan
     const aiResults = await Promise.all(
       matchesData.map(async (matchItem: any) => {
-        let grantTitle = "Pályázati Felkészülési Terv";
+        // The saved title carries the feature's one name, "Akcióterv" (owner, 2026-12-30). Plans saved before keep theirs;
+        // the app shows those under the one name too (src/lib/planTitle.ts).
+        let grantTitle = "Pályázati akcióterv";
         let grantData = null;
 
         if (matchItem?.grants) {
-          grantTitle = `${matchItem.grants.title} - Felkészülési Terv`;
+          grantTitle = `${matchItem.grants.title} - Akcióterv`;
           grantData = withGrantWindow(matchItem.grants, windows);
         }
 
