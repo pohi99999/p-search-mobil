@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
+import { setStoredMatchFeedback, resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
+import { useActionPlan } from '../../hooks/useActionPlan';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SideMenu, SideMenuLayout } from '../../components/SideMenu';
 
@@ -149,6 +151,17 @@ jest.mock('../../utils/logger', () => ({
     warn: jest.fn(),
   },
 }));
+// The billing state as the app's own default gives it, with what a test puts over it (a trial's end).
+let mockBillingOver: object = {};
+jest.mock('../../context/BillingContext', () => {
+  const actual = jest.requireActual('../../context/BillingContext');
+  return { ...actual, useBilling: () => ({ ...actual.useBilling(), ...mockBillingOver }) };
+});
+
+// Round 2026-12-29 (P3): the plans as the plan hook hands them; none by default. The card has its own test.
+let mockPlanData: { plans: any[]; tasks: Record<string, any[]>; refreshQuietly: jest.Mock } = { plans: [], tasks: {}, refreshQuietly: jest.fn() };
+jest.mock('../../hooks/useActionPlan', () => ({ useActionPlan: jest.fn(() => mockPlanData) }));
+jest.mock('../../components/home/NextStepCard', () => ({ NextStepCard: 'NextStepCard' }));
 jest.mock('../../lib/supabase', () => ({
     supabase: {}
 }));
@@ -439,6 +452,190 @@ describe('HomeScreen', () => {
     const root = renderScreen();
     expect(root.root.findAll((n) => n.type === 'AnimatedFAB' || n.type === 'FAB')).toHaveLength(0);
     expect(root.root.findByType('HomeTopBar').props.onSearch).toEqual(expect.any(Function));
+  });
+
+  // Round 2026-12-29 (P3): the step to do next stands above everything else on the list; one press opens its plan.
+  describe('the next step of a plan', () => {
+    const far = '2099-03-01T10:00:00Z';
+    const withPlan = (over: object = {}, steps = [{ id: 'a', status: 'done', order_index: 0, title: 'Első' }, { id: 'b', status: 'todo', order_index: 1, title: 'Kérj be három árajánlatot', due_date: '2099-01-04' }]) => {
+      mockPlanData = { plans: [{ id: 'p1', match_id: '1' }], tasks: { p1: steps }, refreshQuietly: jest.fn() };
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, profile: { id: 'bp-1', company_name: 'Test' }, matches: [{ id: '1', status: 'new', grants: { title: 'Eszközbeszerzés', deadline: far } }], ...over });
+      const root = renderScreen();
+      const list = root.root.findAllByType('FlatList')[0];
+      const parts = list ? ([] as any[]).concat(list.props.ListHeaderComponent.props.children).filter(Boolean) : [];
+      return { root, parts, card: parts.find((p: any) => p.type === 'NextStepCard') };
+    };
+    afterEach(() => { mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() }; });
+
+    it('is the first thing in the list header, above the search\'s numbers, and reads the plans of this company', () => {
+      mockHomeStatus.freshness = { updatedAt: '2026-12-10T09:00:00Z', openCount: 63 };
+      const { parts, card } = withPlan();
+      mockHomeStatus.freshness = null;
+      expect(parts.slice(0, 3).map((x: any) => x.type)).toEqual(['NextStepCard', 'SearchFunnel', 'HomeStatusLine']);
+      expect(card.props.next).toMatchObject({ matchId: '1', step: 'Kérj be három árajánlatot', grantTitle: 'Eszközbeszerzés', left: 1, total: 2 });
+      expect(card.props.next.due.label).toMatch(/^Határidő: 2099\. 01\. 04\./);
+      expect(card.props.between).toBe(false);
+      expect((useActionPlan as jest.Mock).mock.calls.at(-1)).toEqual(['bp-1']);
+    });
+
+    it('one press opens the plan of that grant, with the grant\'s deadline, and asks for no new plan', () => {
+      const { card } = withPlan();
+      act(() => { card.props.onOpen(); });
+      expect(mockNavigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: '1', deadline: far });
+    });
+
+    it('no card without a plan, with every step done, for a hidden grant, or while a search runs', () => {
+      mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() };
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', status: 'new', grants: { title: 'K', deadline: far } }] });
+      const none = ([] as any[]).concat(renderScreen().root.findByType('FlatList').props.ListHeaderComponent.props.children).filter(Boolean);
+      expect(none.map((p: any) => p.type)).not.toContain('NextStepCard');
+      expect(withPlan({}, [{ id: 'a', status: 'done', order_index: 0, title: 'Első' }]).card).toBeUndefined();
+      expect(withPlan({ matches: [{ id: '1', status: 'new', feedback: 'not_relevant', grants: { title: 'K', deadline: far } }] }).card).toBeUndefined();
+      expect(withPlan({ searching: true }).card).toBeUndefined();
+      expect(withPlan().card).toBeDefined();
+    });
+
+    // Marveen 15139 (the Ellenőr saw it in the code): a grant the company is surely excluded from stays on the list, at
+    // its end, but its plan is no next step.
+    it('no card for the plan of an excluded grant; the plan of a match from an earlier search keeps it', () => {
+      expect(withPlan({ matches: [{ id: '1', status: 'new', exclusion_reason: 'Kizáró ok: cégméret', grants: { title: 'K', deadline: far } }] }).card).toBeUndefined();
+      expect(withPlan({ matches: [{ id: '1', status: 'stale', grants: { title: 'K', deadline: far } }] }).card).toBeDefined();
+    });
+
+    // Ellenőr 15137, Marveen 15139: with the trial's countdown card above it, the plan's card pushed the first match's
+    // title under the tab bar on a phone. Beside the countdown card it stands under the first match instead, so the
+    // first match is where it is without a plan.
+    describe('beside the trial\'s countdown card', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const two = [
+        { id: '1', status: 'new', grants: { title: 'Eszközbeszerzés', deadline: far } },
+        { id: '2', status: 'new', grants: { title: 'Második', deadline: far } },
+      ];
+      const typeOf = (x: any) => (typeof x.type === 'string' ? x.type : x.type.name);
+      /** Where the two cards are: the header's parts, and for each list row whether the plan's card is in it. */
+      const placed = (endsIn: number | null, over: object = {}, subscribed = false) => {
+        mockBillingOver = endsIn === null ? {} : { trial: { endsAt: new Date(Date.now() + endsIn) }, subscribed };
+        const { root, parts } = withPlan({ matches: two, ...over });
+        const list = root.root.findAllByType('FlatList')[0];
+        const rows = list.props.data.map((item: any, index: number) => {
+          const row = list.props.renderItem({ item, index });
+          const cards = findEls(row, (e) => e.type === 'NextStepCard');
+          // the plan's card comes after the match's own card in the row, never before it
+          const order = findEls(row, (e) => e.type === 'NextStepCard' || (e.props.item !== undefined && typeof e.props.onPress === 'function')).map((e) => (e.type === 'NextStepCard' ? 'step' : 'match'));
+          return { id: item.id, steps: cards.length, order, card: cards[0] };
+        });
+        let footer: any = null;
+        if (list.props.ListFooterComponent) act(() => { footer = renderer.create(list.props.ListFooterComponent); });
+        return { header: parts.map(typeOf), rows, footer, list };
+      };
+      afterEach(() => { mockBillingOver = {}; });
+
+      it('two days left, and two days after the end: the countdown card leads the header, the plan\'s card is under the first match', () => {
+        for (const endsIn of [2 * DAY, -2 * DAY]) {
+          const { header, rows } = placed(endsIn);
+          expect(header[0]).toBe('TrialCountdownCard');
+          expect(header).not.toContain('NextStepCard');
+          expect(rows.map((r: any) => [r.id, r.steps])).toEqual([['1', 1], ['2', 0]]);
+          expect(rows[0].order).toEqual(['match', 'step']);
+        }
+      });
+
+      it('under the first match it is the same card: the same step, and one press opens the same plan', () => {
+        const { rows } = placed(2 * DAY);
+        expect(rows[0].card.props.next).toMatchObject({ matchId: '1', step: 'Kérj be három árajánlatot' });
+        // among the match cards it takes their distance; at the list's top it does not (the card's own test has the numbers)
+        expect(rows[0].card.props.between).toBe(true);
+        act(() => { rows[0].card.props.onOpen(); });
+        expect(mockNavigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: '1', deadline: far });
+      });
+
+      it('the calm days, a month after the end, a subscriber and no trial: the plan\'s card leads the header, no row has it', () => {
+        for (const { header, rows } of [placed(10 * DAY), placed(-30 * DAY), placed(2 * DAY, {}, true), placed(null)]) {
+          expect(header[0]).toBe('NextStepCard');
+          expect(header).not.toContain('TrialCountdownCard');
+          expect(rows.map((r: any) => r.steps)).toEqual([0, 0]);
+        }
+      });
+
+      it('in the deadline order too: under the first card of the timeline, whichever match that is', () => {
+        const later = [
+          { id: '1', status: 'new', grants: { title: 'Eszközbeszerzés', deadline: '2099-06-01T10:00:00Z' } },
+          { id: '2', status: 'new', grants: { title: 'Második', deadline: far } },
+        ];
+        mockBillingOver = { trial: { endsAt: new Date(Date.now() + 2 * DAY) }, subscribed: false };
+        const { root } = withPlan({ matches: later });
+        const controls = findEls(root.root.findAllByType('FlatList')[0].props.ListHeaderComponent, (e) => typeof e.props.onSort === 'function')[0];
+        act(() => { controls.props.onSort('deadline'); });
+        const list = root.root.findAllByType('FlatList')[0];
+        const ids = list.props.data.map((m: any) => m.id);
+        expect(ids).toEqual(['2', '1']);
+        const steps = ids.map((_: string, index: number) => findEls(list.props.renderItem({ item: list.props.data[index], index }), (e) => e.type === 'NextStepCard').length);
+        expect(steps).toEqual([1, 0]);
+      });
+
+      // Ellenőr (3861): a match hidden just now keeps its place as a short undo row; the card is not hung on that row.
+      it('the first row is a match hidden just now: the card stands under the first match that is still a card', () => {
+        const three = [...two, { id: '3', status: 'new', grants: { title: 'Harmadik', deadline: far } }];
+        mockBillingOver = { trial: { endsAt: new Date(Date.now() + 2 * DAY) }, subscribed: false };
+        // the plan is of the second match, so hiding the first one does not take the card away
+        mockPlanData = { plans: [{ id: 'p2', match_id: '2' }], tasks: { p2: [{ id: 'b', status: 'todo', order_index: 0, title: 'Kérj be három árajánlatot', due_date: '2099-01-04' }] }, refreshQuietly: jest.fn() };
+        (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, profile: { id: 'bp-1', company_name: 'Test' }, matches: three });
+        const root = renderScreen();
+        const where = () => {
+          const list = root.root.findAllByType('FlatList')[0];
+          return list.props.data.map((item: any, index: number) => [item.id, findEls(list.props.renderItem({ item, index }), (e) => e.type === 'NextStepCard').length]);
+        };
+        try {
+          expect(where()).toEqual([['1', 1], ['2', 0], ['3', 0]]);
+          act(() => { setStoredMatchFeedback('1', 'not_relevant'); });
+          // the hidden one is still the first row, as an undo row
+          expect(where()).toEqual([['1', 0], ['2', 1], ['3', 0]]);
+        } finally {
+          act(() => { resetMatchFeedbackStoreForTest(); });
+        }
+      });
+
+      it('only matches of an earlier search: under the first of them, in their open section', () => {
+        const stale = [
+          { id: '1', status: 'stale', grants: { title: 'Eszközbeszerzés', deadline: far } },
+          { id: '2', status: 'stale', grants: { title: 'Második', deadline: far } },
+        ];
+        const { header, rows, footer } = placed(2 * DAY, { matches: stale });
+        expect(header).not.toContain('NextStepCard');
+        expect(rows).toEqual([]);
+        const inFooter = footer.root.findAll((n: any) => n.type === 'NextStepCard' || n.type === 'MatchCard').map((n: any) => (n.type === 'NextStepCard' ? 'step' : n.props.item.id));
+        expect(inFooter).toEqual(['1', 'step', '2']);
+      });
+
+      it('no match drawn to stand under (the earlier ones closed): it stays where it was, at the top of the header', () => {
+        const stale = [{ id: '1', status: 'stale', grants: { title: 'Eszközbeszerzés', deadline: far } }];
+        mockBillingOver = { trial: { endsAt: new Date(Date.now() + 2 * DAY) }, subscribed: false };
+        const { root } = withPlan({ matches: stale });
+        const list = () => root.root.findAllByType('FlatList')[0];
+        let footer: any;
+        act(() => { footer = renderer.create(list().props.ListFooterComponent); });
+        act(() => { footer.root.findByProps({ testID: 'home-stale-toggle' }).props.onPress(); });
+        const header = ([] as any[]).concat(list().props.ListHeaderComponent.props.children).filter(Boolean).map(typeOf);
+        expect(header.slice(0, 2)).toEqual(['NextStepCard', 'TrialCountdownCard']);
+        act(() => { footer = renderer.create(list().props.ListFooterComponent); });
+        expect(footer.root.findAll((n: any) => n.type === 'NextStepCard')).toEqual([]);
+      });
+    });
+
+    it('the plans are read again when the screen comes back to the front, and the listener is taken off with the screen', () => {
+      const off = jest.fn();
+      const addListener = jest.fn((_event: string, _cb: () => void) => off);
+      mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() };
+      (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, matches: [{ id: '1', grants: {} }] });
+      let root: any;
+      act(() => { root = renderer.create(<HomeScreen navigation={{ ...mockNavigation, addListener }} />); });
+      expect(addListener.mock.calls.map((c) => c[0])).toEqual(['focus']);
+      expect(mockPlanData.refreshQuietly).not.toHaveBeenCalled();
+      act(() => { addListener.mock.calls[0][1](); });
+      expect(mockPlanData.refreshQuietly).toHaveBeenCalledTimes(1);
+      act(() => { root.unmount(); });
+      expect(off).toHaveBeenCalledTimes(1);
+    });
   });
 
   // Round 12-10 (A4): everything above the cards scrolls with the list (Péter's test 2026-11-07), the funnel first.

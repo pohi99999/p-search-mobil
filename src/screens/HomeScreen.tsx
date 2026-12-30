@@ -40,6 +40,9 @@ import { GrantDetailView } from './GrantDetailScreen';
 import { useBilling } from '../context/BillingContext';
 import { trialCountdown } from '../lib/trialCountdown';
 import { TrialCountdownCard } from '../components/TrialCountdownCard';
+import { useActionPlan } from '../hooks/useActionPlan';
+import { nextPlanStep } from '../lib/nextPlanStep';
+import { NextStepCard } from '../components/home/NextStepCard';
 
 /** Card 4762e3d7: the collapsed section of the matches an earlier search found. */
 export const staleSectionLabel = (n: number) => `Korábbi találatok (${n})`;
@@ -104,6 +107,11 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   // Round 11-21 (#2, #4): the matches since the previous visit, and how fresh the grant list is. The freshness is read
   // again whenever the match list changes (a reload or a finished search).
   const { previousVisit, freshness } = useHomeStatus(profile?.user_id, matches);
+
+  // Round 2026-12-29 (P3): the plans and their steps, as the plan screen reads them, for the step to do next. Read
+  // again quietly when the screen comes back to the front: a step ticked on the plan screen changes which one is next.
+  const { plans, tasks: planTasks, refreshQuietly: rereadPlans } = useActionPlan(profile?.id);
+  useEffect(() => navigation.addListener?.('focus', () => { void rereadPlans(); }), [navigation, rereadPlans]);
   const testerDays = useTesterDays(showTesterProgress());
 
   // Card [D]: which empty state; while a search runs the funnel stands in its place (A4).
@@ -173,8 +181,10 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   };
   // vc23 (Lumen L3): the first cards come in one after the other; the rest (and the stale ones) appear as they are,
   // so scrolling a long list never waits for an entrance.
-  const renderItem = ({ item, index }: { item: MatchWithGrant; index: number }) =>
-    index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
+  const renderItem = ({ item, index }: { item: MatchWithGrant; index: number }) => {
+    const row = index <= APPEAR_MAX_STEPS ? <AppearIn index={index}>{renderTimelineItem(item, index)}</AppearIn> : renderTimelineItem(item, index);
+    return item.id === stepUnderId ? <>{row}{stepCard}</> : row;
+  };
 
   // Card 4762e3d7: the stale matches go under one collapsed header below the fresh ones; their rank continues the list.
   // `fresh` and `stale` are what is drawn (with the undo rows); the numbers come from `counted` and `freshShown`.
@@ -230,8 +240,27 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
     matchCount: fitting.length,
     nearestDays: nearestDeadlineDays(fitting),
   });
+  // P3: only a plan of a grant that is on the list now (not a hidden one's, nor of one the company is surely excluded
+  // from: that one stays at the list's end, but it is nothing to go on with), and nothing while a search runs: its
+  // funnel is the top of the screen then.
+  const nextStep = searching ? null : nextPlanStep(plans, planTasks, visible.filter((m) => !m.exclusion_reason));
+  // Beside the trial's countdown card the step's card stands under the first match drawn, not above the list: the two
+  // cards together pushed the first match's title under the tab bar on a phone (Ellenőr 15137: by 73 to 131 px at
+  // 360x588, 360x640 and 390x664). So the first match is where it is without a plan. With no match drawn (the earlier
+  // ones closed) there is no title to push, and it stays in the header.
+  const stepUnderId = nextStep && countdownCard
+    ? (fresh.find((m) => !isHidden(m)) ?? (staleExpanded ? stale.find((m) => !isHidden(m)) : undefined))?.id
+    : undefined;
+  const stepCard = nextStep ? (
+    <NextStepCard
+      next={nextStep}
+      between={stepUnderId !== undefined}
+      onOpen={() => navigation.navigate('ActionPlan', { matchId: nextStep.matchId, deadline: nextStep.deadline })}
+    />
+  ) : null;
   const listHeader = (
     <View testID="home-list-header">
+      {stepUnderId ? null : stepCard}
       {countdownCard ? (
         <TrialCountdownCard countdown={countdownCard} onPro={() => navigation.navigate('Paywall', { source: 'trial_countdown' })} />
       ) : null}
@@ -257,7 +286,10 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
       {stale.length === 0 ? null : (
         <CollapsedSection label={staleSectionLabel(stale.length)} expanded={staleExpanded} onToggle={() => setStaleOpen(!staleExpanded)} testID="home-stale">
           {stale.map((item, i) => (
-            <React.Fragment key={item.id}>{renderCard(item, fresh.length + i)}</React.Fragment>
+            <React.Fragment key={item.id}>
+              {renderCard(item, fresh.length + i)}
+              {item.id === stepUnderId ? stepCard : null}
+            </React.Fragment>
           ))}
         </CollapsedSection>
       )}
