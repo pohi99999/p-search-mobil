@@ -215,6 +215,80 @@ describe('ProfileContext', () => {
     expect(getContext().loading).toBe(false);
   });
 
+  // Round 2026-12-30 (Marveen 15144): a failed read gave a null profile with no sign of the failure, and the grant
+  // page took it for an account without a company (and offered Pro to one with a plan).
+  describe('says when the read failed', () => {
+    const signedIn = () => mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'user-123' } } } });
+
+    it('an error from the database, and a thrown one: failed, with no profile', async () => {
+      signedIn();
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
+      const first = await renderProvider();
+      expect([first.getContext().profile, first.getContext().loading, first.getContext().failed]).toEqual([null, false, true]);
+
+      clearProfileCache();
+      mockMaybeSingle.mockRejectedValueOnce(new Error('Database exception'));
+      const second = await renderProvider();
+      expect([second.getContext().profile, second.getContext().loading, second.getContext().failed]).toEqual([null, false, true]);
+    });
+
+    it('a good read, an account without a company, and no session: not failed', async () => {
+      signedIn();
+      mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'profile-v1' }, error: null });
+      expect((await renderProvider()).getContext().failed).toBe(false);
+
+      clearProfileCache();
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const none = await renderProvider();
+      expect([none.getContext().profile, none.getContext().failed]).toEqual([null, false]);
+
+      clearProfileCache();
+      mockGetSession.mockResolvedValue({ data: { session: null } });
+      const out = await renderProvider();
+      expect([out.getContext().profile, out.getContext().failed]).toEqual([null, false]);
+    });
+
+    it('reading again after a failure: failed is gone with the profile there, and back if the read fails again', async () => {
+      signedIn();
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
+      const { getContext } = await renderProvider();
+      expect(getContext().failed).toBe(true);
+
+      mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'profile-v1' }, error: null });
+      await act(async () => { await getContext().refreshProfile(); });
+      expect([getContext().profile, getContext().failed]).toEqual([{ id: 'profile-v1' }, false]);
+
+      // the profile it had stays, and the failure is still said
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
+      await act(async () => { await getContext().refreshProfile(); });
+      expect([getContext().profile, getContext().failed]).toEqual([{ id: 'profile-v1' }, true]);
+    });
+
+    it('a second reader waiting for the same failed read hears of it too', async () => {
+      signedIn();
+      let fail: (v: unknown) => void = () => undefined;
+      mockMaybeSingle.mockReturnValueOnce(new Promise((resolve) => { fail = resolve; }));
+      const seen: any[] = [];
+      const Reader = ({ n }: { n: number }) => { seen[n] = useProfile(); return null; };
+      await act(async () => {
+        renderer.create(<ProfileProvider><Reader n={0} /></ProfileProvider>);
+        renderer.create(<ProfileProvider><Reader n={1} /></ProfileProvider>);
+      });
+      await act(async () => { fail({ data: null, error: { message: 'Network request failed' } }); });
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+      expect(seen.map((c) => [c.profile, c.loading, c.failed])).toEqual([[null, false, true], [null, false, true]]);
+    });
+
+    it('a profile set by hand (a saved company, a sign-out) is not a failed read', async () => {
+      signedIn();
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });
+      const { getContext } = await renderProvider();
+      expect(getContext().failed).toBe(true);
+      await act(async () => { getContext().setProfile({ id: 'saved' } as any); });
+      expect([getContext().profile, getContext().failed]).toEqual([{ id: 'saved' }, false]);
+    });
+  });
+
   it('a failed first read is not cached: the next provider reads again and gets the profile', async () => {
     mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'user-123' } } } });
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'Network request failed' } });

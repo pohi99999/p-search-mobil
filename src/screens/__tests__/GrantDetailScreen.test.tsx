@@ -403,6 +403,68 @@ describe('GrantDetailScreen (card [B])', () => {
         expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-upgrade']);
       });
 
+      // Marveen 15144 (the Ellenőr measured it on #449): with the company's own read failed, the profile is null as
+      // for an account without a company, and an account with a plan saw "Pro-ra váltok".
+      describe('the company\'s own read failed', () => {
+        const refreshProfile = jest.fn();
+        const refetch = jest.fn();
+        beforeEach(() => {
+          refreshProfile.mockClear(); refetch.mockClear();
+          (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: false, failed: true, refreshProfile });
+          // without a company's id the plan hook reads nothing and says so
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'reading', refetch });
+        });
+
+        it('neither the plan nor Pro is offered; the retry reads the company again, not the list of plans', async () => {
+          const { tree, text, byTestId, navigation } = await renderScreen(makeMatch());
+          expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
+          expect(offered(tree)).toBe(false);
+          expect(text).toContain(PLAN_LIST_RETRY_LABEL);
+          for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Akcióterv készítése', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+          await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
+          expect(refreshProfile).toHaveBeenCalledTimes(1);
+          expect(refetch).not.toHaveBeenCalled();
+          expect(navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('the free trial is not offered in its place either', async () => {
+          (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: true } });
+          const { tree, text } = await renderScreen(makeMatch());
+          expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
+          expect(text).not.toContain(TRY_PRO_LABEL);
+          expect(offered(tree)).toBe(false);
+        });
+
+        it('while the company is read again the place is held', async () => {
+          (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: true, failed: true, refreshProfile });
+          const { tree } = await renderScreen(makeMatch());
+          expect(shown(tree)).toEqual(['grant-detail-plan-reading']);
+          expect(offered(tree)).toBe(false);
+        });
+
+        it('a failed refresh of a company that is there changes nothing: the list of plans decides, and its retry is its own', async () => {
+          (useProfile as jest.Mock).mockReturnValue({ profile: PROFILE, loading: false, failed: true, refreshProfile });
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready', refetch });
+          expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan']);
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready', refetch });
+          expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-upgrade']);
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'failed', refetch });
+          const { byTestId } = await renderScreen(makeMatch());
+          await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
+          expect(refetch).toHaveBeenCalledTimes(1);
+          expect(refreshProfile).not.toHaveBeenCalled();
+        });
+
+        it('a Pro account is led to the plan screen as before, and a closed grant has nothing to wait for', async () => {
+          (useBilling as jest.Mock).mockReturnValue({ isPro: true });
+          expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan']);
+          (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: false } });
+          const closed = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
+          expect(shown(closed.tree)).toEqual([]);
+          expect(closed.text).toContain('Ez a kiírás lezárult');
+        });
+      });
+
       it('a Pro account is led to the plan screen as before', async () => {
         (useBilling as jest.Mock).mockReturnValue({ isPro: true });
         for (const listState of ['reading', 'failed']) {
