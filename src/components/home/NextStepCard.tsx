@@ -24,7 +24,7 @@ export const SHORT_WINDOW_HEIGHT = 640;
  * The step to do next, at the top of the home list (round 2026-12-29, P3). One press opens its plan. The step's day
  * is the pill the plan screen shows by the same step (formatTaskDue), in the same colours; a step without a day has none.
  * In a short window the grant's line is left out and the card is tighter: the step itself is never cut for room
- * (Marveen 15081). The spoken name keeps the grant.
+ * (Marveen 15081). The spoken name keeps the grant. Between two matches the grant's line stays at every height.
  */
 export function NextStepCard({ next, onOpen, between = false }: Props) {
   const short = useWindowDimensions().height < SHORT_WINDOW_HEIGHT;
@@ -62,7 +62,8 @@ export function NextStepCard({ next, onOpen, between = false }: Props) {
             </Text>
           </View>
         ) : null}
-        {short ? null : (
+        {/* Under a match the card must say whose step it is: without the name it reads as that match's own (Marveen 15185). */}
+        {short && !between ? null : (
           <Text variant="bodySmall" numberOfLines={1} style={styles.grant} testID="home-next-step-grant">
             {next.grantTitle}
           </Text>

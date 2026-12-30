@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
+import { setStoredMatchFeedback, resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
 import { useActionPlan } from '../../hooks/useActionPlan';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SideMenu, SideMenuLayout } from '../../components/SideMenu';
@@ -570,6 +571,28 @@ describe('HomeScreen', () => {
         expect(ids).toEqual(['2', '1']);
         const steps = ids.map((_: string, index: number) => findEls(list.props.renderItem({ item: list.props.data[index], index }), (e) => e.type === 'NextStepCard').length);
         expect(steps).toEqual([1, 0]);
+      });
+
+      // Ellenőr (3861): a match hidden just now keeps its place as a short undo row; the card is not hung on that row.
+      it('the first row is a match hidden just now: the card stands under the first match that is still a card', () => {
+        const three = [...two, { id: '3', status: 'new', grants: { title: 'Harmadik', deadline: far } }];
+        mockBillingOver = { trial: { endsAt: new Date(Date.now() + 2 * DAY) }, subscribed: false };
+        // the plan is of the second match, so hiding the first one does not take the card away
+        mockPlanData = { plans: [{ id: 'p2', match_id: '2' }], tasks: { p2: [{ id: 'b', status: 'todo', order_index: 0, title: 'Kérj be három árajánlatot', due_date: '2099-01-04' }] }, refreshQuietly: jest.fn() };
+        (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, profile: { id: 'bp-1', company_name: 'Test' }, matches: three });
+        const root = renderScreen();
+        const where = () => {
+          const list = root.root.findAllByType('FlatList')[0];
+          return list.props.data.map((item: any, index: number) => [item.id, findEls(list.props.renderItem({ item, index }), (e) => e.type === 'NextStepCard').length]);
+        };
+        try {
+          expect(where()).toEqual([['1', 1], ['2', 0], ['3', 0]]);
+          act(() => { setStoredMatchFeedback('1', 'not_relevant'); });
+          // the hidden one is still the first row, as an undo row
+          expect(where()).toEqual([['1', 0], ['2', 1], ['3', 0]]);
+        } finally {
+          act(() => { resetMatchFeedbackStoreForTest(); });
+        }
       });
 
       it('only matches of an earlier search: under the first of them, in their open section', () => {

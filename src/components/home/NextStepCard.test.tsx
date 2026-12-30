@@ -79,6 +79,24 @@ describe('NextStepCard', () => {
     act(() => t.unmount());
   });
 
+  // Marveen 15185: under the first match a card without the grant's name reads as that match's own step and day, though
+  // it may be another grant's. So between two matches the name is on it at every window height.
+  it('between two matches the grant\'s name is on the card in a short window too, cut at one line; at the top the short card still has none', () => {
+    for (const height of [588, 639, 640, 800]) {
+      window(height);
+      const between = render(NEXT, jest.fn(), true);
+      expect(between.text('home-next-step-grant')).toEqual(['Eszközbeszerzési kiírás']);
+      expect(between.t.root.findAll((n) => n.props.testID === 'home-next-step-grant' && n.props.numberOfLines !== undefined)[0].props.numberOfLines).toBe(1);
+      // the step and its day are there as at the top
+      expect(between.text('home-next-step-title')).toEqual(['Kérj be három árajánlatot']);
+      expect(JSON.stringify(between.t.toJSON())).toContain('Határidő: 2027. 01. 04. (még 6 nap)');
+      act(() => between.t.unmount());
+      const top = render(NEXT, jest.fn(), false);
+      expect(top.text('home-next-step-grant')).toEqual(height < 640 ? [] : ['Eszközbeszerzési kiírás']);
+      act(() => top.t.unmount());
+    }
+  });
+
   // Round 2026-12-30 (Marveen 15139): beside the trial's countdown card it stands between the first two matches.
   it('between two matches it keeps the cards\' own distance on both sides (6 + 6 px), in a short window too; at the top it has none below', () => {
     const margins = (height: number, between: boolean) => {
