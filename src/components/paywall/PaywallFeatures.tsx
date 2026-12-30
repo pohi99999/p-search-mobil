@@ -26,7 +26,7 @@ export const PAYWALL_FEATURES: { icon: string; title: string; description: strin
   {
     icon: 'file-document-edit-outline',
     title: 'Akcióterv és pályázati dokumentum',
-    description: 'Az AI lépésenkénti felkészülési tervet és dokumentum-vázlatot készít a kiválasztott pályázathoz, PDF-ben letölthetően.',
+    description: 'Az AI lépésenkénti akciótervet és dokumentum-vázlatot készít a kiválasztott pályázathoz, PDF-ben letölthetően.',
   },
   {
     icon: 'calendar-sync',

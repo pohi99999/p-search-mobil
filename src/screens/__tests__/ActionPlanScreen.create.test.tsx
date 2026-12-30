@@ -102,6 +102,17 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 
+  // Owner's decision of 2026-12-30: the plan has one name on its own screen too.
+  it('the empty states name the plan as its button does: "akcióterv"', async () => {
+    const texts = (tree: renderer.ReactTestRenderer) => tree.root.findAll((n) => typeof n.type === 'string').flatMap((n) => n.children.filter((c) => typeof c === 'string')).join(' | ');
+    const one = await open({ matchId: 'm-1' });
+    expect(texts(one.tree)).toContain('Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott akciótervet!');
+    expect(texts(one.tree)).not.toMatch(/felkészülési terv/i);
+    const none = await open({});
+    expect(texts(none.tree)).toContain('Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá az akciótervet!');
+    expect(texts(none.tree)).not.toMatch(/felkészülési terv/i);
+  });
+
   it('without the request nothing starts by itself; the button does', async () => {
     const { tree, update } = await open({ matchId: 'm-1' });
     await update({ loading: true });
@@ -119,7 +130,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     await update({ loading: false });
     expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: 'm-1', deadline: DEADLINE });
     // the hook keeps the gate's message as its error; the trial was started, the paywall popped to this screen
-    await update({ error: 'A Copilot akcióterv a Pro csomag része.' });
+    await update({ error: 'Az akcióterv a Pro csomag része.' });
     await update({}, { create: true });
     expect(mockGenerate).toHaveBeenCalledTimes(2);
   });

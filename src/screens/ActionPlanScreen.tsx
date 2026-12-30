@@ -233,8 +233,9 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
           style={styles.iconTarget44}
           accessibilityLabel="Vissza"
         />
-        {/* Above this "felkészülés" is wider than the room between the icons at 320 px, and pushed the Copilot off it. */}
-        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Pályázati felkészülés</Text>
+        {/* The screen carries the feature's one name (owner, 2026-12-30), as the button that opens it and the browser title.
+            The cap is from the longer title it had ("Pályázati felkészülés"), which pushed the Copilot off a 320 px screen. */}
+        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Akcióterv</Text>
         <IconButton
           icon="refresh"
           size={24}
@@ -287,7 +288,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                   Ehhez a pályázathoz még nincs akcióterv
                 </Text>
                 <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
-                  Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott felkészülési tervet!
+                  Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott akciótervet!
                 </Text>
                 <Button
                   mode="contained"
@@ -305,7 +306,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                 Nincs aktív akcióterved
               </Text>
               <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
-                Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
+                Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá az akciótervet!
                 {free ? ` ${PLAN_IS_PRO}` : null}
               </Text>
               <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => navigation.navigate('Home')}>

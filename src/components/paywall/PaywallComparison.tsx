@@ -12,9 +12,11 @@ export type ComparisonRow = { key: string; label: string; free: Cell; pro: Cell 
 
 /**
  * The label as it is drawn: a soft hyphen (U+00AD) says where a long word may break. Without it the narrow first column of a 360 px
- * screen cuts "dokumentumvázlat" after its eleventh letter. Only for the eye: the row's name for a screen reader is the plain label.
+ * screen cuts "dokumentumvázlat" after its eleventh letter. And the hyphen of "AI-segítőhöz" is the non-breaking one (U+2011), as in
+ * the list above the table (PaywallFeatures): at 390 px the label broke after "AI-". Only for the eye: the row's name for a screen
+ * reader is the plain label.
  */
-export const shownLabel = (label: string): string => label.replace('dokumentumvázlat', 'dokumentum\u00advázlat');
+export const shownLabel = (label: string): string => label.replace('dokumentumvázlat', 'dokumentum\u00advázlat').replace('AI-segítő', 'AI\u2011segítő');
 
 /** "P-Search Pro havi" -> "Havi". */
 const shortLabel = (pkg: PurchasesPackage) => {
@@ -42,7 +44,7 @@ export function comparisonRows(packages: PurchasesPackage[], loading = false, pl
   const rows: ComparisonRow[] = [
     // Round 12-10 (A3, Stratéga 4): the plan leads. It was the last row, under the search and message counts, although it
     // is what the user came for from a grant, and the one thing the free plan does not have at all.
-    { key: 'plan', label: 'Felkészülési terv és dokumentumvázlat a kiíráshoz', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
+    { key: 'plan', label: 'Akcióterv és dokumentumvázlat a kiíráshoz', free: { text: 'Nincs', yes: false }, pro: { text: 'Van', yes: true } },
     { key: 'price', label: 'Ár', free: { text: '0 Ft' }, pro: { text: proPriceText(packages, loading) } },
     // P6 (Péter, 12-29): "Új keresés, ahányszor módosítod a cégprofilod", in the owner's words; the free cap is unchanged.
     { key: 'search', label: 'Új keresés', free: { text: `Naponta ${FREE_DAILY_SEARCHES}` }, pro: { text: 'Ahányszor módosítod a cégprofilod' } },

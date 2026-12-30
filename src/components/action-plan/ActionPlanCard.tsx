@@ -13,6 +13,7 @@ import { exclusionReasonOfMatch } from '../../lib/matchExclusionReason';
 import { notify } from '../../lib/notify';
 import { formatDeadline, heroDays } from '../../lib/deadline';
 import { stepStates } from '../../lib/planSteps';
+import { shownPlanTitle } from '../../lib/planTitle';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
 
@@ -52,6 +53,8 @@ export function ActionPlanCard({
 }: ActionPlanCardProps) {
   const { totalTasks, completedTasks } = planStats[plan.id] || { totalTasks: 0, completedTasks: 0 };
   const states = stepStates(planTasks);
+  // A plan saved before the feature got its one name carries the old one in its title: shown, and its files named, the new way.
+  const title = shownPlanTitle(plan.title);
   // Only a deadline we were given (the plan itself has none): without one, no day count rather than a guess.
   const days = heroDays(formatDeadline(deadline));
   // An empty company profile: ask for the key fields first, skippable (card 431a496e).
@@ -78,7 +81,7 @@ export function ActionPlanCard({
       {/* "B) Idővonal" (Péter 20098, PR 4): the night-blue head, as on the detail view. */}
       <View style={styles.hero} testID="action-plan-hero">
         <Text role="heading" aria-level={2} style={styles.heroTitle}>Út a beadásig</Text>
-        <Text variant="bodyMedium" style={styles.heroSub}>{plan.title}</Text>
+        <Text variant="bodyMedium" style={styles.heroSub}>{title}</Text>
         <View style={styles.heroFacts}>
           <View testID="action-plan-progress">
             <Text style={styles.heroNumber}>{`${completedTasks}/${totalTasks}`}</Text>
@@ -123,7 +126,7 @@ export function ActionPlanCard({
               try {
                 await generateAndSharePDF(
                   plan.ai_context.generated_document_html!,
-                  `${plan.title.replace(/\s+/g, '_')}_mentett.pdf`
+                  `${title.replace(/\s+/g, '_')}_mentett.pdf`
                 );
               } catch (err: unknown) {
                 logger.error('PDF opening error:', err);
@@ -160,7 +163,7 @@ export function ActionPlanCard({
                 if (generateError) throw generateError;
                 if (data?.error) throw new Error(data.error);
 
-                await generateAndSharePDF(data.html, `${plan.title.replace(/\s+/g, '_')}_uzleti_terv.pdf`);
+                await generateAndSharePDF(data.html, `${title.replace(/\s+/g, '_')}_uzleti_terv.pdf`);
                 track('doc_generated', { ok: true });
 
                 refetch();

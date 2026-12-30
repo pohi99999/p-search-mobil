@@ -24,7 +24,7 @@ async function requestPlan(businessProfileId: string, matchId: string | string[]
         const body = ctx?.json ? await ctx.json() : {};
         serverMessage = body?.error ?? '';
       } catch { /* fall through */ }
-      const proErr = new Error(serverMessage || 'A Copilot akcióterv a Pro csomag része. Válts Pro-ra a használatához.') as Error & { proRequired?: boolean };
+      const proErr = new Error(serverMessage || 'Az akcióterv a Pro csomag része. Válts Pro-ra a használatához.') as Error & { proRequired?: boolean };
       proErr.proRequired = true;
       throw proErr;
     }

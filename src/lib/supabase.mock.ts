@@ -88,7 +88,7 @@ export const mockActionPlans = [
     id: 'plan-111',
     business_profile_id: '11111111-1111-1111-1111-111111111111',
     match_id: '22222222-2222-2222-2222-222222222222',
-    title: 'Digitális Felkészülési Terv - GINOP-Plusz',
+    title: 'GINOP-Plusz - Akcióterv',
     ai_context: {
       generated_document_html: '<h1>Üzleti és Digitalizációs Terv</h1><p>Ez egy automatikusan generált teszt dokumentum.</p>'
     },
