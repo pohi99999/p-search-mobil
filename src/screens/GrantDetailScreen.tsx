@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan, type PlanListState } from '../hooks/useActionPlan';
+import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
 import { useMatch } from '../hooks/useMatch';
 import { handDraft } from '../hooks/useCopilotChat';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
@@ -53,7 +54,7 @@ interface MainAction { label: string; testID: string; onPress: () => void; waiti
 export const GO_PRO_LABEL = 'Pro-ra váltok';
 /** The main action's place while it is not known whether this grant has a plan, and after that read failed. */
 export const PLAN_LIST_READING_LABEL = 'Betöltés…';
-export const PLAN_LIST_RETRY_LABEL = 'Nem sikerült betölteni. Újra';
+export const PLAN_LIST_RETRY_LABEL = LOAD_RETRY_LABEL;
 
 /** Round 12-24 (D2): a call from the full list that is not among the user's matches. */
 export const NOT_A_MATCH =
