@@ -18,7 +18,7 @@ exports[`PaywallFeatures renders correctly 1`] = `
   <View>
     <View
       data-testID="list-item"
-      description="Az AI lépésenkénti felkészülési tervet és dokumentum-vázlatot készít a kiválasztott pályázathoz, PDF-ben letölthetően."
+      description="Az AI lépésenkénti akciótervet és dokumentum-vázlatot készít a kiválasztott pályázathoz, PDF-ben letölthetően."
       descriptionNumberOfLines={8}
       descriptionStyle={
         {

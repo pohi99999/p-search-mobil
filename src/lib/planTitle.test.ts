@@ -28,12 +28,11 @@ describe('shownPlanTitle', () => {
 });
 
 describe('one name for the plan in the app', () => {
-  // The words the user reads are in the sources: no file under src/ may name the plan the old way. Two places hold the
-  // old words on purpose: the mapping above (it has to know what to replace), and the paywall's describing sentence,
-  // which says what the plan is ("lépésenkénti felkészülési tervet ... készít") and is not its name.
+  // The words the user reads are in the sources: no file under src/ may name the plan the old way. One place holds the
+  // old words on purpose: the mapping above (it has to know what to replace). The paywall's describing sentence was a
+  // second one at first; the reviewer of #452 read it as the old name on the page, and the owner's decision covers it.
   const ALLOWED: Record<string, RegExp> = {
     'lib/planTitle.ts': /Felkészülési Terv/g,
-    'components/paywall/PaywallFeatures.tsx': /lépésenkénti felkészülési tervet és dokumentum-vázlatot készít/g,
   };
   const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = path.join(dir, e.name);
@@ -41,7 +40,7 @@ describe('one name for the plan in the app', () => {
     return /\.(ts|tsx)$/.test(e.name) && !/\.test\.(ts|tsx)$/.test(e.name) ? [full] : [];
   });
 
-  it('no source file says "felkészülési terv" or "Copilot akcióterv" outside the two places that must', () => {
+  it('no source file says "felkészülési terv" or "Copilot akcióterv" outside the one place that must', () => {
     const src = path.join(__dirname, '..');
     const found: string[] = [];
     for (const file of walk(src)) {
@@ -53,7 +52,7 @@ describe('one name for the plan in the app', () => {
     expect(found).toEqual([]);
   });
 
-  it('the two places still hold what they are allowed for (else the allowance is stale)', () => {
+  it('the one place still holds what it is allowed for (else the allowance is stale)', () => {
     const src = path.join(__dirname, '..');
     for (const [rel, allowed] of Object.entries(ALLOWED)) expect(fs.readFileSync(path.join(src, rel), 'utf8')).toMatch(new RegExp(allowed.source));
   });

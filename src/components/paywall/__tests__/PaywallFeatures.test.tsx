@@ -24,6 +24,13 @@ jest.mock('react-native-paper', () => {
 });
 
 describe('PaywallFeatures', () => {
+  // The reviewer's reproducing test on #452 (2026-12-30): the list's describing sentence still said "felkészülési tervet"
+  // on the page whose table already said "Akcióterv". The owner's "one name everywhere" covers the sentence too.
+  it('the paywall feature list calls the plan by its one name, "akcióterv"', () => {
+    for (const f of PAYWALL_FEATURES) expect(`${f.title} ${f.description}`).not.toMatch(/felkészülési terv/i);
+    expect(PAYWALL_FEATURES[0].description).toBe('Az AI lépésenkénti akciótervet és dokumentum-vázlatot készít a kiválasztott pályázathoz, PDF-ben letölthetően.');
+  });
+
   it('renders correctly', () => {
     let component: any;
     act(() => {
