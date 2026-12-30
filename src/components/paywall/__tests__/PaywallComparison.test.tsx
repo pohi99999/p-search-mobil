@@ -77,10 +77,14 @@ describe('PaywallComparison', () => {
     // read out has none, and no other label is changed.
     expect(flat).toContain('Akcióterv és dokumentum\u00advázlat a kiíráshoz');
     expect(flat).not.toContain('dokumentumvázlat a kiíráshoz"');
-    for (const key of ['plan', 'search', 'copilot', 'scan', 'follow', 'price']) expect(label(key)).not.toContain('\u00ad');
+    // "AI-segítőhöz" stays one word on the screen: its hyphen is drawn as the non-breaking one (U+2011), as in the list above the
+    // table (390 px broke the label after "AI-"). The name read out keeps the plain hyphen.
+    expect(flat).toContain('Kérdések az AI\u2011segítőhöz');
+    expect(flat).not.toContain('Kérdések az AI-segítőhöz"');
+    for (const key of ['plan', 'search', 'copilot', 'scan', 'follow', 'price']) expect(label(key)).not.toMatch(/[\u00ad\u2011]/);
     for (const r of comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'android')) {
-      expect(shownLabel(r.label).replace(/\u00ad/g, '')).toBe(r.label);
-      expect(shownLabel(r.label) === r.label).toBe(r.key !== 'plan');
+      expect(shownLabel(r.label).replace(/\u00ad/g, '').replace(/\u2011/g, '-')).toBe(r.label);
+      expect(shownLabel(r.label) === r.label).toBe(r.key !== 'plan' && r.key !== 'copilot');
     }
     expect(flat).toContain('Havi: 2 990 Ft');
     const hidden = t.root.findAll((n) => n.props.accessibilityElementsHidden === true);
