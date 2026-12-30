@@ -161,6 +161,21 @@ describe('ActionPlanCard PDF Generation', () => {
     ]);
   });
 
+  // Owner's decision of 2026-12-30: one name, "Akcióterv". A plan saved earlier keeps its title in the database.
+  it('a plan saved under the old name is shown, and its files are named, under the one name', async () => {
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: { html: '<div>Mock PDF</div>' }, error: null });
+    (generateAndSharePDF as jest.Mock).mockResolvedValue(undefined);
+    const old = { ...mockPlan, title: 'GINOP Plusz 2.1.3 - Felkészülési Terv' };
+    let root!: renderer.ReactTestRenderer;
+    await act(async () => { root = renderer.create(<ActionPlanCard {...defaultProps} plan={old} />); });
+    const hero = root.root.findAll((n) => n.props.testID === 'action-plan-hero')[0];
+    const words = JSON.stringify(hero.findAll((n) => (n.type as unknown) === 'Text').map((n) => n.props.children));
+    expect(words).toContain('GINOP Plusz 2.1.3 - Akcióterv');
+    expect(JSON.stringify(root.toJSON())).not.toContain('Felkészülési Terv');
+    await act(async () => { await getPdfButton(root)?.props.onPress(); });
+    expect(generateAndSharePDF).toHaveBeenCalledWith('<div>Mock PDF</div>', 'GINOP_Plusz_2.1.3_-_Akcióterv_uzleti_terv.pdf');
+  });
+
   it('handles successful PDF generation', async () => {
     (supabase.functions.invoke as jest.Mock).mockResolvedValue({
       data: { html: '<div>Mock PDF</div>' },

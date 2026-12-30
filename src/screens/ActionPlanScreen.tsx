@@ -287,7 +287,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                   Ehhez a pályázathoz még nincs akcióterv
                 </Text>
                 <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
-                  Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott felkészülési tervet!
+                  Kattints az alábbi gombra, hogy az AI elkészítse számodra a személyre szabott akciótervet!
                 </Text>
                 <Button
                   mode="contained"
@@ -305,7 +305,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
                 Nincs aktív akcióterved
               </Text>
               <Text variant="bodyMedium" style={{ textAlign: 'center', color: tokens.ink2, marginBottom: 24 }}>
-                Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá a felkészülési tervet!
+                Jelölj meg egy számodra érdekes pályázatot a főképernyőn, hogy elkészíthessük hozzá az akciótervet!
                 {free ? ` ${PLAN_IS_PRO}` : null}
               </Text>
               <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => navigation.navigate('Home')}>
