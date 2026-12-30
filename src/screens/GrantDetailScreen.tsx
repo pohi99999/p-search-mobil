@@ -123,13 +123,15 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const { isPro, trial } = useBilling();
   // False for a user who already had the trial: no free offer for them.
   const trialAvailable = trial?.available === true;
-  const { profile, loading: profileLoading, setProfile } = useProfile();
+  const { profile, loading: profileLoading, failed: profileFailed, refreshProfile, setProfile } = useProfile();
   // P1 (Péter, 12-29): a plan that was made stays readable after the trial or the subscription ends, so every account is
   // asked whether one exists. The server gives a stored plan to its owner whatever the tier; making one is Pro there too.
   const { plans, listState, refetch } = useActionPlan(profile?.id);
   const hasPlan = plans.some((p) => p.match_id === match.id);
   // Without a company there is no plan to wait for; while the company itself is read, the list is not known either.
-  const planList: PlanListState = profile?.id ? listState : profileLoading ? 'reading' : 'ready';
+  // Nor is it known when the company's read failed (Marveen 15144): the profile is null then too, and an account with
+  // a plan must not be offered Pro for it. The retry reads the company again; the list follows by itself.
+  const planList: PlanListState = profile?.id ? listState : profileLoading ? 'reading' : profileFailed ? 'failed' : 'ready';
   // Without a stored match the server can make no plan and the Copilot does not know the call, for a Pro user either: so
   // nothing here leads to them, and Pro is not offered for what it would not give.
   const onlyListed = isListedOnly(match);
@@ -211,7 +213,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const mainAction: MainAction | null = expired
     ? null
     : planWait === 'failed'
-      ? { label: PLAN_LIST_RETRY_LABEL, testID: 'grant-detail-plan-retry', onPress: () => { void refetch(); } }
+      ? { label: PLAN_LIST_RETRY_LABEL, testID: 'grant-detail-plan-retry', onPress: () => { void (profile?.id ? refetch() : refreshProfile()); } }
       : planWait === 'reading'
         ? { label: PLAN_LIST_READING_LABEL, testID: 'grant-detail-plan-reading', onPress: () => undefined, waiting: true }
         : knownAction();
