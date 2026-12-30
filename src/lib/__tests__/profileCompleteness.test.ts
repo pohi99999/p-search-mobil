@@ -1,7 +1,25 @@
-import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, PROFILE_FIELDS, companyFormNumber, companyNumberProblem, isProfileNumberKey, missingProfileFields, profileRevenue, profileUpdateFromForm } from '../profileCompleteness';
+import { MAX_EMPLOYEES, MAX_FORINT_DIGITS, PROFILE_EXAMPLES, PROFILE_FIELDS, profileFieldLabel, companyFormNumber, companyNumberProblem, isProfileNumberKey, missingProfileFields, profileRevenue, profileUpdateFromForm } from '../profileCompleteness';
 import { parseWhole, reviewUpdates, type ReviewForm, type Statement } from '../statementReview';
 
 describe('profileCompleteness (card 431a496e)', () => {
+  // Round 2026-12-29 (P5): the company form and the dialog before a plan asked the same fields under two names.
+  it('one label and one example a field, and every example is a value its own field takes', () => {
+    expect(PROFILE_FIELDS.map((f) => [f.key, f.label, f.placeholder])).toEqual([
+      ['industry_code', 'Főtevékenység (TEÁOR)', 'pl. 62.01'],
+      ['yearly_revenue', 'Éves árbevétel (Ft)', 'pl. 120\u00a0000\u00a0000'],
+      ['employee_count', 'Alkalmazottak száma', 'pl. 8'],
+      ['goals', 'Fejlesztési célok', 'pl. gépbeszerzés, zöldítés'],
+    ]);
+    for (const f of PROFILE_FIELDS) expect(profileFieldLabel(f.key)).toBe(f.label);
+    // the number's groups are held together, so a narrow line does not break it in two
+    expect(PROFILE_EXAMPLES.yearly_revenue).not.toMatch(/ /);
+    expect(profileUpdateFromForm({ yearly_revenue: '120 000 000' })).toEqual({ ok: true, update: { yearly_revenue: 120000000 } });
+    expect(profileUpdateFromForm(PROFILE_EXAMPLES)).toEqual({
+      ok: true,
+      update: { industry_code: '62.01', yearly_revenue: 120000000, employee_count: 8, goals: 'gépbeszerzés, zöldítés' },
+    });
+  });
+
   it("Péter's 2026-10-07 profile (only the name) misses all four key fields", () => {
     expect(missingProfileFields({ industry_code: '', employee_count: null, yearly_revenue: null, goals: '' }))
       .toEqual(['industry_code', 'yearly_revenue', 'employee_count', 'goals']);
@@ -85,7 +103,7 @@ describe('the upper limits of the company numbers (card 7a7cfa69)', () => {
     expect(parseWhole(`1${'0'.repeat(MAX_FORINT_DIGITS)}`)).toBeUndefined();
     const form: ReviewForm = { revenue: '', operating: '', ebitda: '', equity: '', employees: String(MAX_EMPLOYEES), year: '' };
     expect('updates' in reviewUpdates(form, {} as Statement, new Date('2026-12-28'))).toBe(true);
-    expect(reviewUpdates({ ...form, employees: String(MAX_EMPLOYEES + 1) }, {} as Statement, new Date('2026-12-28'))).toEqual({ errors: { employees: 'Csak egész számot írj, például 5.' } });
+    expect(reviewUpdates({ ...form, employees: String(MAX_EMPLOYEES + 1) }, {} as Statement, new Date('2026-12-28'))).toEqual({ errors: { employees: 'Csak egész számot írj, például 8.' } });
   });
 });
 

@@ -1,7 +1,8 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SettingsScreen } from '../SettingsScreen';
+import { PRO_ROW_LINES, SettingsScreen } from '../SettingsScreen';
+import { PRO_SEARCH_AND_QUESTIONS } from '../../components/paywall/PaywallFeatures';
 import { supabase } from '../../lib/supabase';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
@@ -269,9 +270,9 @@ describe('SettingsScreen navigation rows are named buttons', () => {
     mockBilling.isPro = false;
     try {
       for (const [platform, flag, text] of [
-        ['android', 'true', 'Copilot akcióterv, reklámmentes használat, korlátlan keresés.'],
-        ['android', '', 'Copilot akcióterv, korlátlan keresés.'],
-        ['web', 'true', 'Copilot akcióterv, korlátlan keresés.'],
+        ['android', 'true', 'Akcióterv, reklámmentes használat, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.'],
+        ['android', '', 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.'],
+        ['web', 'true', 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.'],
       ]) {
         Platform.OS = platform as typeof Platform.OS;
         process.env.EXPO_PUBLIC_ADS_ON = flag;
@@ -284,6 +285,23 @@ describe('SettingsScreen navigation rows are named buttons', () => {
     }
   });
 
+  // Owner, Telegram 22817 (12-29): the free account's sentence is the paywall's wording, and longer than two lines on a phone.
+  it('the Pro row says what the paywall says of searches and questions, and is not cut at two lines', async () => {
+    const was = mockBilling.isPro;
+    mockBilling.isPro = false;
+    try {
+      const node = host(await render(), 'settings-pro-entry');
+      const [, description] = visible(node);
+      expect(description).toBe(`Akcióterv, ${PRO_SEARCH_AND_QUESTIONS}.`);
+      expect(description).not.toMatch(/korlátlan keresés|Copilot/i);
+      const shown = node.findAll((n) => typeof n.type === 'string' && n.props.children === description)[0];
+      expect(shown.props.numberOfLines).toBe(PRO_ROW_LINES);
+      expect(PRO_ROW_LINES).toBeGreaterThanOrEqual(6);
+    } finally {
+      mockBilling.isPro = was;
+    }
+  });
+
   it('the Pro row\'s name follows the billing state', async () => {
     const was = mockBilling.isPro;
     try {
@@ -292,7 +310,7 @@ describe('SettingsScreen navigation rows are named buttons', () => {
         const c = await render();
         const node = host(c, 'settings-pro-entry');
         const [title, description] = visible(node);
-        expect(description).toBe(isPro ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.' : 'Copilot akcióterv, korlátlan keresés.');
+        expect(description).toBe(isPro ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.' : 'Akcióterv, új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz.');
         expect(node.props.accessibilityLabel).toBe(`${title}: ${description}`);
       }
     } finally {

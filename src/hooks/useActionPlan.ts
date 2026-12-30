@@ -75,8 +75,18 @@ function generateOnce(businessProfileId: string, matchId: string | string[]) {
   return request;
 }
 
+/**
+ * Is the list of plans known? "No plan" can be said only of a list that was read ('ready'): while it is asked for
+ * ('reading') and after a read that failed ('failed') an empty `plans` says nothing (Ellenőr, 2026-12-29).
+ */
+export type PlanListState = 'reading' | 'ready' | 'failed';
+
 export const useActionPlan = (businessProfileId?: string) => {
   const [plans, setPlans] = useState<ActionPlan[]>([]);
+  const [listState, setListState] = useState<PlanListState>('reading');
+  // The company whose list was read last: a list read once stays what is known while it is read again, and after a
+  // later read that fails.
+  const listOf = useRef<string | null>(null);
   const [tasks, setTasks] = useState<Record<string, ActionTask[]>>({}); // planId -> tasks[]
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +103,7 @@ export const useActionPlan = (businessProfileId?: string) => {
     if (!quiet) {
       setLoading(true);
       setError(null);
+      if (listOf.current !== businessProfileId) setListState('reading');
     }
     // 1. Lekérdezzük az akcióterveket a cégprofilhoz
     const readPlans = () => supabase
@@ -131,9 +142,14 @@ export const useActionPlan = (businessProfileId?: string) => {
         setPlans([]);
         setTasks({});
       }
+      listOf.current = businessProfileId;
+      setListState('ready');
     } catch (err: unknown) {
       if (quiet) logger.warn('The plan could not be read again after the chat:', err);
-      else if (read === lastRead.current) setError(getErrorMessage(err) || 'Hiba történt az akciótervek betöltése során.');
+      else if (read === lastRead.current) {
+        setError(getErrorMessage(err) || 'Hiba történt az akciótervek betöltése során.');
+        if (listOf.current !== businessProfileId) setListState('failed');
+      }
     } finally {
       if (read === lastRead.current) setLoading(false);
     }
@@ -192,6 +208,7 @@ export const useActionPlan = (businessProfileId?: string) => {
 
   return {
     plans,
+    listState,
     tasks,
     loading,
     error,

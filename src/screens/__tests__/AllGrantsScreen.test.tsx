@@ -104,7 +104,7 @@ beforeEach(() => {
   };
   account(false);
   (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'b', user_id: 'u1' } });
-  (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+  (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
 });
 afterEach(() => {
   act(() => tree?.unmount());

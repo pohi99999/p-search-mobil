@@ -2,7 +2,7 @@ import React from 'react';
 import { Linking } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { GrantDetailScreen, GrantDetailView, followedLine, isOpenableUrl, offerNoteText } from '../GrantDetailScreen';
+import { GO_PRO_LABEL, GrantDetailScreen, GrantDetailView, PLAN_LIST_READING_LABEL, PLAN_LIST_RETRY_LABEL, TRY_PRO_LABEL, followedLine, isOpenableUrl, offerNoteText } from '../GrantDetailScreen';
 import { StyleSheet } from 'react-native';
 import { STALE_MATCH_STATUS } from '../../lib/matchStatus';
 import { useBilling } from '../../context/BillingContext';
@@ -81,7 +81,7 @@ describe('GrantDetailScreen submission windows (round 12-10, C1)', () => {
   beforeEach(() => {
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });
     (useProfile as jest.Mock).mockReturnValue({ profile: null });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     jest.setSystemTime(NOW);
   });
@@ -115,7 +115,7 @@ describe('GrantDetailScreen follow button (round 11-21)', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(NOW);
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -140,7 +140,7 @@ describe('GrantDetailScreen (card [B])', () => {
     jest.setSystemTime(NOW);
     (useBilling as jest.Mock).mockReturnValue({ isPro: false });
     (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp-1' } });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -154,6 +154,25 @@ describe('GrantDetailScreen (card [B])', () => {
     expect(text).toContain('Legalább 1 éve működő KKV.');
     expect(text).toContain('Eszközbeszerzés és felhőszolgáltatás támogatása.');
     expect(byTestId('grant-detail-source')).toBeDefined();
+  });
+
+  // Round 2026-12-29 (P5): "KKV" and "K+F+I" stood in the listing's texts without a word on what they are.
+  it('says the listing\'s abbreviations in plain words once, under the head; nothing where there is none', async () => {
+    const note = (tree: renderer.ReactTestRenderer) =>
+      tree.root.findAll((n) => n.props.testID === 'grant-detail-abbreviations' && typeof n.type === 'string').map((n) => n.props.children);
+    expect(note((await renderScreen(makeMatch())).tree)).toEqual(['KKV: kis- és középvállalkozás.']);
+    expect(note((await renderScreen(makeMatch({ title: 'KKV-k számára nyújtandó K+F+I szolgáltatások' }))).tree))
+      .toEqual(['KKV: kis- és középvállalkozás. K+F+I: kutatás, fejlesztés és innováció.']);
+    // only in the description: still said
+    expect(note((await renderScreen(makeMatch({ title: 'Kutatási program', eligibility_criteria: 'Vállalkozások.', description: 'Vállalati K+F+I projektek.' }))).tree))
+      .toEqual(['K+F+I: kutatás, fejlesztés és innováció.']);
+    expect(note((await renderScreen(makeMatch({ title: 'Eszközbeszerzés', eligibility_criteria: 'Mikrovállalkozások.', description: 'Gépek.' }))).tree)).toEqual([]);
+  });
+
+  it('the issuer is shown without the database code\'s underscore', async () => {
+    const { text } = await renderScreen(makeMatch({ provider: 'Széchenyi Terv Plusz / GINOP_PLUSZ' }));
+    expect(text).toContain('Széchenyi Terv Plusz / GINOP Plusz');
+    expect(text).not.toContain('GINOP_PLUSZ');
   });
 
   // Péter's test 2026-11-07: a loan was nowhere called a loan on the view.
@@ -271,7 +290,7 @@ describe('GrantDetailScreen (card [B])', () => {
     await act(async () => { first.byTestId('grant-detail-plan').props.onPress(); });
     expect(first.navigation.navigate).toHaveBeenCalledWith('ActionPlan', { matchId: 'match-1', deadline: new Date(2026, 11, 15, 12).toISOString(), create: true });
 
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready' });
     const again = await renderScreen(makeMatch());
     expect(again.text).toContain('Akcióterv megnyitása');
     await act(async () => { again.byTestId('grant-detail-plan').props.onPress(); });
@@ -287,7 +306,7 @@ describe('GrantDetailScreen (card [B])', () => {
     });
 
     it('the plan of this grant opens, and is not made again', async () => {
-      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready' });
       const { text, byTestId, navigation, tree } = await renderScreen(makeMatch());
       // the plans are asked for with the company's id, whatever the tier
       expect((useActionPlan as jest.Mock).mock.calls.every(([id]) => id === 'bp-1')).toBe(true);
@@ -301,7 +320,7 @@ describe('GrantDetailScreen (card [B])', () => {
     });
 
     it('a grant without a plan still leads to the paywall: a plan of another grant does not count', async () => {
-      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p2', match_id: 'match-2' }] });
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p2', match_id: 'match-2' }], listState: 'ready' });
       const { text, byTestId, navigation, tree } = await renderScreen(makeMatch());
       expect(byTestId('grant-detail-plan')).toBeUndefined();
       expect(text).not.toContain('Akcióterv megnyitása');
@@ -311,8 +330,103 @@ describe('GrantDetailScreen (card [B])', () => {
       expect(navigation.navigate).toHaveBeenCalledWith('Paywall', expect.objectContaining({ source: 'grant_detail', matchId: 'match-1' }));
     });
 
+    // Ellenőr, 12-29: with the list of plans slow or failed, an account with a plan saw "Pro-ra váltok".
+    describe('while it is not known whether this grant has a plan', () => {
+      const ids = ['grant-detail-plan', 'grant-detail-upgrade', 'grant-detail-plan-reading', 'grant-detail-plan-retry'];
+      const shown = (tree: renderer.ReactTestRenderer) =>
+        ids.filter((id) => tree.root.findAll((n) => n.props.testID === id && typeof n.type === 'string').length > 0);
+      const offered = (tree: renderer.ReactTestRenderer) => tree.root.findAll((n) => n.props.testID === 'grant-detail-offer').length > 0;
+
+      it('the list is being read: neither the plan nor Pro is offered, the place is held and cannot be pressed', async () => {
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'reading', refetch: jest.fn() });
+        const { tree, text, navigation } = await renderScreen(makeMatch());
+        expect(shown(tree)).toEqual(['grant-detail-plan-reading']);
+        expect(offered(tree)).toBe(false);
+        expect(text).toContain(PLAN_LIST_READING_LABEL);
+        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Akcióterv készítése', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+        const held = tree.root.findAll((n) => n.props.testID === 'grant-detail-plan-reading' && n.props.accessibilityState !== undefined)[0];
+        expect(held.props.accessibilityState).toEqual({ disabled: true, busy: true });
+        expect(held.props.disabled).toBe(true);
+        // the Copilot stays in reach beside it
+        expect(tree.root.findAll((n) => n.props.testID === 'grant-detail-copilot').length).toBeGreaterThan(0);
+        expect(navigation.navigate).not.toHaveBeenCalled();
+      });
+
+      it('the read failed: the list can be asked for again, and Pro is not offered', async () => {
+        const refetch = jest.fn();
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'failed', refetch });
+        const { tree, text, byTestId, navigation } = await renderScreen(makeMatch());
+        expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
+        expect(offered(tree)).toBe(false);
+        expect(text).toContain(PLAN_LIST_RETRY_LABEL);
+        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+        await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
+        expect(refetch).toHaveBeenCalledTimes(1);
+        expect(refetch).toHaveBeenCalledWith();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+      });
+
+      it('the free trial is not offered in its place either', async () => {
+        (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: true } });
+        for (const listState of ['reading', 'failed']) {
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState, refetch: jest.fn() });
+          const { tree, text } = await renderScreen(makeMatch());
+          expect(shown(tree)).toEqual([listState === 'reading' ? 'grant-detail-plan-reading' : 'grant-detail-plan-retry']);
+          expect(text).not.toContain(TRY_PRO_LABEL);
+          expect(offered(tree)).toBe(false);
+        }
+      });
+
+      it('once the list is read, a grant without a plan gets the Pro offer and one with a plan opens it', async () => {
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready', refetch: jest.fn() });
+        const none = await renderScreen(makeMatch());
+        expect(shown(none.tree)).toEqual(['grant-detail-upgrade']);
+        expect(offered(none.tree)).toBe(true);
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready', refetch: jest.fn() });
+        expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan']);
+      });
+
+      it('a plan known from an earlier read opens whatever the list says now', async () => {
+        for (const listState of ['reading', 'failed']) {
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState, refetch: jest.fn() });
+          const { tree, text } = await renderScreen(makeMatch());
+          expect(shown(tree)).toEqual(['grant-detail-plan']);
+          expect(text).toContain('Akcióterv megnyitása');
+        }
+      });
+
+      it('while the company itself is read the place is held; an account without a company waits for nothing', async () => {
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'reading', refetch: jest.fn() });
+        (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: true });
+        expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan-reading']);
+        (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: false });
+        expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-upgrade']);
+      });
+
+      it('a Pro account is led to the plan screen as before', async () => {
+        (useBilling as jest.Mock).mockReturnValue({ isPro: true });
+        for (const listState of ['reading', 'failed']) {
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState, refetch: jest.fn() });
+          const { tree, text } = await renderScreen(makeMatch());
+          expect(shown(tree)).toEqual(['grant-detail-plan']);
+          expect(text).toContain('Akcióterv készítése');
+        }
+      });
+
+      it('a closed grant has nothing to wait for', async () => {
+        for (const listState of ['reading', 'failed']) {
+          (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState, refetch: jest.fn() });
+          const { tree, text } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
+          expect(shown(tree)).toEqual([]);
+          // the closed grant's own note stands in the offer's place
+          expect(text).toContain('Ez a kiírás lezárult');
+          expect(text).not.toContain('Készülj fel a beadásra');
+        }
+      });
+    });
+
     it('a closed grant has no plan button for a free account either', async () => {
-      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }] });
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready' });
       const { byTestId } = await renderScreen(makeMatch({ deadline: new Date(2026, 9, 1, 12).toISOString() }));
       expect(byTestId('grant-detail-plan')).toBeUndefined();
       expect(byTestId('grant-detail-upgrade')).toBeUndefined();
@@ -392,7 +506,7 @@ describe('GrantDetailScreen order and folding (vc23 L6)', () => {
     jest.setSystemTime(NOW);
     (useBilling as jest.Mock).mockReturnValue({ isPro: false });
     (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp-1' } });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -500,7 +614,7 @@ describe('GrantDetailScreen headings (round 11-21)', () => {
     jest.setSystemTime(NOW);
     (useBilling as jest.Mock).mockReturnValue({ isPro: false });
     (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp-1' } });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -540,7 +654,7 @@ describe('GrantDetailScreen, Ellenőr 10682 holes', () => {
     jest.setSystemTime(NOW);
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });
     (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp-1' } });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p-1', match_id: 'match-1' }] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p-1', match_id: 'match-1' }], listState: 'ready' });
   });
   afterEach(() => jest.useRealTimers());
   const colourOf = (n: any) => (StyleSheet.flatten(n.props.style) as { color?: string; backgroundColor?: string });
@@ -587,7 +701,7 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
     jest.setSystemTime(NOW);
     setProfile.mockClear();
     (useBilling as jest.Mock).mockReturnValue({ isPro: false });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
     (supabase as any).from = () => ({ select: async () => ({ data: CALLS, error: null }) });
     resetCallTextsForTest();
     await act(loadCallTexts);
@@ -670,10 +784,32 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
   it('excluded, but a plan was made before: it still opens', async () => {
     at('Zala');
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });
-    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p', match_id: 'match-1' }] });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p', match_id: 'match-1' }], listState: 'ready' });
     const { text, byTestId } = await renderScreen(makeMatch(grant));
     expect(text).toContain('Akcióterv megnyitása');
     expect(byTestId('grant-detail-plan')).toBeDefined();
+  });
+
+  // Ellenőr, 12-29: an excluded grant's plan stays in reach when the list of plans could not be read.
+  it('excluded and the list of plans unknown: nothing while it is read, the retry after a failure, for a Pro account too', async () => {
+    at('Zala');
+    const bar = (tree: renderer.ReactTestRenderer) =>
+      ['grant-detail-plan', 'grant-detail-upgrade', 'grant-detail-plan-reading', 'grant-detail-plan-retry'].filter((id) => has(tree, id));
+    for (const isPro of [false, true]) {
+      (useBilling as jest.Mock).mockReturnValue({ isPro });
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'reading', refetch: jest.fn() });
+      const reading = await renderScreen(makeMatch(grant));
+      expect([isPro, bar(reading.tree)]).toEqual([isPro, []]);
+      const refetch = jest.fn();
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'failed', refetch });
+      const failed = await renderScreen(makeMatch(grant));
+      expect([isPro, bar(failed.tree)]).toEqual([isPro, ['grant-detail-plan-retry']]);
+      expect(has(failed.tree, 'grant-detail-offer')).toBe(false);
+      await act(async () => { failed.byTestId('grant-detail-plan-retry').props.onPress(); });
+      expect(refetch).toHaveBeenCalledTimes(1);
+      (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready', refetch: jest.fn() });
+      expect([isPro, bar((await renderScreen(makeMatch(grant))).tree)]).toEqual([isPro, []]);
+    }
   });
 
   it('"nem tudjuk" is not an exclusion: everything stays, and the missing data are asked for', async () => {

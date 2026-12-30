@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Text, useTheme } from 'react-native-paper';
 import { FONT } from '../../config/fonts';
+import { tokens } from '../../config/tokens';
 
 /**
  * The detail view's one main action, filled with the theme's primary (Paper's contained button colours), whose label
@@ -14,21 +15,28 @@ export function MainActionButton({
   onPress,
   testID,
   style,
+  waiting = false,
 }: {
   children: string;
   onPress: () => void;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  /** Holds the action's place while what it will be is not known yet: cannot be pressed, and says it is busy. */
+  waiting?: boolean;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       onPress={onPress}
+      disabled={waiting}
       accessibilityRole="button"
+      accessibilityState={waiting ? { disabled: true, busy: true } : undefined}
+      // The browser gets `busy` from this one: there Pressable writes its own state and leaves the other out.
+      aria-busy={waiting || undefined}
       testID={testID}
-      style={({ pressed }) => [styles.button, { backgroundColor: colors.primary }, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.button, waiting ? styles.waiting : { backgroundColor: colors.primary }, pressed && styles.pressed, style]}
     >
-      <Text style={[styles.label, { color: colors.onPrimary }]}>{children}</Text>
+      <Text style={[styles.label, { color: waiting ? tokens.ink2 : colors.onPrimary }]}>{children}</Text>
     </Pressable>
   );
 }
@@ -47,6 +55,12 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  // Not the primary colour: it is no offer to press. The same size, so the bar does not jump when the action arrives.
+  waiting: {
+    backgroundColor: tokens.surface,
+    borderWidth: 1,
+    borderColor: tokens.line,
   },
   label: {
     fontFamily: FONT.semibold,

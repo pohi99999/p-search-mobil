@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Button, Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../../hooks/useHomeData';
 import { useMatchFeedback } from '../../hooks/useMatchFeedback';
+import { HIDE_HINT, hideHintMatch, subscribeHideHint } from '../../lib/hideHint';
 import { tokens } from '../../config/tokens';
 
 interface Props {
@@ -27,6 +28,8 @@ export function HiddenMatchRow({ item, rank, onPress, where, style }: Props) {
   const title = item.grants?.title || 'Ismeretlen pályázat';
   const inPlace = where === 'inPlace';
   const undo = inPlace ? 'Visszavonás' : 'Visszahozom';
+  // The first hide on this device (P8): what the press did, said once, where the card stood.
+  const hinted = useSyncExternalStore(subscribeHideHint, hideHintMatch) === item.id && inPlace;
 
   // On the web the pressed button went away with its card, and the keyboard focus with it: the undo takes it.
   // (Paper's Button gives its ref to a wrapper that cannot be focused, so the button is looked up in the row.)
@@ -74,6 +77,11 @@ export function HiddenMatchRow({ item, rank, onPress, where, style }: Props) {
           {undo}
         </Button>
       </View>
+      {hinted ? (
+        <Text variant="bodySmall" style={styles.hint} accessibilityLiveRegion="polite" testID={`hidden-match-hint-${item.id}`}>
+          {HIDE_HINT}
+        </Text>
+      ) : null}
       {failed ? (
         <Text variant="bodySmall" style={styles.error} accessibilityLiveRegion="polite" testID={`hidden-match-error-${item.id}`}>
           Nem sikerült menteni, próbáld újra.
@@ -97,5 +105,6 @@ const styles = StyleSheet.create({
   state: { color: tokens.ink2 },
   title: { color: tokens.ink },
   target: { minHeight: 44 },
+  hint: { color: tokens.ink2, paddingHorizontal: 14, paddingBottom: 10 },
   error: { color: tokens.bad, paddingHorizontal: 14, paddingBottom: 8 },
 });

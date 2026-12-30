@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ProfileStrength } from '../components/ProfileStrength';
-import { companyFormNumber, companyNumberProblem, profileRevenue, type ProfileNumberKey } from '../lib/profileCompleteness';
+import { PROFILE_EXAMPLES, companyFormNumber, companyNumberProblem, profileFieldLabel, profileRevenue, type ProfileNumberKey } from '../lib/profileCompleteness';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { TextInput, Button, Text, Surface, HelperText, IconButton } from 'react-native-paper';
 import { supabase } from '../lib/supabase';
@@ -301,20 +301,20 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
           ) : null}
 
           <TextInput
-            label="Főtevékenység (TEÁOR)"
-            accessibilityLabel="Főtevékenység (TEÁOR)"
+            label={profileFieldLabel('industry_code')}
+            accessibilityLabel={profileFieldLabel('industry_code')}
             value={form.industry_code}
             onChangeText={(text) => setForm({ ...form, industry_code: text })}
             style={styles.input}
             mode="outlined"
           />
           <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-teaor-hint">
-            Például 62.01. Ha nem tudod a kódot, írd le, mivel foglalkozik a cég.
+            {`Például ${PROFILE_EXAMPLES.industry_code}. Ha nem tudod a kódot, írd le, mivel foglalkozik a cég.`}
           </Text>
 
           <TextInput
-            label="Alkalmazottak száma"
-            accessibilityLabel="Alkalmazottak száma"
+            label={profileFieldLabel('employee_count')}
+            accessibilityLabel={profileFieldLabel('employee_count')}
             value={form.employee_count}
             onChangeText={(text) => {
               setForm({ ...form, employee_count: text });
@@ -327,12 +327,12 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
           />
           <FieldError message={fieldErrors.employee_count} />
           {fieldErrors.employee_count ? null : (
-            <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-employees-hint">Számmal, például 8</Text>
+            <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-employees-hint">{`Számmal, például ${PROFILE_EXAMPLES.employee_count}`}</Text>
           )}
 
           <TextInput
-            label="Éves árbevétel (Ft)"
-            accessibilityLabel="Éves árbevétel (Ft)"
+            label={profileFieldLabel('yearly_revenue')}
+            accessibilityLabel={profileFieldLabel('yearly_revenue')}
             value={form.yearly_revenue}
             onChangeText={(text) => {
               setForm({ ...form, yearly_revenue: text });
@@ -345,14 +345,14 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
           />
           <FieldError message={fieldErrors.yearly_revenue} />
           {fieldErrors.yearly_revenue ? null : (
-            <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-revenue-hint">Számmal, például 120 000 000</Text>
+            <Text variant="bodySmall" style={styles.fieldNote} testID="onboarding-revenue-hint">{`Számmal, például ${PROFILE_EXAMPLES.yearly_revenue}`}</Text>
           )}
 
           <TextInput
             // Péter's test 2026-11-07 (P2-5): the long label was cut at "pl. gépbeszer..."; the example is the placeholder now.
-            label="Fejlesztési célok"
-            accessibilityLabel="Fejlesztési célok"
-            placeholder="pl. gépbeszerzés, zöldítés"
+            label={profileFieldLabel('goals')}
+            accessibilityLabel={profileFieldLabel('goals')}
+            placeholder={`pl. ${PROFILE_EXAMPLES.goals}`}
             value={form.goals}
             onChangeText={(text) => setForm({ ...form, goals: text })}
             style={styles.input}
@@ -422,9 +422,9 @@ export function validateProfileForm(companyName: string, employeeCount: string, 
   // The same rule the profile bar counts by (companyFormNumber, vc23 L8), with its upper limits (card 7a7cfa69).
   const employees = employeeCount.trim() ? companyNumberProblem(employeeCount, 'employee_count') : null;
   const revenue = yearlyRevenue.trim() ? companyNumberProblem(yearlyRevenue, 'yearly_revenue') : null;
-  if (employees === 'notNumber') errors.employee_count = 'Csak számot írj, például 5.';
+  if (employees === 'notNumber') errors.employee_count = `Csak számot írj, például ${PROFILE_EXAMPLES.employee_count}.`;
   if (employees === 'tooLarge') errors.employee_count = 'Legfeljebb 1 000 000 főt írhatsz.';
-  if (revenue === 'notNumber') errors.yearly_revenue = 'Csak számot írj forintban, például 50000000.';
+  if (revenue === 'notNumber') errors.yearly_revenue = `Csak számot írj forintban, például ${PROFILE_EXAMPLES.yearly_revenue}.`;
   if (revenue === 'tooLarge') errors.yearly_revenue = 'Legfeljebb 15 számjegyű összeget írhatsz.';
   return errors;
 }

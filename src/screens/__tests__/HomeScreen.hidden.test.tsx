@@ -9,6 +9,8 @@ import { HomeScreen } from '../HomeScreen';
 import { useHomeData } from '../../hooks/useHomeData';
 import { setMatchFeedback } from '../../services/events';
 import { resetMatchFeedbackStoreForTest } from '../../lib/matchFeedbackStore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { HIDE_HINT, resetHideHintForTest } from '../../lib/hideHint';
 import { SearchFunnel } from '../../components/home/SearchFunnel';
 import { HomeStatusLine } from '../../components/home/HomeStatusLine';
 import { MatchListControls } from '../../components/home/MatchListControls';
@@ -54,9 +56,11 @@ const listed = () => tree.root.findByType(FlatList).props.data.map((m: any) => m
 const controls = () => { const c = tree.root.findAllByType(MatchListControls)[0]; return c ? [c.props.shown, c.props.total] : null; };
 const rejected = { feedback: 'not_relevant' };
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
   resetMatchFeedbackStoreForTest();
+  resetHideHintForTest();
+  await AsyncStorage.clear();
   (setMatchFeedback as jest.Mock).mockResolvedValue(undefined);
   mockMode = 'compact'; searching = false; lastSearch = null;
 });
@@ -100,6 +104,52 @@ it('rejecting a card: its place keeps a short row with an undo, the numbers drop
   await reload([match('a', 5, rejected), match('b', 20)]);
   expect(listed()).toEqual(['b']);
   expect(texts()).toContain('Elrejtettek (1)');
+});
+
+// Round 2026-12-29 (P8): what the thumb did is said once, in the row that took the card's place.
+it('the first hide says what happened, the second does not, and a later app session neither', async () => {
+  await show([match('a', 5), match('b', 20), match('c', 40)]);
+  expect(texts()).not.toContain(HIDE_HINT);
+  await press('feedback-not-relevant-a');
+  expect(byId('hidden-match-hint-a')).toHaveLength(1);
+  expect(texts()).toContain(HIDE_HINT);
+  await press('feedback-not-relevant-b');
+  expect(byId('hidden-match-b')).toHaveLength(1);
+  expect(byId('hidden-match-hint-b')).toHaveLength(0);
+  expect(byId('hidden-match-hint-a')).toHaveLength(1); // the first row keeps it while it stands there
+  // the next load moves the rows under "Elrejtettek": no line there
+  await reload([match('a', 5, rejected), match('b', 20, rejected), match('c', 40)]);
+  await press('home-hidden-toggle');
+  expect(byId('hidden-match-a')).toHaveLength(1);
+  expect(texts()).not.toContain(HIDE_HINT);
+  // a new app session on the same device
+  resetHideHintForTest();
+  resetMatchFeedbackStoreForTest();
+  await press('feedback-not-relevant-c');
+  expect(byId('hidden-match-c')).toHaveLength(1);
+  expect(texts()).not.toContain(HIDE_HINT);
+});
+
+it('undo takes the line away with the row, and hiding the same match again shows the row without it', async () => {
+  await show([match('a', 5), match('b', 20)]);
+  await press('feedback-not-relevant-a');
+  expect(byId('hidden-match-hint-a')).toHaveLength(1);
+  await press('hidden-match-undo-a');
+  expect(byId('hidden-match-a')).toHaveLength(0);
+  expect(texts()).not.toContain(HIDE_HINT);
+  await press('feedback-not-relevant-a');
+  expect(byId('hidden-match-a')).toHaveLength(1);
+  expect(texts()).not.toContain(HIDE_HINT);
+});
+
+it('a hide that could not be saved brings the card back without the line, and the next hide gets it', async () => {
+  (setMatchFeedback as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+  await show([match('a', 5), match('b', 20)]);
+  await press('feedback-not-relevant-a');
+  expect(byId('hidden-match-a')).toHaveLength(0);
+  expect(texts()).not.toContain(HIDE_HINT);
+  await press('feedback-not-relevant-b');
+  expect(byId('hidden-match-hint-b')).toHaveLength(1);
 });
 
 it('undo in place, and bringing one back from the section; rejecting that one again leaves the undo row again', async () => {

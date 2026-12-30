@@ -9,6 +9,32 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esM
 // Round 12-10: a word wider than the line was cut anywhere ("technológiaintenzí-v" without the hyphen).
 const LONG = 'Vállalkozások versenyképességének növelése';
 
+// Round 2026-12-29 (P5): the issuer came as the database wrote it, "Széchenyi Terv Plusz / GINOP_PLUSZ".
+describe('the issuer under the title', () => {
+  const providerOf = (provider: string | null) => {
+    (useWindowDimensions as jest.Mock).mockReturnValue({ width: 360, height: 588, fontScale: 1, scale: 1 });
+    let t!: renderer.ReactTestRenderer;
+    act(() => { t = renderer.create(<GrantHero title="Kiírás" provider={provider} deadline={formatDeadline(null)} amount={null} score={80} stale={false} />); });
+    const found = t.root.findAll((n) => n.props.testID === 'grant-hero-provider' && typeof n.type === 'string');
+    const shown = found.length ? found[0].props.children : null;
+    const all = JSON.stringify(t.toJSON());
+    act(() => { t.unmount(); });
+    return { shown, all };
+  };
+
+  it('is written without the underscore of the code, and nowhere with it', () => {
+    const { shown, all } = providerOf('Széchenyi Terv Plusz / GINOP_PLUSZ');
+    expect(shown).toBe('Széchenyi Terv Plusz / GINOP Plusz');
+    expect(all).not.toContain('GINOP_PLUSZ');
+    expect(providerOf('Nemzetgazdasági Minisztérium').shown).toBe('Nemzetgazdasági Minisztérium');
+  });
+
+  it('no line without an issuer', () => {
+    expect(providerOf(null).shown).toBeNull();
+    expect(providerOf('  ').shown).toBeNull();
+  });
+});
+
 describe('a title with a word too wide for its line', () => {
   it('only on a narrow screen or with large text, and by the parts of a hyphenated word', () => {
     expect(hyphenateFrom(LONG, 360, 1)).toBeNull();
