@@ -174,6 +174,11 @@ describe('ActionPlanCard PDF Generation', () => {
     expect(JSON.stringify(root.toJSON())).not.toContain('Felkészülési Terv');
     await act(async () => { await getPdfButton(root)?.props.onPress(); });
     expect(generateAndSharePDF).toHaveBeenCalledWith('<div>Mock PDF</div>', 'GINOP_Plusz_2.1.3_-_Akcióterv_uzleti_terv.pdf');
+    // the document saved earlier is handed over under the same name
+    let saved!: renderer.ReactTestRenderer;
+    await act(async () => { saved = renderer.create(<ActionPlanCard {...defaultProps} plan={{ ...old, ai_context: { generated_document_html: '<p>kész</p>' } }} />); });
+    await act(async () => { await saved.root.findAllByType('Button').find((b) => b.props.icon === 'file-download')?.props.onPress(); });
+    expect(generateAndSharePDF).toHaveBeenLastCalledWith('<p>kész</p>', 'GINOP_Plusz_2.1.3_-_Akcióterv_mentett.pdf');
   });
 
   it('handles successful PDF generation', async () => {
