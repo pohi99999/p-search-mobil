@@ -213,7 +213,8 @@ describe('ActionPlanScreen', () => {
     await renderer.act(async () => { help.props.onPress(); });
     expect(mockNavigate).toHaveBeenCalledWith('CopilotChat', { matchId: 'match-1' });
     const h1 = component!.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading' && n.props['aria-level'] === 1);
-    expect(h1.map((n) => [].concat(n.props.children).join(''))).toEqual(['Pályázati felkészülés']);
+    // the feature's one name (owner, 2026-12-30): it read "Pályázati felkészülés"
+    expect(h1.map((n) => [].concat(n.props.children).join(''))).toEqual(['Akcióterv']);
     await renderer.act(async () => { component!.unmount(); });
   });
 
