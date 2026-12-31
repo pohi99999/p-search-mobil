@@ -145,12 +145,12 @@ it('cancelling sends nothing, and the next report starts empty', async () => {
 
 // Round 12-29 (F): "Indoklás jelentése" also reads as "what the reasoning means".
 it.each([
-  [COPILOT, 'Hibát jelzek a válaszban'],
-  [{ surface: 'action_plan', planId: 'p-1', matchId: null } as AiReportSubject, 'Hibát jelzek az akciótervben'],
-  [{ surface: 'document', planId: 'p-1', matchId: null } as AiReportSubject, 'Hibát jelzek a dokumentumban'],
-  [{ surface: 'recommendation', matchId: 'm-1' } as AiReportSubject, 'Hibát jelzek az indoklásban'],
-])('the button says the same everywhere, and a screen reader hears where (%#)', async (subject, name) => {
+  [COPILOT, 'Hibát jelzek a válaszban', REPORT_LABEL],
+  [{ surface: 'action_plan', planId: 'p-1', matchId: null } as AiReportSubject, 'Hiba a tervben: jelzés küldése', 'Hiba a tervben'],
+  [{ surface: 'document', planId: 'p-1', matchId: null } as AiReportSubject, 'Hiba a dokumentumban: jelzés küldése', 'Hiba a dokumentumban'],
+  [{ surface: 'recommendation', matchId: 'm-1' } as AiReportSubject, 'Hibát jelzek az indoklásban', REPORT_LABEL],
+])('the button names what stands beside another one, and a screen reader hears where (%#)', async (subject, name, shown) => {
   const ui = await open(subject);
-  expect(ui.texts()).toContain(REPORT_LABEL);
+  expect(ui.texts()).toContain(shown);
   expect(ui.pressable(`ai-report-${subject.surface}`).props.accessibilityLabel).toBe(name);
 });
