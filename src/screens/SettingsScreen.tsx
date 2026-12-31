@@ -476,6 +476,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             title="Fiók törlése"
             subtitle="Végleges: a cégprofil, a találatok, a tervek és a feltöltött dokumentumok adatai törlődnek."
             subtitleNumberOfLines={3}
+            style={styles.dangerTitle}
           />
           <Card.Content>
             {billing.purchaseOnRecord && (
@@ -660,6 +661,11 @@ const styles = StyleSheet.create({
   dangerCard: {
     marginTop: 24,
     borderColor: tokens.bad,
+  },
+  // Paper gives the title no space of its own: with the text on three lines (a phone) the title stood on the card's
+  // border and the text on the button (0 and 1 px at 360 px; round 12-31).
+  dangerTitle: {
+    paddingVertical: 12,
   },
   dangerText: {
     color: tokens.bad,
