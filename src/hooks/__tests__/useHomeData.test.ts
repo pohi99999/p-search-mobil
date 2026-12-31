@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import { waitFor } from '@testing-library/react-native';
@@ -843,7 +844,7 @@ describe('useHomeData', () => {
   });
 
   // Round 12-10 (C1): the windows are put on before anything decides by the deadline.
-  it('a call whose one deadline has passed stays on the list while a window is ahead; a failed window read changes nothing', async () => {
+  it('a call whose one deadline has passed stays on the list while a window is ahead, and a later failed read of the windows does not take it off', async () => {
     const source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=JTF';
     const rows = [
       { id: 'a', status: 'new', match_score: 90, grants: { deadline: '2020-01-01T00:00:00Z', source_url } },
@@ -858,8 +859,13 @@ describe('useHomeData', () => {
     expect(first.result.current.matches[0].grants).toMatchObject({ deadline: '2998-06-01T00:00:00Z', opens_at: '2998-01-01T00:00:00Z' });
     answer.error = { message: 'no such table' };
     const second = renderHook(() => useHomeData(mockNavigation));
-    await waitFor(() => expect(second.result.current.matches.map((m) => m.id)).toEqual(['b']));
+    await waitFor(() => expect(second.result.current.matches.map((m) => m.id)).toEqual(['a', 'b']));
     expect(second.result.current.loadError).toBeNull();
+    // Nothing was ever read on this device: the calls keep their one deadline.
+    await AsyncStorage.clear();
+    const third = renderHook(() => useHomeData(mockNavigation));
+    await waitFor(() => expect(third.result.current.matches.map((m) => m.id)).toEqual(['b']));
+    expect(third.result.current.loadError).toBeNull();
   });
 
   // Round 12-10 (C3): the exclusions are worked out from the profile the screens share, not from the one read at load.
