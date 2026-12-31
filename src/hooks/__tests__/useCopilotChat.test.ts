@@ -19,11 +19,18 @@ jest.mock('../../lib/supabase', () => ({
   supabase: {
     auth: { getSession: jest.fn().mockResolvedValue({ data: { session: { user: { id: 'u-1' } } } }) },
     functions: { invoke: jest.fn() },
+    from: (table: string) => mockFrom(table),
   },
 }));
 
 jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 
+const mockCompany = jest.fn();
+const mockEq = jest.fn();
+const mockFrom = jest.fn((_table: string) => {
+  const q = { select: () => q, eq: (...a: unknown[]) => { mockEq(...a); return q; }, limit: () => q, maybeSingle: () => mockCompany() };
+  return q;
+});
 const invoke = supabase.functions.invoke as jest.Mock;
 const realCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
 
@@ -80,6 +87,39 @@ describe('useCopilotChat.handleSend without a global crypto (React Native / Herm
     expect(last.sender).toBe('ai');
     expect(last.id).toMatch(/^err-/);
     expect(result.current.isTyping).toBe(false);
+  });
+});
+
+// The list of failed reads, item 8 (12-31): the company's read failed on the screen, and the chat went out without it.
+describe('useCopilotChat without a company from the screen', () => {
+  const sent = async (profileId?: string) => {
+    invoke.mockResolvedValue({ data: { reply: 'ok' }, error: null });
+    const { result } = renderHook(() => useCopilotChat(null, profileId));
+    await act(async () => {});
+    act(() => result.current.setInputText('Milyen pályázat illik a cégemhez?'));
+    await act(async () => { await result.current.handleSend(); });
+    expect(result.current.messages.map((m) => m.text)).toContain('ok');
+    return invoke.mock.calls[0][1].body.business_profile_id;
+  };
+
+  it('asks for the user\'s own company before the message goes out', async () => {
+    mockCompany.mockResolvedValue({ data: { id: 'b-1' }, error: null });
+    expect(await sent()).toBe('b-1');
+    expect(mockFrom.mock.calls).toEqual([['business_profiles']]);
+    expect(mockEq.mock.calls).toEqual([['user_id', 'u-1']]);
+  });
+
+  it('the message goes out without one when there is none, and when it cannot be read', async () => {
+    mockCompany.mockResolvedValue({ data: null, error: null });
+    expect(await sent()).toBeNull();
+    invoke.mockClear();
+    mockCompany.mockRejectedValue(new Error('offline'));
+    expect(await sent()).toBeNull();
+  });
+
+  it('asks nothing when the screen knows the company', async () => {
+    expect(await sent('profile-7')).toBe('profile-7');
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 });
 
