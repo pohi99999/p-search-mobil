@@ -9,7 +9,7 @@ import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
 import { useMatch } from '../hooks/useMatch';
 import { handDraft } from '../hooks/useCopilotChat';
 import { AWAITS_SCORE, storedAsExcluded } from '../lib/awaitingScore';
-import { useCallTexts } from '../lib/callTexts';
+import { loadCallTexts, useCallTexts, useCallTextsFailed } from '../lib/callTexts';
 import { conditionsUnread, grantEligibility } from '../lib/matchExclusion';
 import { reasonWithSource } from '../lib/matchExclusionReason';
 import { formatGrantAmount, isProgrammeBudget } from '../lib/grantAmount';
@@ -26,6 +26,7 @@ import { EligibilityPanel } from '../components/detail/EligibilityPanel';
 import { GrantHero } from '../components/detail/GrantHero';
 import { MainActionButton } from '../components/detail/MainActionButton';
 import { MatchFeedback } from '../components/MatchFeedback';
+import { RetryButton } from '../components/RetryButton';
 import type { GrantDetailScreenProps, RootStackNavigationProp } from '../types/navigation';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { notify } from '../lib/notify';
@@ -151,6 +152,8 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // Round 12-10 (Marveen 11533): a call we have not read says so in the check's place. Not where the last search did
   // check it and stored the reason, nor on a closed grant.
   const showUnread = !!profile && conditionsUnread(grant, calls) && !expired && !wasExcluded;
+  // The rules could not be read at all: the check is missing, which is not the same as nothing to say.
+  const showCheckFailed = useCallTextsFailed() && !!profile && !expired && !wasExcluded;
   // The panel says the reason itself; without it (an expired grant, rules that did not load) it stands alone.
   const reason = eligibility ? reasonWithSource(eligibility) : match.match_reasoning;
   const abbreviations = abbreviationNote(grant?.title, grant?.eligibility_criteria, grant?.description, match.match_reasoning);
@@ -308,6 +311,12 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             onOpenSource={openSource}
             headingLevel={embedded ? 3 : 2}
           />
+        ) : null}
+        {showCheckFailed ? (
+          <View style={styles.panel} testID="grant-detail-check-failed">
+            <Text role="heading" aria-level={embedded ? 3 : 2} style={styles.panelTitle}>Gyors ellenőrzés</Text>
+            <RetryButton onRetry={loadCallTexts} testID="grant-detail-check-retry" />
+          </View>
         ) : null}
         {showUnread ? (
           <View style={styles.panel} testID="grant-detail-unread">

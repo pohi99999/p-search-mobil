@@ -96,8 +96,8 @@ export function callTextSource(call: Pick<CallText, 'document_date'>): string {
   return `A felhívás ${y}. ${m}. ${d}-i szövege alapján`;
 }
 
-/** The calls we have read, with their rules; [] when the read fails or the database is older: then nothing is checked. */
-export async function fetchCallTexts(): Promise<CallText[]> {
+/** The calls we have read, with their rules; null when the read fails: then nothing can be checked, and the screens say so. */
+export async function fetchCallTexts(): Promise<CallText[] | null> {
   try {
     const { data, error } = await supabase
       .from('grant_call_texts')
@@ -106,9 +106,9 @@ export async function fetchCallTexts(): Promise<CallText[]> {
           'rules:grant_call_rules(condition, active, applies, min_value, accepted, refused, requirement, derived_note, undecided_note, quote, quote_page), ' +
           'checks:grant_call_checks(position, sentence, condition)',
       );
-    return error || !data ? [] : (data as unknown as CallText[]);
+    return error || !data ? null : (data as unknown as CallText[]);
   } catch {
-    return [];
+    return null;
   }
 }
 
