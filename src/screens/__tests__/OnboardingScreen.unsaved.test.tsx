@@ -9,6 +9,7 @@ const PROFILE = { id: 'b1', company_name: 'Példa Kft.', tax_number: '', industr
 let mockProfile: Record<string, unknown> | null = PROFILE;
 const mockRefresh = jest.fn();
 let mockSaveError: { message: string } | null = null;
+const mockUpdates: Record<string, unknown>[] = [];
 jest.mock('../../lib/notify', () => ({ notify: jest.fn() }));
 jest.mock('../../components/AdBanner', () => ({ AdBanner: () => null }));
 jest.mock('../../services/events', () => ({ profileFlags: () => ({}), track: jest.fn() }));
@@ -19,7 +20,7 @@ jest.mock('../../lib/supabase', () => ({
   supabase: {
     auth: { getSession: () => Promise.resolve({ data: { session: { user: { id: 'u1' } } } }) },
     functions: { invoke: () => Promise.resolve({ data: null, error: null }) },
-    from: () => ({ update: () => ({ eq: () => Promise.resolve({ error: mockSaveError }) }) }),
+    from: () => ({ update: (v: Record<string, unknown>) => { mockUpdates.push(v); return { eq: () => Promise.resolve({ error: mockSaveError }) }; } }),
   },
 }));
 
@@ -35,7 +36,7 @@ const open = async (edit = true) => {
   return { t, field, has, press, type, leave };
 };
 
-beforeEach(() => { jest.clearAllMocks(); forgetUnsavedForTest(); mockProfile = PROFILE; mockSaveError = null; });
+beforeEach(() => { jest.clearAllMocks(); forgetUnsavedForTest(); mockProfile = PROFILE; mockSaveError = null; mockUpdates.length = 0; });
 
 it('left with a change: it is said, and the form opened again has what was typed, marked as unsaved', async () => {
   const first = await open();
@@ -107,4 +108,38 @@ it('another account never sees it, and the first form of a new one keeps nothing
   blank.type('Cégnév', 'Új');
   blank.leave();
   expect((await open(false)).field('Cégnév').props.value).toBe('');
+});
+
+// Ellenőr, 12-31 (#468): the kept form brought the old revenue back over the one read from a statement in the meantime.
+it('a revenue the company got after the form was left stays; only what was typed comes back and is saved', async () => {
+  const first = await open();
+  first.type('Cégnév', 'Más');
+  first.leave();
+  mockProfile = { ...PROFILE, yearly_revenue: 90000000 };
+  const again = await open();
+  expect(again.field('Cégnév').props.value).toBe('Más');
+  expect(again.field('Éves árbevétel (Ft)').props.value).toBe('90000000');
+  await again.press('onboarding-save');
+  expect(mockUpdates).toEqual([expect.objectContaining({ company_name: 'Más', yearly_revenue: 90000000 })]);
+});
+
+it('the same field changed in the company since: the newer stored value stays, and nothing is called unsaved', async () => {
+  const first = await open();
+  first.type('Éves árbevétel (Ft)', '6000000');
+  first.leave();
+  mockProfile = { ...PROFILE, yearly_revenue: 90000000 };
+  const again = await open();
+  expect(again.field('Éves árbevétel (Ft)').props.value).toBe('90000000');
+  expect(again.has('onboarding-brought-back')).toBe(false);
+});
+
+it('the company refreshed while the form is open: a field nobody touched is not kept as typed', async () => {
+  const first = await open();
+  first.type('Cégnév', 'Más');
+  mockProfile = { ...PROFILE, yearly_revenue: 90000000 };
+  first.type('Cégnév', 'Más Kft.');
+  first.leave();
+  const again = await open();
+  expect(again.field('Cégnév').props.value).toBe('Más Kft.');
+  expect(again.field('Éves árbevétel (Ft)').props.value).toBe('90000000');
 });

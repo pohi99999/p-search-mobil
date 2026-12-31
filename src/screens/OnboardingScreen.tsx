@@ -23,11 +23,13 @@ type OnboardingScreenNavigationProp = NativeStackNavigationProp<RootStackParamLi
 
 type OnboardingScreenRouteProp = RouteProp<RootStackParamList, 'Onboarding'>;
 
-type CompanyForm = Record<'company_name' | 'tax_number' | 'industry_code' | 'employee_count' | 'yearly_revenue' | 'goals', string>;
+const FORM_KEYS = ['company_name', 'tax_number', 'industry_code', 'employee_count', 'yearly_revenue', 'goals'] as const;
+type CompanyForm = Record<(typeof FORM_KEYS)[number], string>;
 
 // What was typed into the form of a stored company and not saved when the form was left (round 12-31: with the menu
 // beside it one click leads away). Opening the form again gives it back. In memory only, and for the same company only.
-let unsaved: { profileId: string; form: CompanyForm } | null = null;
+// `filled` is what the form was opened with: only the fields that differ from it were typed.
+let unsaved: { profileId: string; form: CompanyForm; filled: CompanyForm } | null = null;
 export const forgetUnsavedForTest = () => { unsaved = null; };
 export const LEFT_UNSAVED = ['A módosítás nincs mentve', 'Amit a cégprofilba beírtál, megmarad, amíg nyitva van a P-Search. A Cégprofilban mentheted el.'] as const;
 export const UNSAVED_NOTE = 'A legutóbb beírt adataidat látod. Még nincsenek mentve.';
@@ -76,19 +78,24 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
     goals: p.goals ?? '',
   });
   const [broughtBack, setBroughtBack] = useState(false);
+  const [filled, setFilled] = useState<CompanyForm | null>(null);
   const fillFrom = (p: BusinessProfile) => {
-    const kept = unsaved?.profileId === p.id ? unsaved.form : null;
-    setForm(kept ?? formFrom(p));
-    setBroughtBack(kept !== null);
+    const now = formFrom(p);
+    const kept = unsaved?.profileId === p.id ? unsaved : null;
+    // Only what was typed comes back, over the company as it is now: a statement read on "Iratok" in the meantime may
+    // have given it a new revenue. Where the same field was changed there too, the newer stored value stays.
+    const typed = kept ? FORM_KEYS.filter((k) => kept.form[k] !== kept.filled[k] && now[k] === kept.filled[k]) : [];
+    setForm({ ...now, ...Object.fromEntries(typed.map((k) => [k, kept!.form[k]])) });
+    setFilled(now);
+    setBroughtBack(typed.length > 0);
   };
   const stored = editMode ? existingProfile : ownLoad.state === 'ready' ? ownLoad.profile : null;
   // What to keep when the screen goes: nothing without a change, after "Mégse", or while a save runs (it leaves by itself).
   const cancelled = useRef(false);
   const toKeep = useRef<typeof unsaved>(null);
   useEffect(() => {
-    const saved = stored ? formFrom(stored) : null;
-    const changed = saved !== null && (Object.keys(saved) as (keyof CompanyForm)[]).some((k) => saved[k] !== form[k]);
-    toKeep.current = stored && changed && !loading ? { profileId: stored.id, form } : null;
+    const changed = filled !== null && FORM_KEYS.some((k) => filled[k] !== form[k]);
+    toKeep.current = stored && changed && !loading ? { profileId: stored.id, form, filled } : null;
   });
   useEffect(() => () => {
     unsaved = cancelled.current ? null : toKeep.current;
@@ -292,7 +299,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
               <Text variant="bodyMedium" style={styles.broughtBackText}>{UNSAVED_NOTE}</Text>
               <Button
                 mode="text"
-                onPress={() => { setForm(formFrom(stored)); setFieldErrors({}); setBroughtBack(false); }}
+                onPress={() => { const now = formFrom(stored); setForm(now); setFilled(now); setFieldErrors({}); setBroughtBack(false); }}
                 contentStyle={styles.target44}
                 testID="onboarding-back-to-stored"
               >
