@@ -3,6 +3,7 @@ import {
   FREE_FOLLOW_LIMIT,
   followGrant,
   followedKey,
+  followedUnread,
   loadFollowed,
   resetFollowedForTest,
   setFollowRemoteForTest,
@@ -127,6 +128,53 @@ describe('followedGrants on the server (round 6, Péter 18328)', () => {
     server.state.failList = false;
     server.rows.set('u1', [device(2)]);
     expect((await loadFollowed('u1')).map((f) => f.grantId)).toContain('g2');
+  });
+
+  // The read-error list of 2026-12-30, item 2. A follow stored after a read that failed made the device's list the whole one:
+  // what the server had besides was gone from the screen until the next start.
+  describe('after a read of the server that failed', () => {
+    const ids = async () => (await loadFollowed('u1')).map((f) => f.grantId);
+    beforeEach(async () => {
+      server.rows.set('u1', [device(1), device(2)]);
+      server.state.failList = true;
+      expect(await ids()).toEqual([]);
+      expect(followedUnread('u1')).toBe(true);
+    });
+
+    it('a stored follow is shown beside the others once the server answers, not in their place', async () => {
+      await expect(followGrant('u1', match(3), false)).resolves.toBe('followed');
+      expect(await ids()).toEqual(['g3']); // still no answer: at least the new one
+      expect(followedUnread('u1')).toBe(true);
+      server.state.failList = false;
+      expect(await ids()).toEqual(['g1', 'g2', 'g3']);
+      expect(followedUnread('u1')).toBe(false);
+    });
+
+    it('a stored unfollow leaves the others alone too', async () => {
+      await unfollowGrant('u1', 'g1');
+      expect(await ids()).toEqual([]);
+      server.state.failList = false;
+      expect(await ids()).toEqual(['g2']);
+    });
+
+    it('the server answers again: whoever shows the list is told, once', async () => {
+      const listener = jest.fn();
+      subscribeFollowed(listener);
+      server.state.failList = false;
+      await ids();
+      await ids();
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('a grant followed already: "already", and the list is the server\'s', async () => {
+      server.state.failList = false;
+      await expect(followGrant('u1', match(2), false)).resolves.toBe('already');
+      expect(await ids()).toEqual(['g1', 'g2']);
+    });
+
+    it('it is the user\'s own: another one is not unread for it', () => {
+      expect(followedUnread('u2')).toBe(false);
+    });
   });
 
   // Ellenőr #274 L1: a failed write changes nothing, on screen or in the limit count.

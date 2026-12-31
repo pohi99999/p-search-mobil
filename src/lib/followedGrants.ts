@@ -77,6 +77,10 @@ let remote: FollowRemote = supabaseRemote;
 
 // One in-memory copy per user, so every button and the list screen agree without re-reading the server.
 const cache = new Map<string, FollowedGrant[]>();
+// Whose list the server did not give at the last read, and what is shown to them meanwhile once they followed or unfollowed
+// something: the device list with their change. It is never the cache: the rest of the server's list is not in it.
+const unread = new Set<string>();
+const meanwhile = new Map<string, FollowedGrant[]>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -137,7 +141,7 @@ async function uploadDeviceListOnce(userId: string, onServer: FollowedGrant[]): 
 
 /**
  * The user's followed grants from the server (after the one-time upload of the device list). When the server cannot
- * be read, the device list is shown and not cached, so the next load asks the server again.
+ * be read, the device list is shown and not cached, so the next load asks the server again (followedUnread says so).
  */
 export async function loadFollowed(userId: string): Promise<FollowedGrant[]> {
   const cached = cache.get(userId);
@@ -149,14 +153,36 @@ export async function loadFollowed(userId: string): Promise<FollowedGrant[]> {
     if (upload.kind === 'failed') {
       // not uploaded yet: show both, uncached, so nothing the device kept disappears and the next load retries
       const have = new Set(list.map((f) => f.grantId));
+      wasRead(userId);
       return [...list, ...upload.device.filter((f) => !have.has(f.grantId))];
     }
     if (upload.kind === 'added') list = await remote.list(userId);
   } catch {
-    return readDeviceList(userId);
+    unread.add(userId);
+    return meanwhile.get(userId) ?? readDeviceList(userId);
   }
   cache.set(userId, list);
+  wasRead(userId);
   return list;
+}
+
+/** The server gave the list: after a read that failed every button and the list screen have an old one, so they are told. */
+function wasRead(userId: string) {
+  meanwhile.delete(userId);
+  if (unread.delete(userId)) emit();
+}
+
+/** The last read of the user's list failed: what loadFollowed gave is the device's list, and an empty one says nothing. */
+export function followedUnread(userId: string): boolean {
+  return unread.has(userId);
+}
+
+/** A stored change. Only a list the server gave may become the cache: any other would hide the rest until the next start. */
+function changed(userId: string, shown: FollowedGrant[], change: (list: FollowedGrant[]) => FollowedGrant[]) {
+  const known = cache.get(userId);
+  if (known) cache.set(userId, change(known));
+  else meanwhile.set(userId, change(shown));
+  emit();
 }
 
 /** The cached list, or undefined before the first load. */
@@ -189,8 +215,7 @@ export async function followGrant(
     emit();
     return 'already';
   }
-  cache.set(userId, [...list, item]);
-  emit();
+  changed(userId, list, (l) => [...l.filter((f) => f.grantId !== item.grantId), item]);
   return 'followed';
 }
 
@@ -198,8 +223,7 @@ export async function followGrant(
 export async function unfollowGrant(userId: string, grantId: string): Promise<void> {
   const list = await loadFollowed(userId);
   await remote.remove(userId, grantId);
-  cache.set(userId, list.filter((f) => f.grantId !== grantId));
-  emit();
+  changed(userId, list, (l) => l.filter((f) => f.grantId !== grantId));
 }
 
 /**
@@ -227,6 +251,8 @@ export function sortByDeadline(list: FollowedGrant[], now: Date = new Date()): F
 /** Test hook: a new app session. */
 export function resetFollowedForTest(): void {
   cache.clear();
+  unread.clear();
+  meanwhile.clear();
   listeners.clear();
 }
 

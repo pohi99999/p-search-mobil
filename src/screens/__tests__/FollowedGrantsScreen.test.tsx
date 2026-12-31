@@ -5,6 +5,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FollowedGrantsScreen, FOLLOWED_EMPTY, FOLLOWED_EMPTY_ACTION, CLOSED_AT_SOURCE, followedCountLine } from '../FollowedGrantsScreen';
 import { followGrant, loadFollowed, resetFollowedForTest, setFollowRemoteForTest } from '../../lib/followedGrants';
 import { listedOnly } from '../../lib/listedGrant';
+import { followedKey } from '../../lib/followedGrants';
+import { LOAD_RETRY_LABEL } from '../../lib/loadRetry';
 import { createMemoryFollowRemote } from '../../test-utils/followRemote';
 import { useBilling } from '../../context/BillingContext';
 import { useProfile } from '../../context/ProfileContext';
@@ -132,6 +134,74 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     // the same move to a day still ahead does show
     mockRows = [{ id: 'g1', title: 'Pályázat 1', deadline: new Date(2026, 10, 30).toISOString(), ...moved }];
     expect(changedLines(await render())).toBe(1);
+  });
+
+  // The read-error list of 2026-12-30, items 2 and 3: a user who follows grants was told "Még nem követsz pályázatot…", and with the
+  // company's read failed the page had its title only.
+  describe('what could not be read', () => {
+    const has = (tree: renderer.ReactTestRenderer, id: string) => tree.root.findAll((n) => n.props.testID === id && typeof n.type === 'string').length > 0;
+    const press = async (tree: renderer.ReactTestRenderer) => { await act(async () => { byTestId(tree, 'followed-retry')[0].props.onPress(); }); await act(async () => {}); };
+    let server: ReturnType<typeof createMemoryFollowRemote>;
+    beforeEach(() => {
+      server = createMemoryFollowRemote();
+      setFollowRemoteForTest(server.remote);
+      server.rows.set('u1', [1, 2].map((n) => ({ grantId: `g${n}`, followedAt: '2026-11-20T10:00:00.000Z', match: match(n, null) })));
+    });
+
+    it('the list: the read is offered again, not "you follow none"; then the list is there', async () => {
+      server.state.failList = true;
+      const tree = await render();
+      expect(strings(tree)).toContain(LOAD_RETRY_LABEL);
+      expect(strings(tree)).not.toContain(FOLLOWED_EMPTY);
+      expect(has(tree, 'followed-empty-home')).toBe(false);
+      await press(tree); // still no answer
+      expect(strings(tree)).toContain(LOAD_RETRY_LABEL);
+      server.state.failList = false;
+      await press(tree);
+      expect(strings(tree)).toEqual(expect.arrayContaining(['Pályázat 1', 'Pályázat 2', followedCountLine(2, false)]));
+      expect(strings(tree)).not.toContain(LOAD_RETRY_LABEL);
+    });
+
+    it('the list, with some kept on the device: those are shown, not counted as all, and the retry stands over them', async () => {
+      await AsyncStorage.setItem(followedKey('u1'), JSON.stringify([{ grantId: 'g1', followedAt: '2026-11-20T10:00:00.000Z', match: match(1, null) }]));
+      server.state.failList = true;
+      const tree = await render();
+      expect(strings(tree)).toEqual(expect.arrayContaining(['Pályázat 1', LOAD_RETRY_LABEL]));
+      expect(has(tree, 'followed-count')).toBe(false);
+      server.state.failList = false;
+      await press(tree);
+      expect(strings(tree)).toEqual(expect.arrayContaining(['Pályázat 1', 'Pályázat 2', followedCountLine(2, false)]));
+    });
+
+    it('the company: it is the one asked for again, and nothing is said of the list', async () => {
+      const refreshProfile = jest.fn().mockResolvedValue(undefined);
+      (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: false, failed: true, refreshProfile });
+      const tree = await render();
+      expect(strings(tree)).toContain(LOAD_RETRY_LABEL);
+      expect(strings(tree)).not.toContain(FOLLOWED_EMPTY);
+      await press(tree);
+      expect(refreshProfile).toHaveBeenCalledTimes(1);
+      expect(server.state.calls.list).toBe(0);
+    });
+
+    it('while the company or the list is read, that is shown', async () => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: true, failed: false });
+      const company = await render();
+      expect(has(company, 'followed-reading')).toBe(true);
+      expect(strings(company)).not.toContain(FOLLOWED_EMPTY);
+      (useProfile as jest.Mock).mockReturnValue({ profile: { id: 'bp', user_id: 'u1' } });
+      setFollowRemoteForTest({ ...server.remote, list: () => new Promise(() => {}) });
+      const list = await render();
+      expect(has(list, 'followed-reading')).toBe(true);
+      expect(strings(list)).not.toContain(FOLLOWED_EMPTY);
+    });
+
+    it('an account without a company follows nothing, and reads so', async () => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: false, failed: false });
+      const tree = await render();
+      expect(strings(tree)).toContain(FOLLOWED_EMPTY);
+      expect(strings(tree)).not.toContain(LOAD_RETRY_LABEL);
+    });
   });
 
   it('a tap opens the detail view with the match; the remove button unfollows', async () => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { Button, Card, Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
+import { ActivityIndicator, Button, Card, Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
@@ -10,6 +10,7 @@ import { FREE_FOLLOW_LIMIT, sortByDeadline, unfollowGrant, type FollowedGrant } 
 import { deadlineChangeLine, grantDeadline } from '../lib/grantSchedule';
 import { fetchGrantWindows, type GrantWindow } from '../lib/grantWindows';
 import { isListedOnly } from '../lib/listedGrant';
+import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
 import { supabase } from '../lib/supabase';
 import { withWindows } from '../lib/withWindows';
 import { logger } from '../utils/logger';
@@ -38,10 +39,10 @@ type GrantRow = MatchWithGrant['grants'] & { source_closed_at?: string | null };
 export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) {
   const insets = useSafeAreaInsets();
   const besideMenu = useLayoutMode() === 'wide';
-  const { profile } = useProfile();
+  const { profile, loading: profileLoading, failed: profileFailed, refreshProfile } = useProfile();
   const { isPro } = useBilling();
   const userId = profile?.user_id;
-  const { followed, loaded } = useFollowed(userId);
+  const { followed, loaded, failed, retrying, retry } = useFollowed(userId);
   const [fresh, setFresh] = useState<Record<string, GrantRow>>({});
   const [windows, setWindows] = useState<GrantWindow[]>([]);
 
@@ -81,6 +82,27 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
         }),
       ),
     [followed, fresh, windows],
+  );
+
+  // "Még nem követsz pályázatot" is said only of a list that was read (the read-error list of 2026-12-30, items 2 and 3). The list
+  // belongs to the company's user, so with the company's own read failed it is that one that is asked for again. An account
+  // without a company follows nothing.
+  const none: 'reading' | 'failed' | 'empty' =
+    userId
+      ? !loaded || retrying ? 'reading' : failed ? 'failed' : 'empty'
+      : profileLoading ? 'reading' : profileFailed ? 'failed' : 'empty';
+  const retryButton = (
+    <Button
+      mode="contained"
+      onPress={() => { if (userId) retry(); else void refreshProfile(); }}
+      loading={retrying}
+      disabled={retrying}
+      style={styles.retry}
+      contentStyle={styles.emptyButtonContent}
+      testID="followed-retry"
+    >
+      {LOAD_RETRY_LABEL}
+    </Button>
   );
 
   const renderItem = ({ item }: { item: FollowedGrant }) => {
@@ -146,7 +168,11 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
           {FOLLOWED_TITLE}
         </Text>
       </View>
-      {loaded && items.length === 0 ? (
+      {items.length === 0 && none !== 'empty' ? (
+        <View style={styles.empty}>
+          {none === 'failed' ? retryButton : <ActivityIndicator size="large" color={tokens.accentInk} testID="followed-reading" />}
+        </View>
+      ) : items.length === 0 ? (
         // Round 6 (Lumen P2-4): the empty list had only a line of text, and no way on but the back arrow.
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
@@ -174,11 +200,12 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
           keyExtractor={(f) => f.grantId}
           renderItem={renderItem}
           ListHeaderComponent={
-            items.length > 0 ? (
+            // What the device kept may not be all of them, so it is not counted.
+            failed ? retryButton : (
               <Text variant="bodySmall" style={styles.count} testID="followed-count">
                 {followedCountLine(items.length, isPro)}
               </Text>
-            ) : null
+            )
           }
           contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}
         />
@@ -210,6 +237,7 @@ const styles = StyleSheet.create({
   emptyText: { textAlign: 'center', color: tokens.ink2, maxWidth: 420 },
   emptyButton: { marginTop: 20 },
   emptyButtonContent: { minHeight: 44 },
+  retry: { alignSelf: 'center', backgroundColor: tokens.fill, borderRadius: 8, marginHorizontal: 16, marginVertical: 8 },
 });
 
 // The deadline colours of MatchCard ([A]).
