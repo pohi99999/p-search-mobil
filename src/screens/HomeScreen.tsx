@@ -57,6 +57,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
     searching,
     lastSearch,
     hasSearched,
+    resultsOutdated,
     profile,
     userProfile,
     matches,
@@ -227,7 +228,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   // Not during a search, which is just using one up, nor before it is known whether the account has a limit at all.
   const left = searching || isPro || billing.isLoading ? null : searchesLeft(userProfile);
   const statusLine = (
-    <HomeStatusLine searchesLeft={left} countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} />
+    <HomeStatusLine searchesLeft={left} countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} outdated={resultsOutdated} />
   );
   // Round 12-24 (D2): with no match, during a search and after a failed load too; the list needs none of them.
   const allGrants = <AllGrantsLink count={freshness?.openCount ?? null} onPress={() => navigation.navigate('AllGrants')} />;

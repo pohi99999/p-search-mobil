@@ -201,7 +201,7 @@ describe('OnboardingScreen edit mode', () => {
   });
 
   it('prefills the form from the existing profile and UPDATES that row instead of inserting a new one', async () => {
-    const mockNavigation = { replace: jest.fn(), goBack: jest.fn(), canGoBack: jest.fn(() => true) } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
+    const mockNavigation = { replace: jest.fn(), navigate: jest.fn(), goBack: jest.fn(), canGoBack: jest.fn(() => true) } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
     (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } } });
     const mockEq = jest.fn().mockResolvedValue({ error: null });
     const mockUpdate = jest.fn().mockReturnValue({ eq: mockEq });
@@ -229,7 +229,14 @@ describe('OnboardingScreen edit mode', () => {
     expect(mockNavigation.goBack).toHaveBeenCalled();
     expect(mockNavigation.replace).not.toHaveBeenCalled();
     // Round 6 item 8: the save is confirmed, after going back (so closing the note cannot leave the user on the form).
-    expect(notify).toHaveBeenCalledWith('A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.');
+    // Round 12-31: what the search reads changed, so the search is offered; it is the home's own, and pressed only by the user.
+    expect(notify).toHaveBeenCalledWith('A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.', [
+      { text: 'Rendben', style: 'cancel' },
+      { text: 'Keresés most', onPress: expect.any(Function) },
+    ]);
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    (notify as jest.Mock).mock.calls[0][2][1].onPress();
+    expect((mockNavigation.navigate as jest.Mock).mock.calls).toEqual([['Home', { search: true }, { pop: true }]]);
     expect((mockNavigation.goBack as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((notify as jest.Mock).mock.invocationCallOrder[0]);
     // Card [G2]: an edit is profile_updated, with yes/no flags only (no company data in the event).
     expect(trackCalls('profile_updated')).toEqual([['profile_updated', { has_goals: true, has_industry: true, has_revenue: true, has_employees: true, has_tax_number: true }]]);
@@ -237,6 +244,19 @@ describe('OnboardingScreen edit mode', () => {
     expect(JSON.stringify(trackCalls('profile_updated'))).not.toMatch(/Javított|6201|180000000/);
     expect(metasOutsideWhitelist()).toEqual([]);
     await act(async () => { component!.unmount(); });
+  });
+
+  it('a save that changes nothing the search reads offers no search', async () => {
+    const navigation = { replace: jest.fn(), goBack: jest.fn(), canGoBack: () => true } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
+    (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } } });
+    (supabase.from as jest.Mock).mockReturnValue({ update: () => ({ eq: async () => ({ error: null }) }) });
+    let component!: renderer.ReactTestRenderer;
+    await act(async () => { component = renderer.create(<OnboardingScreen navigation={navigation} route={{ key: 'o', name: 'Onboarding', params: { edit: true } } as any} />); });
+    const tax = component.root.findAllByType(TextInput).find((n) => n.props.label === 'Adószám');
+    await act(async () => { tax!.props.onChangeText('12345678-2-42'); });
+    await act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
+    expect((notify as jest.Mock).mock.calls).toEqual([['A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.']]);
+    act(() => component.unmount());
   });
 
   // Péter's test 2026-11-07 (P2-5): the goals label was cut, TEÁOR had no example, nothing said what is required.

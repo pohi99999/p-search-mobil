@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import { waitFor } from '@testing-library/react-native';
@@ -116,6 +117,95 @@ describe('useHomeData', () => {
 
     (supabase.from as jest.Mock).mockImplementation(mockFrom);
   };
+
+  // Round 12-31 (Stratéga 2): the company was edited, and the list is still the search before that.
+  describe('matches scored from older company data', () => {
+    const SCAN = '2026-12-20T10:00:00Z';
+    const NOW = '2026-12-31T10:00:00Z';
+    const row = (over: object = {}) => ({ ...mockBusinessProfile, company_name: 'Példa Kft.', goals: 'CNC gép', updated_at: SCAN, ...over });
+    // The stored company and user, as the database has them at each read.
+    let company: any;
+    let user: any;
+    const mount = async (matches: object[] = mockMatches) => {
+      setupSupabaseMocks(null, mockBusinessProfile, mockUserProfile, null, matches);
+      const tables = (supabase.from as jest.Mock).getMockImplementation()!;
+      (supabase.from as jest.Mock).mockImplementation((t: string) => {
+        if (t === 'business_profiles') { const q: any = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => ({ data: company, error: null }) }; return q; }
+        if (t === 'profiles') { const q: any = { select: () => q, eq: () => q, single: async () => ({ data: user, error: null }) }; return q; }
+        return tables(t);
+      });
+      const view = renderHook(() => useHomeData(mockNavigation));
+      await waitFor(() => expect(view.result.current.loading).toBe(false));
+      await act(async () => {});
+      return view;
+    };
+    beforeEach(async () => {
+      await AsyncStorage.clear();
+      company = row();
+      user = { id: 'test-user-id', last_scan_at: SCAN };
+    });
+
+    it('is said after an edit, and not before', async () => {
+      const { result } = await mount();
+      expect(result.current.resultsOutdated).toBe(false);
+      company = row({ goals: 'Elektromos kisteherautó', updated_at: NOW });
+      await act(async () => { await result.current.fetchData(); });
+      expect(result.current.resultsOutdated).toBe(true);
+    });
+
+    it('an answer of the quick check does not say it, nor after a restart', async () => {
+      const first = await mount();
+      company = row({ project_county: 'Zala', updated_at: NOW });
+      await act(async () => { await first.result.current.fetchData(); });
+      expect(first.result.current.resultsOutdated).toBe(false);
+      expect((await mount()).result.current.resultsOutdated).toBe(false);
+    });
+
+    it('a search ends it, and hides it while it runs', async () => {
+      company = row({ goals: 'más', updated_at: NOW });
+      const { result } = await mount();
+      expect(result.current.resultsOutdated).toBe(true);
+      let give!: (v: unknown) => void;
+      supabase.functions.invoke = jest.fn().mockImplementation((fn: string) => (fn === 'match-grants' ? new Promise((r) => { give = r; }) : Promise.resolve({ data: {}, error: null })));
+      let run!: Promise<void>;
+      await act(async () => { run = result.current.handleNewSearch(); });
+      expect(result.current.resultsOutdated).toBe(false);
+      user = { ...user, last_scan_at: '2026-12-31T10:01:00Z' };
+      await act(async () => { give({ data: { matches_found: 1, candidates_considered: 12 }, error: null }); await run; });
+      expect(result.current.searching).toBe(false);
+      expect(result.current.resultsOutdated).toBe(false);
+    });
+
+    it.each([['the goals: said, the search read the old ones', { goals: 'más' }, true], ['an answer of the quick check: not said', { project_county: 'Zala' }, false]])(
+      'the company is written while the search runs, %s', async (_name, over, said) => {
+        const { result } = await mount();
+        supabase.functions.invoke = jest.fn().mockImplementation(async (fn: string) => {
+          if (fn !== 'match-grants') return { data: {}, error: null };
+          await new Promise((r) => setTimeout(r, 5));
+          company = row({ ...(over as object), updated_at: '2026-12-31T10:00:30Z' });
+          user = { ...user, last_scan_at: '2026-12-31T10:01:00Z' };
+          return { data: { matches_found: 1, candidates_considered: 12 }, error: null };
+        });
+        await act(async () => { await result.current.handleNewSearch(); });
+        await act(async () => {});
+        expect(result.current.resultsOutdated).toBe(said);
+      });
+
+    it('is not said of an empty list', async () => {
+      company = row({ goals: 'más', updated_at: NOW });
+      const { result } = await mount([]);
+      expect(result.current.hasSearched).toBe(true);
+      expect(result.current.resultsOutdated).toBe(false);
+    });
+
+    it('a failed search leaves it', async () => {
+      company = row({ goals: 'más', updated_at: NOW });
+      const { result } = await mount();
+      supabase.functions.invoke = jest.fn().mockResolvedValue({ data: null, error: { context: { status: 500 } } });
+      await act(async () => { await result.current.handleNewSearch(); });
+      expect(result.current.resultsOutdated).toBe(true);
+    });
+  });
 
   // Round 12-10 (B2): the documents' "search with the new data" button opens the home with { search: true }.
   describe('a search asked for by another screen', () => {

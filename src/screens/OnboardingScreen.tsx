@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ProfileStrength } from '../components/ProfileStrength';
 import { PROFILE_EXAMPLES, companyFormNumber, companyNumberProblem, profileFieldLabel, profileRevenue, type ProfileNumberKey } from '../lib/profileCompleteness';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, type AlertButton } from 'react-native';
 import { TextInput, Button, Text, Surface, HelperText, IconButton } from 'react-native-paper';
 import { supabase } from '../lib/supabase';
 import { huTaxNumberWarning, normalizeHuTaxNumber } from '../lib/taxNumber';
@@ -16,6 +16,7 @@ import { getErrorMessage } from '../utils/error';
 import { logger } from '../utils/logger';
 import { profileFlags, track } from '../services/events';
 import { notify } from '../lib/notify';
+import { scoredKey } from '../lib/searchedProfile';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tokens } from '../config/tokens';
 
@@ -179,7 +180,14 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
         if (navigation.canGoBack()) navigation.goBack(); else navigation.replace('Home');
         // Round 6 (live 2026-11-25, item 8): the save went back without a word. The note is shown after leaving,
         // so however it is closed, nobody is left on the form.
-        notify('A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.');
+        // Round 12-31 (Stratéga 2): the search is offered where the data changed, and only when it reads something new; it
+        // is the ordinary one, counted in the day's searches. `navigate`, not popTo: this screen is gone by the press.
+        const before = editMode && existingProfile ? existingProfile : ownLoad.state === 'ready' ? ownLoad.profile : null;
+        const searchable = before !== null && scoredKey(before) !== scoredKey({ ...before, ...values });
+        notify('A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.', ...(searchable ? [[
+          { text: 'Rendben', style: 'cancel' },
+          { text: 'Keresés most', onPress: () => navigation.navigate('Home', { search: true }, { pop: true }) },
+        ] satisfies AlertButton[]] : []));
         return;
       }
 
