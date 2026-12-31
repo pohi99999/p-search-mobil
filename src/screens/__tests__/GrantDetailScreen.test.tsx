@@ -854,6 +854,29 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
     });
   });
 
+  describe('the rules could not be read (12-31)', () => {
+    const fail = () => { (supabase as any).from = () => ({ select: async () => ({ data: null, error: { message: 'x' } }) }); };
+    beforeEach(() => { at('Zala'); resetCallTextsForTest(); fail(); });
+
+    it('the check\'s place offers to read them again, and the reason comes with them', async () => {
+      const { tree, byTestId } = await renderScreen(makeMatch(grant));
+      expect(has(tree, 'grant-detail-check-failed')).toBe(true);
+      expect(has(tree, 'eligibility-panel')).toBe(false);
+      (supabase as any).from = () => ({ select: async () => ({ data: CALLS, error: null }) });
+      await act(async () => { byTestId('grant-detail-check-retry').props.onPress(); });
+      expect(has(tree, 'grant-detail-check-failed')).toBe(false);
+      expect(has(tree, 'eligibility-panel')).toBe(true);
+    });
+
+    it('not on a closed grant, not where the last search stored the reason, not without a company', async () => {
+      const shows = async (m: ReturnType<typeof makeMatch>) => has((await renderScreen(m)).tree, 'grant-detail-check-failed');
+      expect(await shows(makeMatch({ ...grant, deadline: '2020-01-01T00:00:00Z' }))).toBe(false);
+      expect(await shows({ ...makeMatch(grant), match_score: 0, match_reasoning: STORED })).toBe(false);
+      (useProfile as jest.Mock).mockReturnValue({ setProfile, profile: null });
+      expect(await shows(makeMatch(grant))).toBe(false);
+    });
+  });
+
   it('excluded, but a plan was made before: it still opens', async () => {
     at('Zala');
     (useBilling as jest.Mock).mockReturnValue({ isPro: true });

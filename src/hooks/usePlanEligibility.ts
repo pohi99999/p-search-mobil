@@ -23,7 +23,7 @@ export function usePlanEligibility(
     if (!key) return;
     let current = true;
     void Promise.all([fetchCallTexts(), fetchMatchGrants(key.split(','))]).then(([calls, grants]) => {
-      if (current) setRead({ calls, grants });
+      if (current) setRead({ calls: calls ?? [], grants });
     });
     return () => {
       current = false;

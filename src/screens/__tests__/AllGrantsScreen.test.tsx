@@ -7,7 +7,7 @@ import { FlatList } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ALL_GRANTS_NONE, AllGrantsScreen, OTHER_CALLS_NOTE, OTHER_CALLS_TITLE } from '../AllGrantsScreen';
+import { ALL_GRANTS_NONE, AllGrantsScreen, NOT_CHECKED, OTHER_CALLS_NOTE, OTHER_CALLS_TITLE } from '../AllGrantsScreen';
 import { GrantDetailScreen, NOT_A_MATCH } from '../GrantDetailScreen';
 import { MatchListControls } from '../../components/home/MatchListControls';
 import { NO_SCORE } from '../../components/MatchCard';
@@ -172,6 +172,51 @@ describe('the full list of open calls', () => {
     } finally {
       resetCallTextsForTest();
     }
+  });
+
+  describe('when what rules the company out cannot be known, the list says so (12-31)', () => {
+    const rules = JSON.parse(readFileSync(join(__dirname, '../../lib/__tests__/fixtures/callTexts.json'), 'utf8'));
+    const company = { id: 'b', user_id: 'u1', project_county: 'Zala' };
+    beforeEach(() => {
+      resetCallTextsForTest();
+      mockTables.grants[1].source_url = 'https://www.palyazat.gov.hu/palyazatok/redirect?op=X&code=KEHOP_PLUSZ-5.1.0-26';
+      mockTables.grant_call_texts = rules;
+    });
+    afterEach(resetCallTextsForTest);
+
+    it('the rules: the list stays, and reading them again marks the call', async () => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: company });
+      mockFailing = 'grant_call_texts';
+      await showList();
+      expect(listed()).toHaveLength(3);
+      expect(texts()).toContain(NOT_CHECKED);
+      await press('all-grants-check-retry');
+      expect(texts()).toContain(NOT_CHECKED);
+      mockFailing = null;
+      await press('all-grants-check-retry');
+      expect(texts()).not.toContain(NOT_CHECKED);
+      expect(texts()).toContain('Kizáró ok: a megvalósítás helye');
+    });
+
+    it('the company: the same line, and the button reads the company again', async () => {
+      const refreshProfile = jest.fn(async () => {});
+      (useProfile as jest.Mock).mockReturnValue({ profile: null, failed: true, refreshProfile });
+      await showList();
+      expect(texts()).toContain(NOT_CHECKED);
+      await press('all-grants-check-retry');
+      expect(refreshProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['everything was read', { profile: company, failed: false }, null],
+      ['a later read of the company failed, the earlier one is there', { profile: company, failed: true }, null],
+      ['the account has no company', { profile: null, failed: false }, 'grant_call_texts'],
+    ])('no such line when %s', async (_name, answer, failing) => {
+      (useProfile as jest.Mock).mockReturnValue(answer);
+      mockFailing = failing;
+      await showList();
+      expect(texts()).not.toContain(NOT_CHECKED);
+    });
   });
 
   it('the search, the deadline filter and their reset', async () => {

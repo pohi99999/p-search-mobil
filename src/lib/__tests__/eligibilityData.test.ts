@@ -95,10 +95,12 @@ describe('reading the rules', () => {
     expect(columns).toMatch(/checks:grant_call_checks\(position, sentence, condition\)/);
   });
 
-  it('a failed read or an older database means that nothing is checked', async () => {
-    mockSelect.mockResolvedValueOnce({ data: null, error: { message: 'relation does not exist' } });
-    expect(await fetchCallTexts()).toEqual([]);
+  it('a failed read is null, not "no rules"', async () => {
+    mockSelect.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } });
+    expect(await fetchCallTexts()).toBeNull();
     mockSelect.mockRejectedValueOnce(new Error('offline'));
+    expect(await fetchCallTexts()).toBeNull();
+    mockSelect.mockResolvedValueOnce({ data: [], error: null });
     expect(await fetchCallTexts()).toEqual([]);
   });
 });
