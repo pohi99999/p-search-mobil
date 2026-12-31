@@ -6,7 +6,7 @@ import { logger } from '../utils/logger';
 import { tokens } from '../config/tokens';
 
 // Google Play asks an app that writes with AI for a report button that does not lead out of the app (Marveen 13740).
-const WORDS: Record<AiReportSubject['surface'], { about: string; title: string; sent: string }> = {
+const WORDS: Record<AiReportSubject['surface'], { about: string; button?: string; title: string; sent: string }> = {
   copilot: {
     about: 'a válaszban',
     title: 'Hibás vagy kifogásolható válasz',
@@ -14,11 +14,13 @@ const WORDS: Record<AiReportSubject['surface'], { about: string; title: string; 
   },
   action_plan: {
     about: 'az akciótervben',
+    button: 'Hiba a tervben',
     title: 'Hibás vagy kifogásolható akcióterv',
     sent: 'A jelentéssel az akcióterv azonosítóját küldjük el, az akcióterv szövegét nem.',
   },
   document: {
     about: 'a dokumentumban',
+    button: 'Hiba a dokumentumban',
     title: 'Hibás vagy kifogásolható dokumentum',
     sent: 'A jelentéssel az akcióterv azonosítóját küldjük el, a dokumentum szövegét nem.',
   },
@@ -29,7 +31,11 @@ const WORDS: Record<AiReportSubject['surface'], { about: string; title: string; 
   },
 };
 
-/** "Indoklás jelentése" also means "what the reasoning means", so the button says what the user does. */
+/**
+ * "Indoklás jelentése" also means "what the reasoning means", so the button says what the user does. The plan and its
+ * document have their buttons side by side, and two of these did not say which is about what (round 12-31): those two
+ * name it on the button (`button` above).
+ */
 export const REPORT_LABEL = 'Hibát jelzek';
 
 const REASONS: { value: AiReportReason; label: string }[] = [
@@ -54,10 +60,11 @@ export function AiReport({ subject, style }: { subject: AiReportSubject; style?:
         style={style}
         contentStyle={styles.target44}
         labelStyle={styles.buttonLabel}
-        accessibilityLabel={`${REPORT_LABEL} ${words.about}`}
+        // The spoken name starts with the words on the button, so voice control finds it by them.
+        accessibilityLabel={words.button ? `${words.button}: jelzés küldése` : `${REPORT_LABEL} ${words.about}`}
         testID={`ai-report-${subject.surface}`}
       >
-        {REPORT_LABEL}
+        {words.button ?? REPORT_LABEL}
       </Button>
       {/* Mounted only while open, so every report starts empty. */}
       {open ? <AiReportDialog subject={subject} onClose={() => setOpen(false)} /> : null}
