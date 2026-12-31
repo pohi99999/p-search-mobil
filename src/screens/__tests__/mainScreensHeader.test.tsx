@@ -1,5 +1,5 @@
 // Round 12-10 (Péter 20778, Marveen 11449): beside the side menu the main screens have no back arrow, and their title
-// starts in line with the cards; on a phone the header is as it was.
+// starts in line with the cards; on a phone the header is one height on all three (12-31).
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
@@ -72,6 +72,8 @@ describe.each(SCREENS)('%s', (name, Screen, id) => {
     const { header, back, navigation } = await open(Screen as never, name);
     act(() => { back(id)[0].props.onPress(); });
     expect(navigation.goBack).toHaveBeenCalledTimes(1);
-    expect(header.paddingHorizontal).toBeUndefined();
+    // 64 px with the 44 px arrow and its margins, on every screen the same (round 12-31)
+    expect(header).toMatchObject({ paddingHorizontal: 8, paddingVertical: 4 });
+    expect(header.backgroundColor).toBeUndefined();
   });
 });

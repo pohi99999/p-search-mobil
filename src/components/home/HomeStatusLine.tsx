@@ -7,6 +7,9 @@ import { shortDay } from '../../lib/homeSummary';
 import { REQUIRED_TESTER_DAYS } from '../../hooks/useTesterDays';
 import { tokens } from '../../config/tokens';
 
+/** Round 12-31 (Stratéga 2): the company was edited, and the list is still the search before that. */
+export const RESULTS_OUTDATED = 'A cégadataid változtak, ezek még a régi adatok szerinti találatok.';
+
 interface Props {
   /** The running trial while it is not yet in its last days (those keep the card with the Pro button). */
   countdown: TrialCountdown | null;
@@ -17,6 +20,8 @@ interface Props {
   searchesLeft?: number | null;
   /** The closed test's active days so far; null when there is nothing to show (useTesterDays). */
   testerDays?: number | null;
+  /** The matches were scored from older company data: this is said in place of the line, not above it (Lumen: height). */
+  outdated?: boolean;
 }
 
 /**
@@ -24,7 +29,14 @@ interface Props {
  * days. "B) Idővonal" made it one line instead of three blocks; round 12-10 (A4) took its box away and moved the
  * tester card into it. Nothing is shown when there is nothing to say; a failed read is never a guess.
  */
-export function HomeStatusLine({ countdown, freshness, newCount, searchesLeft = null, testerDays = null }: Props) {
+export function HomeStatusLine({ countdown, freshness, newCount, searchesLeft = null, testerDays = null, outdated = false }: Props) {
+  if (outdated) {
+    return (
+      <View style={styles.row} testID="home-results-outdated">
+        <Text style={[styles.text, styles.accent]}>{RESULTS_OUTDATED}</Text>
+      </View>
+    );
+  }
   const trial = countdown && countdown.state === 'running' && !countdown.soon ? `Pro-próba: még ${countdown.daysLeft} nap` : null;
   const day = freshness ? shortDay(freshness.updatedAt) : null;
   const parts: { key: string; text: string; style: object }[] = [];

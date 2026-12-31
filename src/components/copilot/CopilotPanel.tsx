@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, View, StyleSheet, FlatList, type TextInput as NativeTextInput, type TextInputKeyPressEvent } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Surface } from 'react-native-paper';
 import { useCopilotChat, Message } from '../../hooks/useCopilotChat';
@@ -78,6 +78,9 @@ const MessageItem = React.memo(({ item, docked, matchId, onAboutPro }: { item: M
 });
 MessageItem.displayName = 'MessageItem';
 
+/** Above the input while a question brought by a button waits there: the user sends it (a free account has 5 a day). */
+export const QUESTION_WAITS = 'A kérdésed itt van, a nyíllal küldheted el.';
+
 export interface CopilotPanelHandle {
   /** Writes the question into the input and puts the cursor there, unsent. A text the user has started stays as it is. */
   suggest: (question: string) => void;
@@ -116,6 +119,10 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
   } = useCopilotChat(matchId, profileId, onDataChanged);
 
   const suggested = useRef('');
+  // The text a button put in the input (here, or on the screen before). While it stands there as it came, a line says
+  // it is not sent yet: the chat opened with a greeting, and the press looked as if it had done nothing (round 12-31).
+  const [brought, setBrought] = useState(inputText);
+  const waits = !isTyping && !!inputText.trim() && inputText === brought;
   // The input is disabled while an answer is being written and cannot take the cursor; it gets it right after.
   const focusLater = useRef(false);
   // An earlier suggestion nobody touched is not the user's text: the one for the next step takes its place.
@@ -124,6 +131,7 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
     suggest: (question) => {
       if (!ownText()) {
         suggested.current = question;
+        setBrought(question);
         setInputText(question);
       }
       if (isTyping) focusLater.current = true;
@@ -188,6 +196,11 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
       />
 
       <View ref={inputBox} style={styles.inputContainer} onLayout={fitInput}>
+        {waits ? (
+          <Text variant="bodyMedium" style={styles.waits} testID="copilot-question-waits">
+            {QUESTION_WAITS}
+          </Text>
+        ) : null}
         <TextInput
           ref={inputRef}
           mode="outlined"
@@ -335,6 +348,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: tokens.ink3,
     fontStyle: 'italic',
+  },
+  waits: {
+    color: tokens.ink2,
+    paddingHorizontal: 4,
+    paddingBottom: 6,
   },
   inputContainer: {
     paddingHorizontal: 12,

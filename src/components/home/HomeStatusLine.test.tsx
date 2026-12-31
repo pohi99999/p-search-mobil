@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { HomeStatusLine } from './HomeStatusLine';
+import { HomeStatusLine, RESULTS_OUTDATED } from './HomeStatusLine';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
 import type { TrialCountdown } from '../../lib/trialCountdown';
@@ -27,6 +27,13 @@ const line = (t: renderer.ReactTestRenderer) => {
 describe('HomeStatusLine ("B) Idővonal", quick fix 4)', () => {
   it('nothing to say: nothing rendered (a failed read is never a guess)', () => {
     expect(render({}).root.findAll((n) => n.props.testID === 'home-status-line')).toHaveLength(0);
+  });
+
+  it('matches from older company data: the sentence stands in place of the line, not beside it', () => {
+    const t = render({ countdown: running(11), freshness: fresh, newCount: 2, searchesLeft: 3, outdated: true });
+    expect(line(t)).toBe('');
+    const box = t.root.find((n) => typeof n.type === 'string' && n.props.testID === 'home-results-outdated');
+    expect(box.findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string').map((n) => n.props.children)).toEqual([RESULTS_OUTDATED]);
   });
 
   it('the calm trial, the new matches and the freshness in one line', () => {

@@ -467,6 +467,11 @@ describe('HomeScreen', () => {
     };
     afterEach(() => { mockPlanData = { plans: [], tasks: {}, refreshQuietly: jest.fn() }; });
 
+    it('hands the status line whether the matches are from older company data (12-31)', () => {
+      const line = (over: object) => withPlan(over).parts.find((x: any) => x.type === 'HomeStatusLine').props.outdated;
+      expect([line({ resultsOutdated: true }), line({ resultsOutdated: false })]).toEqual([true, false]);
+    });
+
     it('is the first thing in the list header, above the search\'s numbers, and reads the plans of this company', () => {
       mockHomeStatus.freshness = { updatedAt: '2026-12-10T09:00:00Z', openCount: 63 };
       const { parts, card } = withPlan();

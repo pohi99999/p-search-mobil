@@ -41,8 +41,9 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
   const givenDeadline = route?.params?.deadline;
   const wide = useLayoutMode() === 'wide';
-  // Beside the menu the plan is opened again after a reload or from a link, without the detail view: read it then.
-  const grant = useMatchGrant(wide && matchId && !givenDeadline ? matchId : null);
+  // After a reload or from a link the plan opens without the detail view: read it then, on a phone too (it was read on a
+  // wide window only, and the days were gone from a phone's head).
+  const grant = useMatchGrant(matchId && !givenDeadline ? matchId : null);
   const deadline = givenDeadline ?? grant?.deadline;
   const { profile, setProfile, loading: profileLoading, failed: profileFailed, refreshProfile } = useProfile();
   // Free only once the billing has answered: it starts as "not Pro" on every account.
@@ -486,7 +487,6 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: tokens.fill,
-    borderRadius: 8,
     paddingHorizontal: 8,
   },
 });

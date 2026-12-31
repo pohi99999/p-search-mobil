@@ -26,7 +26,7 @@ import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
 import { EBITDA_MEANING } from '../lib/glossary';
 import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
-import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { MENU_PAGE_HEADER, PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 
 // The process-master-document cap (supabase/functions/_shared/input-limits.ts MAX_DOCUMENT_BYTES):
@@ -469,14 +469,11 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: tokens.surface,
-    elevation: 2,
+    ...PAGE_HEADER,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
-    fontWeight: 'bold',
     color: tokens.heading,
   },
   scrollContent: {

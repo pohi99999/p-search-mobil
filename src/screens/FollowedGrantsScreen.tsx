@@ -18,7 +18,7 @@ import type { FollowedGrantsScreenProps } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
 import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
-import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { MENU_PAGE_HEADER, PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 
 export const FOLLOWED_TITLE = TAB_PAGE_HEADINGS.FollowedGrants;
@@ -221,9 +221,8 @@ const styles = StyleSheet.create({
     height: 44,
   },
   container: { flex: 1, backgroundColor: tokens.bg },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 8, backgroundColor: tokens.surface, elevation: 2, marginBottom: 8 },
-  // Round 6 (Lumen P2-4): the same heading as the detail and the settings screens (navy, bold; #1A237E is 13.24:1 on white).
-  headerTitle: { flex: 1, fontWeight: 'bold', color: tokens.heading },
+  header: { flexDirection: 'row', alignItems: 'center', ...PAGE_HEADER, marginBottom: 8 },
+  headerTitle: { flex: 1, color: tokens.heading },
   card: { marginHorizontal: 16, marginVertical: 6, backgroundColor: tokens.surface },
   row: { flexDirection: 'row', alignItems: 'center' },
   open: { flex: 1, padding: 16, borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },

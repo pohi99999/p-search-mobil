@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { OnboardingScreen } from '../OnboardingScreen';
+import { forgetUnsavedForTest, OnboardingScreen } from '../OnboardingScreen';
 import { supabase } from '../../lib/supabase';
 import { TextInput, Button, HelperText } from 'react-native-paper';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -46,6 +46,9 @@ jest.mock('../../utils/logger', () => ({
   },
 }));
 
+
+// A form left with typed data gives it back when it is opened again (OnboardingScreen.unsaved.test.tsx); not here.
+beforeEach(forgetUnsavedForTest);
 
 describe('OnboardingScreen Form Validation', () => {
   beforeEach(() => {
@@ -201,7 +204,7 @@ describe('OnboardingScreen edit mode', () => {
   });
 
   it('prefills the form from the existing profile and UPDATES that row instead of inserting a new one', async () => {
-    const mockNavigation = { replace: jest.fn(), goBack: jest.fn(), canGoBack: jest.fn(() => true) } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
+    const mockNavigation = { replace: jest.fn(), navigate: jest.fn(), goBack: jest.fn(), canGoBack: jest.fn(() => true) } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
     (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } } });
     const mockEq = jest.fn().mockResolvedValue({ error: null });
     const mockUpdate = jest.fn().mockReturnValue({ eq: mockEq });
@@ -229,7 +232,14 @@ describe('OnboardingScreen edit mode', () => {
     expect(mockNavigation.goBack).toHaveBeenCalled();
     expect(mockNavigation.replace).not.toHaveBeenCalled();
     // Round 6 item 8: the save is confirmed, after going back (so closing the note cannot leave the user on the form).
-    expect(notify).toHaveBeenCalledWith('A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.');
+    // Round 12-31: what the search reads changed, so the search is offered; it is the home's own, and pressed only by the user.
+    expect(notify).toHaveBeenCalledWith('A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.', [
+      { text: 'Rendben', style: 'cancel' },
+      { text: 'Keresés most', onPress: expect.any(Function) },
+    ]);
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    (notify as jest.Mock).mock.calls[0][2][1].onPress();
+    expect((mockNavigation.navigate as jest.Mock).mock.calls).toEqual([['Home', { search: true }, { pop: true }]]);
     expect((mockNavigation.goBack as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((notify as jest.Mock).mock.invocationCallOrder[0]);
     // Card [G2]: an edit is profile_updated, with yes/no flags only (no company data in the event).
     expect(trackCalls('profile_updated')).toEqual([['profile_updated', { has_goals: true, has_industry: true, has_revenue: true, has_employees: true, has_tax_number: true }]]);
@@ -237,6 +247,19 @@ describe('OnboardingScreen edit mode', () => {
     expect(JSON.stringify(trackCalls('profile_updated'))).not.toMatch(/Javított|6201|180000000/);
     expect(metasOutsideWhitelist()).toEqual([]);
     await act(async () => { component!.unmount(); });
+  });
+
+  it('a save that changes nothing the search reads offers no search', async () => {
+    const navigation = { replace: jest.fn(), goBack: jest.fn(), canGoBack: () => true } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
+    (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'test-user-id' } } } });
+    (supabase.from as jest.Mock).mockReturnValue({ update: () => ({ eq: async () => ({ error: null }) }) });
+    let component!: renderer.ReactTestRenderer;
+    await act(async () => { component = renderer.create(<OnboardingScreen navigation={navigation} route={{ key: 'o', name: 'Onboarding', params: { edit: true } } as any} />); });
+    const tax = component.root.findAllByType(TextInput).find((n) => n.props.label === 'Adószám');
+    await act(async () => { tax!.props.onChangeText('12345678-2-42'); });
+    await act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
+    expect((notify as jest.Mock).mock.calls).toEqual([['A cégprofil mentve', 'A következő AI-keresés már az új adatokkal fut.']]);
+    act(() => component.unmount());
   });
 
   // Péter's test 2026-11-07 (P2-5): the goals label was cut, TEÁOR had no example, nothing said what is required.
@@ -339,6 +362,52 @@ describe('OnboardingScreen new profile refreshes the context', () => {
     mockProfileContext.profile = null;
   });
 
+  describe('the user has a company already, and the empty form was filled in (a failed read opened it)', () => {
+    const open = async (updateError: unknown) => {
+      mockProfileContext.refreshProfile = jest.fn().mockResolvedValue(undefined);
+      const navigation = { replace: jest.fn() } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
+      (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'u1' } } } });
+      const single = jest.fn().mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value' } });
+      const eq = jest.fn().mockResolvedValue({ error: updateError });
+      const update = jest.fn((_values: Record<string, unknown>) => ({ eq }));
+      (supabase.from as jest.Mock).mockReturnValue({ insert: () => ({ select: () => ({ single }) }), update });
+      let component!: renderer.ReactTestRenderer;
+      await act(async () => { component = renderer.create(<OnboardingScreen navigation={navigation} />); });
+      const field = (label: RegExp) => component.root.findAllByType(TextInput).find((n) => label.test(String(n.props.label)))!;
+      const type = (label: RegExp, text: string) => act(async () => { field(label).props.onChangeText(text); });
+      const press = () => act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
+      return { navigation, eq, update, component, field, type, press };
+    };
+
+    it('what was typed is stored; what was left empty does not erase what is there', async () => {
+      const s = await open(null);
+      await s.type(/^Cégnév/, 'Új Kft');
+      await s.type(/árbevétel/i, '120 000 000');
+      await s.press();
+      expect(s.update.mock.calls).toEqual([[{ company_name: 'Új Kft', yearly_revenue: 120000000, net_revenue: null }]]);
+      expect(s.eq).toHaveBeenCalledWith('user_id', 'u1');
+      expect(s.navigation.replace).toHaveBeenCalledWith('Home');
+      act(() => s.component.unmount());
+    });
+
+    it('without a revenue the stored one stays, the one read from the statement too', async () => {
+      const s = await open(null);
+      await s.type(/^Cégnév/, 'Új Kft');
+      await s.press();
+      expect(s.update.mock.calls).toEqual([[{ company_name: 'Új Kft' }]]);
+      act(() => s.component.unmount());
+    });
+
+    it('it could not be stored: the form stays, with what was typed', async () => {
+      const s = await open({ message: 'Failed to fetch' });
+      await s.type(/^Cégnév/, 'Új Kft');
+      await s.press();
+      expect(s.navigation.replace).not.toHaveBeenCalled();
+      expect(s.field(/^Cégnév/).props.value).toBe('Új Kft');
+      act(() => s.component.unmount());
+    });
+  });
+
   // Round 4: the unique index on business_profiles.user_id. The raw "duplicate key" text must not reach the user.
   it('a profile that already exists (23505) goes Home with a fresh context, with no error text and no second call', async () => {
     mockProfileContext.refreshProfile = jest.fn().mockResolvedValue(undefined);
@@ -346,7 +415,7 @@ describe('OnboardingScreen new profile refreshes the context', () => {
     (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'u1' } } } });
     const mockSingle = jest.fn().mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value' } });
     const mockInsert = jest.fn().mockReturnValue({ select: jest.fn().mockReturnValue({ single: mockSingle }) });
-    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
+    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert, update: () => ({ eq: async () => ({ error: null }) }) });
     supabase.functions.invoke = jest.fn().mockResolvedValue({});
     let component: renderer.ReactTestRenderer;
     await act(async () => { component = renderer.create(<OnboardingScreen navigation={mockNavigation} />); });

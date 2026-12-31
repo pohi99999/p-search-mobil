@@ -9,7 +9,8 @@ import { Text, TextInput } from 'react-native-paper';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 import { AiReport } from '../../components/AiReport';
 import { STARTER_QUESTIONS } from '../../components/copilot/StarterQuestions';
-import { COPILOT_WELCOME } from '../../hooks/useCopilotChat';
+import { COPILOT_WELCOME, handDraft } from '../../hooks/useCopilotChat';
+import { QUESTION_WAITS } from '../../components/copilot/CopilotPanel';
 import { SCREEN_TITLES } from '../../config/screenTitles';
 import { formatChatErrorMessage } from '../../utils/error';
 import { supabase } from '../../lib/supabase';
@@ -161,6 +162,33 @@ describe('the Copilot says what it is about (A5)', () => {
     await act(async () => { input().props.right.props.onPress(); });
     expect(input().props.value).toBe('');
     expect(invoke.mock.calls.map((c) => c[1].body.message)).toEqual([STARTER_QUESTIONS[2], 'félkész kérdés']);
+  });
+
+  // Round 12-31 (Stratéga 3): the question stood unsent in the input under a greeting, and the press looked lost.
+  describe('a question brought from the details', () => {
+    const input = (tree: renderer.ReactTestRenderer) => tree.root.findByType(TextInput);
+
+    it('the chat says it waits there, until the user changes it or sends it', async () => {
+      handDraft('m-1', 'Mennyi önerő kell?');
+      const { tree, texts, byId } = await open();
+      expect(input(tree).props.value).toBe('Mennyi önerő kell?');
+      expect(texts()).toContain(QUESTION_WAITS);
+      expect(invoke).not.toHaveBeenCalled();
+      act(() => { input(tree).props.onChangeText('Mennyi önerő kell nekünk?'); });
+      expect(byId('copilot-question-waits')).toHaveLength(0);
+      act(() => { input(tree).props.onChangeText('Mennyi önerő kell?'); });
+      expect(texts()).toContain(QUESTION_WAITS);
+      invoke.mockResolvedValue({ data: { reply: 'Válasz.' }, error: null });
+      await act(async () => { input(tree).props.right.props.onPress(); });
+      expect(byId('copilot-question-waits')).toHaveLength(0);
+    });
+
+    it('nothing of it in a chat opened empty, nor over a text typed there', async () => {
+      const { tree, byId } = await open();
+      expect(byId('copilot-question-waits')).toHaveLength(0);
+      act(() => { input(tree).props.onChangeText('Saját kérdés'); });
+      expect(byId('copilot-question-waits')).toHaveLength(0);
+    });
   });
 
   it('no questions in a chat that already has one; the old greeting is shown under the new name', async () => {

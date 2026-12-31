@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { callCodeOf, fetchGrantWindows, submissionState, type GrantWindow } from '../grantWindows';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { callCodeOf, fetchGrantWindows, submissionState, WINDOWS_KEY, type GrantWindow } from '../grantWindows';
 
 const mockSelect = jest.fn();
 jest.mock('../supabase', () => ({ supabase: { from: jest.fn(() => ({ select: (...a: unknown[]) => mockSelect(...a) })) } }));
@@ -84,13 +85,47 @@ describe('submissionState', () => {
 });
 
 describe('fetchGrantWindows', () => {
-  it('gives the rows, and none when the table is missing or the network is down', async () => {
-    mockSelect.mockResolvedValueOnce({ data: WINDOWS, error: null });
+  const answers = (data: unknown) => mockSelect.mockResolvedValueOnce({ data, error: null });
+  const FAILURES: [string, () => void][] = [
+    ['the server answers with an error', () => mockSelect.mockResolvedValueOnce({ data: null, error: { code: 'PGRST205' } })],
+    ['the network is down', () => mockSelect.mockRejectedValueOnce(new Error('network'))],
+  ];
+  beforeEach(() => AsyncStorage.clear());
+
+  it.each(FAILURES)('nothing was ever read, and %s: none', async (_name, fail) => {
+    fail();
+    await expect(fetchGrantWindows()).resolves.toEqual([]);
+  });
+
+  it.each(FAILURES)('%s after a good read: the windows of that read, so the deadline does not jump to the last one', async (_name, fail) => {
+    answers(WINDOWS);
     await expect(fetchGrantWindows()).resolves.toEqual(WINDOWS);
-    mockSelect.mockResolvedValueOnce({ data: null, error: { code: 'PGRST205' } });
+    fail();
+    const kept = await fetchGrantWindows();
+    expect(submissionState(grant(GINOP), kept, NOW).closesAt).toBe('2027-02-02T11:00:00Z');
+    expect(submissionState(grant(GINOP), [], NOW).closesAt).toBe('2027-05-03T22:00:00Z');
+  });
+
+  it('a newer good read takes the place of the kept one, an empty one too', async () => {
+    answers(WINDOWS);
+    await fetchGrantWindows();
+    answers([]);
+    await fetchGrantWindows();
+    FAILURES[0][1]();
     await expect(fetchGrantWindows()).resolves.toEqual([]);
-    mockSelect.mockRejectedValueOnce(new Error('network'));
+  });
+
+  it.each(['not json', '{"a":1}', '[null,{"call_code":"X"}]'])('what is kept is broken (%s): none', async (raw) => {
+    await AsyncStorage.setItem(WINDOWS_KEY, raw);
+    FAILURES[1][1]();
     await expect(fetchGrantWindows()).resolves.toEqual([]);
+  });
+
+  it('a device that cannot store gives the rows all the same', async () => {
+    const set = jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('full'));
+    answers(WINDOWS);
+    await expect(fetchGrantWindows()).resolves.toEqual(WINDOWS);
+    set.mockRestore();
   });
 });
 

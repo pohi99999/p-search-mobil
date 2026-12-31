@@ -33,8 +33,8 @@ import { BillingProvider } from './src/context/BillingContext';
 import { ProfileProvider } from './src/context/ProfileContext';
 import { WebNotifier } from './src/components/WebNotifier';
 import { WebFrame } from './src/components/WebFrame';
-import { withSideMenu, withTabBar } from './src/components/withTabBar';
-import { MENU_ROUTES } from './src/components/SideMenu';
+import { withMenuBesideEdit, withSideMenu, withTabBar } from './src/components/withTabBar';
+import { MENU_ROUTES, menuRouteName } from './src/components/SideMenu';
 import { useLayoutMode } from './src/lib/layoutMode';
 import { screenFrameLayout } from './src/components/ScreenFrame';
 
@@ -62,6 +62,7 @@ const PlanBesideMenu = withSideMenu(ActionPlanScreen, true);
 const ChatBesideMenu = withSideMenu(CopilotChatScreen);
 const AllGrantsBesideMenu = withSideMenu(AllGrantsScreen);
 const PaywallBesideMenu = withSideMenu(PaywallScreen);
+const CompanyBesideMenu = withMenuBesideEdit(OnboardingScreen);
 
 // The full colour scheme lives in src/config/theme.ts (round 6: no MD3 default purple, the brand blue AA as text).
 const theme = appTheme;
@@ -81,7 +82,7 @@ export default function App() {
   const [routeName, setRouteName] = useState<string | undefined>(undefined);
   // Round 12-10: a main screen beside the side menu fills the window; the menu stands at its left edge.
   const layout = useLayoutMode();
-  const syncRoute = () => setRouteName(navigationRef.getCurrentRoute()?.name);
+  const syncRoute = () => setRouteName(menuRouteName(navigationRef.getCurrentRoute()));
 
   useEffect(() => {
     // MobileAds SDK inicializálása biztonságosan try-catch blokkban
@@ -123,7 +124,7 @@ export default function App() {
             {session && session.user ? (
               <>
                 <Stack.Screen name="Home" component={HomeTab} options={{ title: SCREEN_TITLES.Home }} />
-                <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ title: SCREEN_TITLES.Onboarding }} />
+                <Stack.Screen name="Onboarding" component={CompanyBesideMenu} options={{ title: SCREEN_TITLES.Onboarding }} />
                 <Stack.Screen name="Paywall" component={PaywallBesideMenu} options={{ presentation: 'modal', title: SCREEN_TITLES.Paywall }} />
                 <Stack.Screen name="Settings" component={SettingsTab} options={{ title: SCREEN_TITLES.Settings }} />
                 <Stack.Screen name="DocumentUpload" component={DocumentsTab} options={{ title: SCREEN_TITLES.DocumentUpload }} />

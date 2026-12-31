@@ -236,11 +236,11 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     expect(button.props.textColor).toBe(BRAND_BLUE);
   });
 
-  it('round 6 (P2-4): the heading looks like the detail and the settings headings (navy, bold)', async () => {
+  it('the heading has the headings\' own face, with no weight added (round 12-31), and their colour', async () => {
     const tree = await render();
     const h = tree.root.findAll((n) => typeof n.type === 'string' && n.props.role === 'heading')[0];
     const style = Object.assign({}, ...[h.props.style].flat(Infinity).filter(Boolean));
-    expect(style.fontWeight).toBe('bold');
+    expect(style.fontWeight).not.toBe('bold');
     expect(style.color).toBe(tokens.heading);
   });
 

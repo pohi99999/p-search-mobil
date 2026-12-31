@@ -7,6 +7,7 @@ import { useProfile } from '../context/ProfileContext';
 import { logger } from '../utils/logger';
 import { RootStackNavigationProp } from '../types/navigation';
 import { clearStoredChatHistory } from './useCopilotChat';
+import { useSearchedProfile } from './useSearchedProfile';
 
 import { hasSearchedBefore, isOpenGrant, sortFreshFirst, STALE_MATCH_STATUS, withoutExpired } from '../lib/matchStatus';
 import { withWindows } from '../lib/withWindows';
@@ -17,6 +18,7 @@ import { withExclusions } from '../lib/matchExclusion';
 import { withoutWeakMatches } from '../lib/matchVisibility';
 import { errorCode, track } from '../services/events';
 import { notify } from '../lib/notify';
+import { fetchScoredKey } from '../lib/searchedProfile';
 import { searchSummaryText, type SearchRunResult } from '../lib/searchSummary';
 import type { HomeLoadErrorKind } from '../components/HomeLoadError';
 
@@ -140,13 +142,14 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
   // Round 4 P1-1, P1-2: a failed read is not "no profile" and not "no matches"; it gets its own state and a retry.
   const [loadError, setLoadError] = useState<HomeLoadErrorKind | null>(null);
 
-  const fetchData = useCallback(async () => {
+  /** Gives the user's row it read, for what a finished search has to note with its time; null when it was not read. */
+  const fetchData = useCallback(async (): Promise<UserProfile | null> => {
     setLoading(true);
     setLoadError(null);
     let failing: HomeLoadErrorKind = 'profile';
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) return;
+      if (!session?.user) return null;
 
       const [
         { data: profileData, error: profileError },
@@ -175,7 +178,7 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
       if (readError) {
         logger.error(readError);
         setLoadError('profile');
-        return;
+        return null;
       }
 
       if (profileData) {
@@ -205,9 +208,11 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
       } else {
         navigation.replace('Onboarding');
       }
+      return (userData as UserProfile | null) ?? null;
     } catch (err) {
       logger.error(err);
       setLoadError(failing);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -240,7 +245,7 @@ function useHomeDataFetch(navigation: RootStackNavigationProp) {
     return sortFreshFirst(plans ? withoutWeakMatches(withoutExpired(rows, plans), plans) : rows);
   }, [loaded, calls, checked]);
 
-  return { loading, loadError, profile, userProfile, refreshUser, matches, fetchData };
+  return { loading, loadError, profile, checked, userProfile, refreshUser, matches, fetchData };
 }
 
 interface UseGrantSearchProps {
@@ -248,7 +253,8 @@ interface UseGrantSearchProps {
   profile: BusinessProfile | null;
   userProfile: UserProfile | null;
   isPro: boolean;
-  onSearchSuccess: () => Promise<void>;
+  /** Told the fingerprint of the company data the search read; null when that is not known. */
+  onSearchSuccess: (businessId: string, read: Promise<string | null>) => Promise<void>;
   onSearchFailed: () => Promise<void>;
 }
 
@@ -273,11 +279,13 @@ function useGrantSearch({
     setSearching(true);
     const startedAt = nowMs();
     track('search_start', { trigger });
+    // Beside the search, not after it: a company saved while the search runs is not what the search read.
+    const read = fetchScoredKey(businessId);
     try {
       const { matchesFound, candidatesConsidered } = await runGrantMatching(businessId);
       track('search_result', { ok: true, matches_found: matchesFound, candidates_considered: candidatesConsidered, duration_ms: nowMs() - startedAt });
       void triggerSearchWebhook(action, businessId);
-      await onSearchSuccess();
+      await onSearchSuccess(businessId, read);
 
       setLastSearch({ matchesFound, candidatesConsidered });
       // The modal used to be the screen reader's cue that the search ended; the summary line is announced instead.
@@ -370,20 +378,28 @@ export function useHomeData(navigation: RootStackNavigationProp, searchRequested
     loading,
     loadError,
     profile,
+    checked,
     userProfile,
     refreshUser,
     matches,
     fetchData
   } = useHomeDataFetch(navigation);
 
+  const noteSearch = useRef<ReturnType<typeof useSearchedProfile>['remember'] | null>(null);
   const { searching, lastSearch, handleNewSearch } = useGrantSearch({
     navigation,
     profile,
     userProfile,
     isPro,
-    onSearchSuccess: fetchData,
+    onSearchSuccess: async (businessId, read) => {
+      const user = await fetchData();
+      const key = await read;
+      if (key && user?.last_scan_at) await noteSearch.current?.(businessId, { scanAt: user.last_scan_at, key });
+    },
     onSearchFailed: refreshUser
   });
+  const { outdated, remember } = useSearchedProfile(checked, userProfile?.last_scan_at, searching);
+  useEffect(() => { noteSearch.current = remember; }, [remember]);
 
   // Card [D]: the empty home tells "never searched" from "0 matches". A company that has never been scanned gets its
   // first search started here, once per session (a failure is not retried in a loop): saving the profile used to
@@ -458,6 +474,8 @@ export function useHomeData(navigation: RootStackNavigationProp, searchRequested
     searching,
     lastSearch,
     hasSearched,
+    /** The listed matches were scored from company data that has changed since. */
+    resultsOutdated: outdated && matches.length > 0,
     profile,
     userProfile,
     matches,

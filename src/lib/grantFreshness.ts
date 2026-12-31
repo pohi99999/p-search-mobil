@@ -3,8 +3,9 @@
 // by clients, so the time is the grants' own latest change (updated_at follows every insert, deadline change and
 // closing, trigger on public.grants), and the count uses the matching's open rule (_shared/matching.ts).
 // The count is of the calls a company can apply to (card b560b412, owner decision 12-24): the rest stand at the end of the
-// full list, under a heading of their own. The rule is the scoring's (candidateFilter.ts), so it is counted here, not in the query.
-import { isSmeCandidate, type CandidateFields } from './candidateFilter';
+// full list, under a heading of their own. The rule is companyCall.ts, so it is counted here, not in the query.
+import type { CandidateFields } from './candidateFilter';
+import { isCompanyCall } from './companyCall';
 import { supabase } from './supabase';
 import type { GrantFreshness } from './homeStatusText';
 
@@ -32,7 +33,7 @@ export async function fetchGrantFreshness(now: Date = new Date()): Promise<Grant
     const updatedAt = (latest.data as { updated_at?: string | null } | null)?.updated_at;
     if (!updatedAt || Number.isNaN(new Date(updatedAt).getTime()) || !Array.isArray(open.data)) return null;
     // The last check is the fresher news: a day without a change is not a day without a check.
-    return { updatedAt: checkedAt ?? updatedAt, openCount: (open.data as CandidateFields[]).filter(isSmeCandidate).length };
+    return { updatedAt: checkedAt ?? updatedAt, openCount: (open.data as CandidateFields[]).filter(isCompanyCall).length };
   } catch {
     return null;
   }

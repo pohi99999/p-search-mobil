@@ -7,7 +7,7 @@ import { FlatList } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ALL_GRANTS_NONE, AllGrantsScreen, NOT_CHECKED, OTHER_CALLS_NOTE, OTHER_CALLS_TITLE } from '../AllGrantsScreen';
+import { ALL_GRANTS_NONE, AllGrantsScreen, NOT_CHECKED, OTHER_CALLS_NOTE, OTHER_CALLS_TITLE, SEARCH_TIP } from '../AllGrantsScreen';
 import { GrantDetailScreen, NOT_A_MATCH } from '../GrantDetailScreen';
 import { MatchListControls } from '../../components/home/MatchListControls';
 import { NO_SCORE } from '../../components/MatchCard';
@@ -232,6 +232,47 @@ describe('the full list of open calls', () => {
     expect(listed()).toHaveLength(3);
     await press('all-grants-within-30');
     expect(listed()).toEqual(['soon']);
+  });
+
+  // Round 12-31 (Stratéga 4): "asztalos" found nothing, and the owner read it as "there is nothing for me".
+  describe('a word that finds nothing', () => {
+    const tips = () => ['gép', 'napelem', 'weboldal', 'hitel'].filter((w) => button(`all-grants-tip-${w}`));
+
+    it('offers the words that find a call today, only those, and the matches', async () => {
+      await showList();
+      expect(texts()).not.toContain(SEARCH_TIP);
+      await type('asztalos');
+      expect(texts()).toContain(SEARCH_TIP);
+      expect(tips()).toEqual(['gép', 'hitel']);
+      await press('all-grants-to-matches');
+      expect(navigation.popTo).toHaveBeenCalledWith('Home');
+      await press('all-grants-tip-gép');
+      expect(listed()).toEqual(['late']);
+      expect(texts()).not.toContain(SEARCH_TIP);
+      expect(mockInvoke).not.toHaveBeenCalled();
+    });
+
+    it('a word found only among the calls that are not for companies, or outside the filters, is not offered', async () => {
+      mockTables.grants.push(grant('state', 'Napelem állami szerveknek', 90, { eligibility_criteria: 'non-profit szervezet államháztartáson belül' }));
+      await showList();
+      await type('asztalos');
+      expect(tips()).toEqual(['gép', 'hitel']);
+      await press('all-grants-within-30');
+      expect(tips()).toEqual([]);
+      expect(texts()).not.toContain(SEARCH_TIP);
+      expect(texts()).toContain(ALL_GRANTS_NONE);
+    });
+
+    it('filters alone that find nothing: the reset, no words', async () => {
+      mockTables.grants = mockTables.grants.filter((g) => g.id !== 'soon');
+      await showList();
+      await press('all-grants-within-30');
+      expect(texts()).toContain(ALL_GRANTS_NONE);
+      expect(tips()).toEqual([]);
+      expect(button('all-grants-to-matches')).toBeUndefined();
+      await press('all-grants-reset');
+      expect(listed()).toEqual(['late', 'none']);
+    });
   });
 
   it('opens the details with the match, or with the stand-in, and asks no AI', async () => {

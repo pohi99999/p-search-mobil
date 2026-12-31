@@ -2,9 +2,9 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Platform, StyleSheet, Text, useWindowDimensions } from 'react-native';
-import { FULL_MENU_MIN_WIDTH, MENU_ROUTES, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
+import { FULL_MENU_MIN_WIDTH, MENU_ROUTES, menuRouteName, SideMenu, SideMenuLayout, SIDE_MENU_WIDTH, SIDE_RAIL_WIDTH } from '../SideMenu';
 import { openFromMenu, TABS, type TabRoute } from '../AppTabBar';
-import { withSideMenu, withTabBar } from '../withTabBar';
+import { withMenuBesideEdit, withSideMenu, withTabBar } from '../withTabBar';
 import { WEB_MAX_CONTENT_WIDTH } from '../WebFrame';
 import { WIDE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../../lib/layoutMode';
 import { LIST_PANE_WIDTH } from '../../screens/HomeScreen';
@@ -211,6 +211,23 @@ describe('withSideMenu', () => {
   });
 
   it('the frame fills the window on every screen with the menu, on no other', () => {
-    expect([...MENU_ROUTES].sort()).toEqual(['ActionPlan', 'AllGrants', 'CopilotChat', 'DocumentUpload', 'FollowedGrants', 'Home', 'Paywall', 'Settings']);
+    expect([...MENU_ROUTES].sort()).toEqual(['ActionPlan', 'AllGrants', 'CopilotChat', 'DocumentUpload', 'FollowedGrants', 'Home', 'Onboarding', 'Paywall', 'Settings']);
+    expect(MENU_ROUTES).toContain(menuRouteName({ name: 'Onboarding', params: { edit: true } }));
+    expect(MENU_ROUTES).not.toContain(menuRouteName({ name: 'Onboarding' }));
+    expect(menuRouteName({ name: 'Home', params: {} })).toBe('Home');
+  });
+
+  // Round 12-31: the company form had no menu on a wide window, and moved to the middle.
+  it('the company form: the menu only while a stored company is edited, and the menu closes the form', () => {
+    const Company = withMenuBesideEdit(Page as React.ComponentType<never>) as React.ComponentType<Record<string, unknown>>;
+    const n = nav();
+    const { host, button } = mount(<Company navigation={n} route={{ params: { edit: true } }} />);
+    expect(host('side-menu')).toBeDefined();
+    act(() => { button('menu-Settings').props.onPress(); });
+    expect(n.popTo).toHaveBeenCalledWith('Settings');
+    expect(n.navigate).not.toHaveBeenCalled();
+    expect(mount(<Company navigation={n} route={{}} />).host('side-menu')).toBeUndefined();
+    mockMode = 'compact';
+    expect(mount(<Company navigation={n} route={{ params: { edit: true } }} />).host('side-menu')).toBeUndefined();
   });
 });

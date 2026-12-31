@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
-import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { MENU_PAGE_HEADER, PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 import { markAccountDeleted } from '../lib/accountDeleted';
 import { bringIntoView } from '../lib/bringIntoView';
@@ -476,6 +476,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             title="Fiók törlése"
             subtitle="Végleges: a cégprofil, a találatok, a tervek és a feltöltött dokumentumok adatai törlődnek."
             subtitleNumberOfLines={3}
+            style={styles.dangerTitle}
           />
           <Card.Content>
             {billing.purchaseOnRecord && (
@@ -599,14 +600,11 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: tokens.surface,
-    elevation: 2,
+    ...PAGE_HEADER,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
-    fontWeight: 'bold',
     color: tokens.heading,
   },
   scrollContent: {
@@ -660,6 +658,11 @@ const styles = StyleSheet.create({
   dangerCard: {
     marginTop: 24,
     borderColor: tokens.bad,
+  },
+  // Paper gives the title no space of its own: with the text on three lines (a phone) the title stood on the card's
+  // border and the text on the button (0 and 1 px at 360 px; round 12-31).
+  dangerTitle: {
+    paddingVertical: 12,
   },
   dangerText: {
     color: tokens.bad,

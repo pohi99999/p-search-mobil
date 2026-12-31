@@ -25,7 +25,10 @@ export const SIDE_RAIL_WIDTH = 88;
 export const FULL_MENU_MIN_WIDTH = 1200;
 
 /** The screens with the menu beside them on a wide window; the web frame gives them the whole window. */
-export const MENU_ROUTES: readonly string[] = [...TABS.map((t) => t.route), 'ActionPlan', 'CopilotChat', 'AllGrants', 'Paywall'];
+export const MENU_ROUTES: readonly string[] = [...TABS.map((t) => t.route), 'ActionPlan', 'CopilotChat', 'AllGrants', 'Paywall', 'Onboarding'];
+/** The company form of a new account has no menu beside it, so for the frame it is not the route above. */
+export const menuRouteName = (route?: { name: string; params?: object }) =>
+  (route?.name === 'Onboarding' && !(route.params as { edit?: boolean } | undefined)?.edit ? 'FirstCompany' : route?.name);
 
 interface Props {
   /** The place the open screen is; none beside a screen the menu does not lead to (the action plan). */
@@ -119,6 +122,9 @@ export function SideMenuLayout({ children, shown = true, twoColumns = false, bel
  * same line as the cards under it, which stand 16 px from the edge.
  */
 export const MENU_PAGE_HEADER = { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12, backgroundColor: tokens.bg, elevation: 0 } as const;
+// The header with a back arrow, on a phone: 64 px with the 44 px arrow, as on the full list and the details. Three screens
+// had 72 or 88 px and a band of their own, so the title jumped between two of them (round 12-31).
+export const PAGE_HEADER = { paddingHorizontal: 8, paddingVertical: 4 } as const;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
