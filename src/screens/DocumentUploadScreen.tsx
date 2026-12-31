@@ -25,6 +25,7 @@ import type { DocumentUploadScreenProps } from '../types/navigation';
 import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
 import { EBITDA_MEANING } from '../lib/glossary';
+import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
 import { MENU_PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 
@@ -86,7 +87,7 @@ const inferMimeType = (fileName: string) => {
 };
 
 export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) {
-  const { profile, loading: profileLoading, setProfile } = useProfile();
+  const { profile, loading: profileLoading, failed: profileFailed, refreshProfile, setProfile } = useProfile();
   // Beside the side menu of a wide window: no back arrow, and the title in line with the cards (round 12-10).
   const besideMenu = useLayoutMode() === 'wide';
   const [uploading, setUploading] = useState(false);
@@ -364,19 +365,32 @@ export function DocumentUploadScreen({ navigation }: DocumentUploadScreenProps) 
                     </Text>
                   </View>
                 )}
-                <Button
-                  mode={known ? 'outlined' : 'contained'}
-                  icon="file-upload"
-                  onPress={handlePickAndUpload}
-                  loading={uploading}
-                  disabled={uploading || !profile}
-                  style={known ? undefined : styles.primaryButton}
-                  contentStyle={styles.target44}
-                  accessibilityLabel="Pénzügyi dokumentum kiválasztása és feltöltése"
-                >
-                  {known ? 'Frissítem új beszámolóval' : 'Dokumentum kiválasztása'}
-                </Button>
-                {!profile && (
+                {/* A failed read of the company does not say that the account has none (#451, #454): the read is offered again. */}
+                {!profile && profileFailed ? (
+                  <Button
+                    mode="contained"
+                    onPress={() => { void refreshProfile(); }}
+                    style={styles.primaryButton}
+                    contentStyle={styles.target44}
+                    testID="document-upload-profile-retry"
+                  >
+                    {LOAD_RETRY_LABEL}
+                  </Button>
+                ) : (
+                  <Button
+                    mode={known ? 'outlined' : 'contained'}
+                    icon="file-upload"
+                    onPress={handlePickAndUpload}
+                    loading={uploading}
+                    disabled={uploading || !profile}
+                    style={known ? undefined : styles.primaryButton}
+                    contentStyle={styles.target44}
+                    accessibilityLabel="Pénzügyi dokumentum kiválasztása és feltöltése"
+                  >
+                    {known ? 'Frissítem új beszámolóval' : 'Dokumentum kiválasztása'}
+                  </Button>
+                )}
+                {!profile && !profileFailed && (
                   <Text variant="bodySmall" style={styles.missingProfileText}>
                     A feltöltéshez először cégprofil szükséges.
                   </Text>

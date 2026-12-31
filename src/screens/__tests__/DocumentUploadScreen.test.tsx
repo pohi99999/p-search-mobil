@@ -7,6 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { bareBase64, DocumentUploadScreen, DOCUMENT_TOO_LARGE_MESSAGE, MAX_DOCUMENT_BYTES } from '../DocumentUploadScreen';
 import { supabase } from '../../lib/supabase';
 import { useProfile } from '../../context/ProfileContext';
+import { LOAD_RETRY_LABEL } from '../../lib/loadRetry';
 import { logger } from '../../utils/logger';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
@@ -132,6 +133,43 @@ describe('DocumentUploadScreen', () => {
     expect(DocumentPicker.getDocumentAsync).not.toHaveBeenCalled();
     const tree = JSON.stringify(component!.toJSON());
     expect(tree).toContain('A dokumentum feltöltéséhez először töltsd ki a cégprofilt.');
+  });
+
+  // The read-error list of 2026-12-30, item 4: a user with a company was told "A feltöltéshez először cégprofil szükséges.".
+  describe('without a company in hand', () => {
+    const NEEDS_COMPANY = 'A feltöltéshez először cégprofil szükséges.';
+    const PICK = 'Dokumentum kiválasztása';
+    const open = async (state: object) => {
+      (useProfile as jest.Mock).mockReturnValue({ profile: null, loading: false, failed: false, refreshProfile, ...state });
+      let component: renderer.ReactTestRenderer;
+      await act(async () => { component = renderDocumentUploadScreen(); });
+      const buttons = component!.root.findAllByType(Button);
+      return { text: JSON.stringify(component!.toJSON()), labels: buttons.map((b) => b.props.children), buttons };
+    };
+
+    it('its read failed: the read is offered again, and nothing says that there is none', async () => {
+      const { text, labels, buttons } = await open({ failed: true });
+      expect(labels).toEqual([LOAD_RETRY_LABEL]);
+      expect(text).not.toContain(NEEDS_COMPANY);
+      expect(buttons[0].props.disabled).toBeFalsy();
+      expect(StyleSheet.flatten(buttons[0].props.contentStyle).minHeight).toBe(44);
+      await act(async () => { buttons[0].props.onPress(); });
+      expect(refreshProfile).toHaveBeenCalledTimes(1);
+      expect(DocumentPicker.getDocumentAsync).not.toHaveBeenCalled();
+    });
+
+    it('the account has none: the sentence and the button that cannot be pressed, as before', async () => {
+      const { text, labels, buttons } = await open({});
+      expect(labels).toEqual([PICK]);
+      expect(text).toContain(NEEDS_COMPANY);
+      expect(buttons[0].props.disabled).toBe(true);
+    });
+
+    it('a refresh that failed with the company in hand changes nothing', async () => {
+      const { labels, buttons } = await open({ profile: { id: 'business-profile-1', company_name: 'Teszt Kft.' }, failed: true });
+      expect(labels).toEqual([PICK]);
+      expect(buttons[0].props.disabled).toBe(false);
+    });
   });
 
   it('shows generic feedback and logs details when upload fails', async () => {
