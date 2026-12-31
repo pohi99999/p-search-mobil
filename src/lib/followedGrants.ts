@@ -81,6 +81,10 @@ const cache = new Map<string, FollowedGrant[]>();
 // something: the device list with their change. It is never the cache: the rest of the server's list is not in it.
 const unread = new Set<string>();
 const meanwhile = new Map<string, FollowedGrant[]>();
+// Several reads may run at once (the screen, a button, a retry), and end in any order. `known` is when the newest thing we know
+// of a user's list began: the read that gave it, or a stored change. An answer to an older question does not replace it.
+let clock = 0;
+const known = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -146,6 +150,7 @@ async function uploadDeviceListOnce(userId: string, onServer: FollowedGrant[]): 
 export async function loadFollowed(userId: string): Promise<FollowedGrant[]> {
   const cached = cache.get(userId);
   if (cached) return cached;
+  const asked = ++clock;
   let list: FollowedGrant[];
   try {
     list = await remote.list(userId);
@@ -158,10 +163,16 @@ export async function loadFollowed(userId: string): Promise<FollowedGrant[]> {
     }
     if (upload.kind === 'added') list = await remote.list(userId);
   } catch {
+    // another read gave it meanwhile
+    const given = cache.get(userId);
+    if (given) return given;
     unread.add(userId);
     return meanwhile.get(userId) ?? readDeviceList(userId);
   }
+  // Something newer is known: the cache has it, or a change was stored after this read began, and the server is asked again.
+  if ((known.get(userId) ?? 0) > asked) return loadFollowed(userId);
   cache.set(userId, list);
+  known.set(userId, asked);
   wasRead(userId);
   return list;
 }
@@ -179,8 +190,9 @@ export function followedUnread(userId: string): boolean {
 
 /** A stored change. Only a list the server gave may become the cache: any other would hide the rest until the next start. */
 function changed(userId: string, shown: FollowedGrant[], change: (list: FollowedGrant[]) => FollowedGrant[]) {
-  const known = cache.get(userId);
-  if (known) cache.set(userId, change(known));
+  const given = cache.get(userId);
+  known.set(userId, ++clock);
+  if (given) cache.set(userId, change(given));
   else meanwhile.set(userId, change(shown));
   emit();
 }
@@ -253,6 +265,7 @@ export function resetFollowedForTest(): void {
   cache.clear();
   unread.clear();
   meanwhile.clear();
+  known.clear();
   listeners.clear();
 }
 

@@ -5,6 +5,7 @@ import {
   followedKey,
   followedUnread,
   loadFollowed,
+  peekFollowed,
   resetFollowedForTest,
   setFollowRemoteForTest,
   sortByDeadline,
@@ -174,6 +175,96 @@ describe('followedGrants on the server (round 6, Péter 18328)', () => {
 
     it('it is the user\'s own: another one is not unread for it', () => {
       expect(followedUnread('u2')).toBe(false);
+    });
+  });
+
+  describe('several reads at once, ending in any order', () => {
+    /** Each read's answer waits; the rows are those of the moment it was asked for. */
+    let answers: { ok: () => void; fail: () => void }[];
+    const ids = (list: FollowedGrant[]) => list.map((f) => f.grantId);
+    beforeEach(() => {
+      answers = [];
+      server.rows.set('u1', [device(1)]);
+      setFollowRemoteForTest({
+        ...server.remote,
+        list: async (u) => {
+          const rows = await server.remote.list(u);
+          return new Promise((resolve, reject) => { answers.push({ ok: () => resolve(rows), fail: () => reject(new Error('offline')) }); });
+        },
+      });
+    });
+    const asked = async (n: number) => { while (answers.length < n) await new Promise((r) => setImmediate(r)); };
+
+    // Ellenőr 15410
+    it('a read that fails after another gave the list: the list is known, not unread', async () => {
+      const [first, second] = [loadFollowed('u1'), loadFollowed('u1')];
+      await asked(2);
+      answers[0].ok();
+      await first;
+      answers[1].fail();
+      expect(ids(await second)).toEqual(['g1']);
+      expect(followedUnread('u1')).toBe(false);
+      await loadFollowed('u1');
+      expect(server.state.calls.list).toBe(2);
+    });
+
+    it('an empty list too', async () => {
+      server.rows.set('u1', []);
+      const [first, second] = [loadFollowed('u1'), loadFollowed('u1')];
+      await asked(2);
+      answers[0].ok();
+      await first;
+      answers[1].fail();
+      await second;
+      expect(followedUnread('u1')).toBe(false);
+    });
+
+    it('a read that fails before another gives the list: unread until then', async () => {
+      const [first, second] = [loadFollowed('u1'), loadFollowed('u1')];
+      await asked(2);
+      answers[1].fail();
+      await second;
+      expect(followedUnread('u1')).toBe(true);
+      answers[0].ok();
+      await first;
+      expect(followedUnread('u1')).toBe(false);
+    });
+
+    it('a list asked for before a follow was stored does not take the follow away', async () => {
+      const slow = loadFollowed('u1');
+      const follow = followGrant('u1', match(2), false);
+      await asked(2);
+      answers[1].ok();
+      await follow;
+      answers[0].ok();
+      expect(ids(await slow)).toEqual(['g1', 'g2']);
+      expect(ids(peekFollowed('u1')!)).toEqual(['g1', 'g2']);
+    });
+
+    it('nor when the follow was stored after a failed read: the server is asked again', async () => {
+      const slow = loadFollowed('u1');
+      const follow = followGrant('u1', match(2), false);
+      await asked(2);
+      answers[1].fail();
+      await follow;
+      answers[0].ok();
+      await asked(3);
+      answers[2].ok();
+      expect(ids(await slow)).toEqual(['g1', 'g2']);
+      expect(followedUnread('u1')).toBe(false);
+    });
+
+    it('of two lists the one asked for later stays, in whatever order they come', async () => {
+      const old = loadFollowed('u1');
+      await asked(1);
+      server.rows.set('u1', [device(1), device(2)]);
+      const fresh = loadFollowed('u1');
+      await asked(2);
+      answers[1].ok();
+      await fresh;
+      answers[0].ok();
+      expect(ids(await old)).toEqual(['g1', 'g2']);
+      expect(ids(peekFollowed('u1')!)).toEqual(['g1', 'g2']);
     });
   });
 
