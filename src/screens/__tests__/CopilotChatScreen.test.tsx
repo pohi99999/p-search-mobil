@@ -5,6 +5,8 @@ import { CopilotChatScreen } from '../CopilotChatScreen';
 import { supabase } from '../../lib/supabase';
 import { TextInput } from 'react-native-paper';
 
+// The windows are kept on the device too (grantWindows.test.ts); here the storage is the chat's alone.
+jest.mock('../../lib/grantWindows', () => ({ ...jest.requireActual('../../lib/grantWindows'), fetchGrantWindows: jest.fn(async () => []) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
   setItem: jest.fn().mockResolvedValue(undefined),

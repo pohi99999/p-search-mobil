@@ -1,4 +1,5 @@
 // The grant named in the chat's header (A5). Three changes of the hook passed the whole suite (Ellenőr 11617).
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { renderHook, act } from '../../test-utils/renderHook';
 import { useMatchGrant } from '../useMatchGrant';
 
@@ -23,7 +24,10 @@ const open = (first: string) => {
   return hook;
 };
 
-beforeEach(() => mockWindows.mockReset().mockResolvedValue({ data: [], error: null }));
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  mockWindows.mockReset().mockResolvedValue({ data: [], error: null });
+});
 
 describe('useMatchGrant', () => {
   it('another match: the former title goes at once, it does not stand there while the new one loads', async () => {
@@ -73,7 +77,7 @@ describe('useMatchGrant', () => {
       expect((await read({ data: windows, error: null }))?.opens_at).toBe(windows[0].opens_at);
     });
 
-    it('windows that cannot be read leave the one deadline, and the grant is still named', async () => {
+    it('windows that could never be read leave the one deadline, and the grant is still named', async () => {
       expect(await read({ data: null, error: { code: 'PGRST205' } })).toMatchObject({ title: call.title, deadline: call.deadline });
     });
 
