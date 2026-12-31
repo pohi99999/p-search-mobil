@@ -25,6 +25,7 @@ import { StarterQuestions } from '../components/copilot/StarterQuestions';
 import { EligibilityPanel } from '../components/detail/EligibilityPanel';
 import { GrantHero } from '../components/detail/GrantHero';
 import { MainActionButton } from '../components/detail/MainActionButton';
+import { ShareGrantButton } from '../components/detail/ShareGrantButton';
 import { MatchFeedback } from '../components/MatchFeedback';
 import { RetryButton } from '../components/RetryButton';
 import type { GrantDetailScreenProps, RootStackNavigationProp } from '../types/navigation';
@@ -247,6 +248,8 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         <Text role="heading" aria-level={embedded ? 2 : 1} variant="titleMedium" style={[styles.headerTitle, embedded && styles.headerTitleEmbedded]}>
           Részletek
         </Text>
+        {/* Here and not beside "Követem": on a narrow phone a third button there would open a new row (Lumen, 12-31). */}
+        {grant?.title?.trim() ? <ShareGrantButton grant={grant} sourceUrl={sourceUrl} /> : null}
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" testID="grant-detail-scroll">
