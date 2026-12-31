@@ -26,7 +26,7 @@ export const TO_MATCHES = 'Megnézem a cégemhez illőket';
 /** Above the list while the company or the rules could not be read: a call that rules the company out looks like any other then. */
 export const NOT_CHECKED = 'Most nem tudtuk ellenőrizni, melyik kiírás zárja ki a cégedet.';
 export const OTHER_CALLS_TITLE = 'Egyéb kiírások';
-export const OTHER_CALLS_NOTE = 'Ezek állami szerveknek szólnak, technikai hitelkeretek, vagy nem adnak pénzt.';
+export const OTHER_CALLS_NOTE = 'Ezek közcélú feladatokra vagy állami szerveknek szólnak, technikai hitelkeretek, vagy nem adnak pénzt.';
 const DEADLINES: { days: DeadlineFilter | null; label: string }[] = [
   { days: null, label: 'Bármikor' },
   { days: 30, label: '30 napon belül' },
