@@ -200,8 +200,15 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
         navigation.replace('Home');
       };
 
-      // The unique index on user_id: this user already has a profile (a double tap, another device). Nothing to add.
+      // The unique index on user_id: this user already has a profile (a double tap, another device, or a read that failed and
+      // opened the empty form). What was typed goes into that row; a field left empty says nothing about what is stored there.
       if (dbError?.code === '23505') {
+        const typed = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && String(v).trim() !== ''));
+        const { error: typedError } = await supabase
+          .from('business_profiles')
+          .update('yearly_revenue' in typed ? { ...typed, net_revenue: null } : typed)
+          .eq('user_id', session.user.id);
+        if (typedError) throw typedError;
         await refreshAndGoHome();
         return;
       }
