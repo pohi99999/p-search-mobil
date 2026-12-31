@@ -119,6 +119,9 @@ export function SideMenuLayout({ children, shown = true, twoColumns = false, bel
  * same line as the cards under it, which stand 16 px from the edge.
  */
 export const MENU_PAGE_HEADER = { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12, backgroundColor: tokens.bg, elevation: 0 } as const;
+// The header with a back arrow, on a phone: 64 px with the 44 px arrow, as on the full list and the details. Three screens
+// had 72 or 88 px and a band of their own, so the title jumped between two of them (round 12-31).
+export const PAGE_HEADER = { paddingHorizontal: 8, paddingVertical: 4 } as const;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

@@ -486,7 +486,6 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: tokens.fill,
-    borderRadius: 8,
     paddingHorizontal: 8,
   },
 });

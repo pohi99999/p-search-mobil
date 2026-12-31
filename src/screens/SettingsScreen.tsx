@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PRIVACY_POLICY_URL } from '../lib/legalLinks';
 import { DigestSwitch } from '../components/DigestSwitch';
-import { MENU_PAGE_HEADER } from '../components/SideMenu';
+import { MENU_PAGE_HEADER, PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 import { markAccountDeleted } from '../lib/accountDeleted';
 import { bringIntoView } from '../lib/bringIntoView';
@@ -599,14 +599,11 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: tokens.surface,
-    elevation: 2,
+    ...PAGE_HEADER,
     marginBottom: 8,
   },
   headerTitle: {
     flex: 1,
-    fontWeight: 'bold',
     color: tokens.heading,
   },
   scrollContent: {
