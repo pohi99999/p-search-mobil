@@ -56,6 +56,19 @@ describe('FollowButton (round 11-21 #5)', () => {
     expect(onChange.mock.calls).toEqual([[true], [false]]);
   });
 
+  it('the list could not be read, and the grant is followed: a press says so and stores nothing twice', async () => {
+    const server = createMemoryFollowRemote();
+    setFollowRemoteForTest(server.remote);
+    server.rows.set('u1', [{ grantId: 'g1', followedAt: '2026-11-21T10:00:00.000Z', match: match(1) }]);
+    server.state.failList = true;
+    const { button, press } = await render();
+    expect(button().props.children).toBe(FOLLOW_LABEL);
+    server.state.failList = false;
+    await press();
+    expect(button().props.children).toBe(FOLLOWING_LABEL);
+    expect(server.rows.get('u1')).toHaveLength(1);
+  });
+
   it('a free account at 3 gets the limit notice with a Pro button, and nothing is stored', async () => {
     for (const n of [2, 3, 4]) await followGrant('u1', match(n), false);
     const onChange = jest.fn();
