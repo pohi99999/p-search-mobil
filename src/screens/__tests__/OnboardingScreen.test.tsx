@@ -339,6 +339,52 @@ describe('OnboardingScreen new profile refreshes the context', () => {
     mockProfileContext.profile = null;
   });
 
+  describe('the user has a company already, and the empty form was filled in (a failed read opened it)', () => {
+    const open = async (updateError: unknown) => {
+      mockProfileContext.refreshProfile = jest.fn().mockResolvedValue(undefined);
+      const navigation = { replace: jest.fn() } as unknown as NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
+      (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'u1' } } } });
+      const single = jest.fn().mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value' } });
+      const eq = jest.fn().mockResolvedValue({ error: updateError });
+      const update = jest.fn((_values: Record<string, unknown>) => ({ eq }));
+      (supabase.from as jest.Mock).mockReturnValue({ insert: () => ({ select: () => ({ single }) }), update });
+      let component!: renderer.ReactTestRenderer;
+      await act(async () => { component = renderer.create(<OnboardingScreen navigation={navigation} />); });
+      const field = (label: RegExp) => component.root.findAllByType(TextInput).find((n) => label.test(String(n.props.label)))!;
+      const type = (label: RegExp, text: string) => act(async () => { field(label).props.onChangeText(text); });
+      const press = () => act(async () => { await component.root.find((n) => n.type === Button && n.props.testID === 'onboarding-save').props.onPress(); });
+      return { navigation, eq, update, component, field, type, press };
+    };
+
+    it('what was typed is stored; what was left empty does not erase what is there', async () => {
+      const s = await open(null);
+      await s.type(/^Cégnév/, 'Új Kft');
+      await s.type(/árbevétel/i, '120 000 000');
+      await s.press();
+      expect(s.update.mock.calls).toEqual([[{ company_name: 'Új Kft', yearly_revenue: 120000000, net_revenue: null }]]);
+      expect(s.eq).toHaveBeenCalledWith('user_id', 'u1');
+      expect(s.navigation.replace).toHaveBeenCalledWith('Home');
+      act(() => s.component.unmount());
+    });
+
+    it('without a revenue the stored one stays, the one read from the statement too', async () => {
+      const s = await open(null);
+      await s.type(/^Cégnév/, 'Új Kft');
+      await s.press();
+      expect(s.update.mock.calls).toEqual([[{ company_name: 'Új Kft' }]]);
+      act(() => s.component.unmount());
+    });
+
+    it('it could not be stored: the form stays, with what was typed', async () => {
+      const s = await open({ message: 'Failed to fetch' });
+      await s.type(/^Cégnév/, 'Új Kft');
+      await s.press();
+      expect(s.navigation.replace).not.toHaveBeenCalled();
+      expect(s.field(/^Cégnév/).props.value).toBe('Új Kft');
+      act(() => s.component.unmount());
+    });
+  });
+
   // Round 4: the unique index on business_profiles.user_id. The raw "duplicate key" text must not reach the user.
   it('a profile that already exists (23505) goes Home with a fresh context, with no error text and no second call', async () => {
     mockProfileContext.refreshProfile = jest.fn().mockResolvedValue(undefined);
@@ -346,7 +392,7 @@ describe('OnboardingScreen new profile refreshes the context', () => {
     (supabase.auth.getSession as jest.Mock) = jest.fn().mockResolvedValue({ data: { session: { user: { id: 'u1' } } } });
     const mockSingle = jest.fn().mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value' } });
     const mockInsert = jest.fn().mockReturnValue({ select: jest.fn().mockReturnValue({ single: mockSingle }) });
-    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
+    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert, update: () => ({ eq: async () => ({ error: null }) }) });
     supabase.functions.invoke = jest.fn().mockResolvedValue({});
     let component: renderer.ReactTestRenderer;
     await act(async () => { component = renderer.create(<OnboardingScreen navigation={mockNavigation} />); });
