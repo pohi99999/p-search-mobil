@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ProfileStrength } from '../components/ProfileStrength';
 import { PROFILE_EXAMPLES, companyFormNumber, companyNumberProblem, profileFieldLabel, profileRevenue, type ProfileNumberKey } from '../lib/profileCompleteness';
 import { View, StyleSheet, ScrollView } from 'react-native';
@@ -22,6 +22,15 @@ import { tokens } from '../config/tokens';
 type OnboardingScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
 
 type OnboardingScreenRouteProp = RouteProp<RootStackParamList, 'Onboarding'>;
+
+type CompanyForm = Record<'company_name' | 'tax_number' | 'industry_code' | 'employee_count' | 'yearly_revenue' | 'goals', string>;
+
+// What was typed into the form of a stored company and not saved when the form was left (round 12-31: with the menu
+// beside it one click leads away). Opening the form again gives it back. In memory only, and for the same company only.
+let unsaved: { profileId: string; form: CompanyForm } | null = null;
+export const forgetUnsavedForTest = () => { unsaved = null; };
+export const LEFT_UNSAVED = ['A módosítás nincs mentve', 'Amit a cégprofilba beírtál, megmarad, amíg nyitva van a P-Search. A Cégprofilban mentheted el.'] as const;
+export const UNSAVED_NOTE = 'A legutóbb beírt adataidat látod. Még nincsenek mentve.';
 
 export function OnboardingScreen({ navigation, route }: { navigation: OnboardingScreenNavigationProp; route?: OnboardingScreenRouteProp }) {
   // Card fa68ea84: the same form edits an existing profile (Settings -> Cégprofil szerkesztése).
@@ -50,7 +59,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
   const clearFieldError = (key: keyof FieldErrors) =>
     setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<CompanyForm>({
     company_name: '',
     tax_number: '',
     industry_code: '',
@@ -66,9 +75,28 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
     yearly_revenue: String(profileRevenue(p) ?? ''),
     goals: p.goals ?? '',
   });
+  const [broughtBack, setBroughtBack] = useState(false);
+  const fillFrom = (p: BusinessProfile) => {
+    const kept = unsaved?.profileId === p.id ? unsaved.form : null;
+    setForm(kept ?? formFrom(p));
+    setBroughtBack(kept !== null);
+  };
+  const stored = editMode ? existingProfile : ownLoad.state === 'ready' ? ownLoad.profile : null;
+  // What to keep when the screen goes: nothing without a change, after "Mégse", or while a save runs (it leaves by itself).
+  const cancelled = useRef(false);
+  const toKeep = useRef<typeof unsaved>(null);
+  useEffect(() => {
+    const saved = stored ? formFrom(stored) : null;
+    const changed = saved !== null && (Object.keys(saved) as (keyof CompanyForm)[]).some((k) => saved[k] !== form[k]);
+    toKeep.current = stored && changed && !loading ? { profileId: stored.id, form } : null;
+  });
+  useEffect(() => () => {
+    unsaved = cancelled.current ? null : toKeep.current;
+    if (unsaved) notify(...LEFT_UNSAVED);
+  }, []);
   useEffect(() => {
     if (!editMode || !existingProfile) return;
-    setForm(formFrom(existingProfile));
+    fillFrom(existingProfile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editMode, existingProfile?.id]);
   // The fallback load: the user's own row (RLS: own profile only), the whole row, to prefill the form.
@@ -88,7 +116,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
         if (loadError) throw loadError;
         if (cancelled) return;
         if (ownRow) {
-          setForm(formFrom(ownRow as BusinessProfile));
+          fillFrom(ownRow as BusinessProfile);
           setOwnLoad({ state: 'ready', profile: ownRow as BusinessProfile });
         } else {
           setOwnLoad({ state: 'none' });
@@ -227,6 +255,7 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
     }
   };
 
+  const title = editRequested && ownLoad.state !== 'none' ? 'Cégprofil szerkesztése' : 'Cégprofil létrehozása';
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
       {/* Round 2, Lumen P2-3: opened from Settings, the editor had no way back but the system back button. */}
@@ -241,13 +270,14 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
             style={styles.iconTarget44}
           />
           <Text role="heading" aria-level={1} variant="titleLarge" style={styles.headerTitle}>
-            Cégprofil
+            {title}
           </Text>
         </View>
       ) : null}
       <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 16 + insets.bottom }} testID="onboarding-scroll">
         <Surface style={styles.surface} elevation={2}>
-          <Text role="heading" aria-level={2} variant="headlineMedium" style={styles.title}>{editRequested && ownLoad.state !== 'none' ? 'Cégprofil szerkesztése' : 'Cégprofil létrehozása'}</Text>
+          {/* The edit has its title in the header; it stood there twice (round 12-31). */}
+          {editRequested ? null : <Text role="heading" aria-level={2} variant="headlineMedium" style={styles.title}>{title}</Text>}
           <Text variant="bodyMedium" style={styles.subtitle}>
             {editRequested && ownLoad.state !== 'none'
               ? 'Javítsd vagy egészítsd ki a cég adatait. A mentés után a következő AI keresés már az új adatokkal fut.'
@@ -257,6 +287,19 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
           <Text variant="bodySmall" style={styles.requiredNote} testID="onboarding-required-note">
             Csak a csillaggal jelölt cégnév kötelező. Minél több adatot adsz meg, annál pontosabb a találat.
           </Text>
+          {broughtBack && stored ? (
+            <View style={styles.broughtBack} testID="onboarding-brought-back">
+              <Text variant="bodyMedium" style={styles.broughtBackText}>{UNSAVED_NOTE}</Text>
+              <Button
+                mode="text"
+                onPress={() => { setForm(formFrom(stored)); setFieldErrors({}); setBroughtBack(false); }}
+                contentStyle={styles.target44}
+                testID="onboarding-back-to-stored"
+              >
+                Vissza a mentett adatokhoz
+              </Button>
+            </View>
+          ) : null}
           <ProfileStrength form={form} />
 
           <TextInput
@@ -391,7 +434,10 @@ export function OnboardingScreen({ navigation, route }: { navigation: Onboarding
           {editRequested ? (
             <Button
               mode="text"
-              onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Settings'))}
+              onPress={() => {
+                cancelled.current = true;
+                if (navigation.canGoBack()) navigation.goBack(); else navigation.navigate('Settings');
+              }}
               disabled={loading}
               style={styles.cancelButton}
               contentStyle={styles.target44}
@@ -451,14 +497,21 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: tokens.surface,
-    elevation: 2,
+    // As on the full list: 64 px (it was 88).
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   headerTitle: {
     flex: 1,
-    fontWeight: 'bold',
     color: tokens.heading,
+  },
+  broughtBack: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  broughtBackText: {
+    textAlign: 'center',
+    color: tokens.warn,
   },
   cancelButton: {
     marginTop: 8,

@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { OnboardingScreen } from '../OnboardingScreen';
+import { forgetUnsavedForTest, OnboardingScreen } from '../OnboardingScreen';
 import { supabase } from '../../lib/supabase';
 import { TextInput, Button, HelperText } from 'react-native-paper';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -46,6 +46,9 @@ jest.mock('../../utils/logger', () => ({
   },
 }));
 
+
+// A form left with typed data gives it back when it is opened again (OnboardingScreen.unsaved.test.tsx); not here.
+beforeEach(forgetUnsavedForTest);
 
 describe('OnboardingScreen Form Validation', () => {
   beforeEach(() => {
