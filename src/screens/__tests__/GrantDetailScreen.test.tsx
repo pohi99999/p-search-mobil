@@ -110,6 +110,24 @@ describe('GrantDetailScreen submission windows (round 12-10, C1)', () => {
   });
 });
 
+// Round 12-31 (Stratéga 1): the call can be handed on, whoever looks at it; only a web link goes out with it.
+describe('GrantDetailScreen share button', () => {
+  beforeEach(() => {
+    (useBilling as jest.Mock).mockReturnValue({ isPro: false });
+    (useProfile as jest.Mock).mockReturnValue({ profile: null });
+    (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready' });
+  });
+  it('stands in the header with the grant and its checked link; without a grant there is none', async () => {
+    const { ShareGrantButton } = require('../../components/detail/ShareGrantButton');
+    const { tree } = await renderScreen(makeMatch({ source_url: ' https://pelda.hu/kiiras ' }));
+    expect(tree.root.findByType(ShareGrantButton).props).toMatchObject({ grant: { id: 'g-1' }, sourceUrl: 'https://pelda.hu/kiiras' });
+    const odd = await renderScreen(makeMatch({ source_url: 'javascript:alert(1)' }));
+    expect(odd.tree.root.findByType(ShareGrantButton).props.sourceUrl).toBeNull();
+    const none = await renderScreen({ ...makeMatch(), grants: null } as never);
+    expect(none.tree.root.findAllByType(ShareGrantButton)).toHaveLength(0);
+  });
+});
+
 // Round 11-21 (#5): the follow button sits on the view, for the signed-in user, and opens the paywall at the limit.
 describe('GrantDetailScreen follow button (round 11-21)', () => {
   beforeEach(() => {
