@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isSmeCandidate } from '../lib/candidateFilter';
+import { isCompanyCall } from '../lib/companyCall';
 import { onlyOpen } from '../lib/grantFreshness';
 import { fetchGrantWindows } from '../lib/grantWindows';
 import { listedOnly } from '../lib/listedGrant';
@@ -13,7 +13,7 @@ import type { MatchWithGrant } from './useHomeData';
 export interface AllGrants {
   /** The user's own matches first, best first; null until the first successful read. */
   grants: MatchWithGrant[] | null;
-  /** The ids of the calls no company can apply to: public bodies only, technical frames, no money paid. */
+  /** The ids of the calls not meant for a small company: public bodies and public works, technical frames, no money paid. */
   others: ReadonlySet<string>;
   loading: boolean;
   failed: boolean;
@@ -47,7 +47,7 @@ export function useAllGrants(): AllGrants {
         if (!current) return;
         const matchOf = new Map(((own.data ?? []) as GrantMatch[]).map((m) => [m.grant_id, m]));
         const rows = (open.data ?? []) as Grant[];
-        setOthers(new Set(rows.filter((row) => !isSmeCandidate(row)).map((row) => row.id)));
+        setOthers(new Set(rows.filter((row) => !isCompanyCall(row)).map((row) => row.id)));
         setGrants(
           sortFreshFirst(
             rows.map((row) => {
