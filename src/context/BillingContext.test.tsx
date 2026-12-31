@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Platform, Alert } from 'react-native';
 import Purchases from 'react-native-purchases';
-import { BillingProvider, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
+import { BillingProvider, RETRY_AFTER_MS, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
 import { logger } from '../utils/logger';
 import { isPurchasesError } from '../utils/error';
 
@@ -543,6 +543,100 @@ describe('BillingContext', () => {
       mockTierError = { message: 'network blip' };
       await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'trial-user' } }); });
       expect(getContext().isPro).toBe(true);
+    });
+
+    // 12-31: the first read of a paying user failed and the account was "free" until the next start.
+    describe('the row could not be read, and nothing is known of this user', () => {
+      const state = (c: any) => [c.unknown, c.isPro, c.purchaseOnRecord, c.trial.available, c.isLoading];
+      beforeEach(() => {
+        Platform.OS = 'web';
+        mockSession = { user: { id: 'paid-user' } };
+        mockTiers = { 'paid-user': 'pro' };
+        mockTierError = { message: 'network down' };
+      });
+
+      it('is neither Pro nor free: unknown, and no trial is offered', async () => {
+        const { getContext } = await renderProvider();
+        expect(state(getContext())).toEqual([true, false, false, false, false]);
+      });
+
+      it('the retry finds the purchase', async () => {
+        const { getContext } = await renderProvider();
+        mockTierError = null;
+        await act(async () => { await getContext().reload(); });
+        expect(state(getContext())).toEqual([false, true, true, false, false]);
+      });
+
+      it('it is read again by itself three times, then only by the button', async () => {
+        jest.useFakeTimers();
+        try {
+          const { getContext } = await renderProvider();
+          const reads = mockTierQueries.length;
+          for (const [i, after] of RETRY_AFTER_MS.entries()) {
+            await act(async () => { await jest.advanceTimersByTimeAsync(after - 1); });
+            expect(mockTierQueries).toHaveLength(reads + i);
+            await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+            expect(mockTierQueries).toHaveLength(reads + i + 1);
+          }
+          await act(async () => { await jest.advanceTimersByTimeAsync(10 * 60_000); });
+          expect(mockTierQueries).toHaveLength(reads + RETRY_AFTER_MS.length);
+          expect(getContext().unknown).toBe(true);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('once it was read, or the user signed out, it is not read again by itself', async () => {
+        jest.useFakeTimers();
+        try {
+          const { getContext } = await renderProvider();
+          mockTierError = null;
+          await act(async () => { await jest.advanceTimersByTimeAsync(RETRY_AFTER_MS[0]); });
+          expect(state(getContext())).toEqual([false, true, true, false, false]);
+          const reads = mockTierQueries.length;
+          await act(async () => { await jest.advanceTimersByTimeAsync(10 * 60_000); });
+          mockTierError = { message: 'network down' };
+          await act(async () => { mockAuthCallback?.('SIGNED_OUT', null); });
+          await act(async () => { await jest.advanceTimersByTimeAsync(10 * 60_000); });
+          expect(mockTierQueries).toHaveLength(reads);
+          expect(state(getContext())).toEqual([false, false, false, false, false]);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('another user signing in with a failed read is unknown, never the earlier user\'s Pro', async () => {
+        mockTierError = null;
+        const { getContext } = await renderProvider();
+        expect(getContext().isPro).toBe(true);
+        mockTierError = { message: 'network down' };
+        await act(async () => { mockAuthCallback?.('SIGNED_IN', { user: { id: 'free-user' } }); });
+        expect(state(getContext())).toEqual([true, false, false, false, false]);
+      });
+
+      it('on the phone a purchase the store knows is enough; without one the trial is not known', async () => {
+        Platform.OS = 'android';
+        (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+        expect(state((await renderProvider()).getContext())).toEqual([false, true, true, false, false]);
+        expect(state((await renderProvider()).getContext())).toEqual([true, false, false, false, false]);
+      });
+
+      it('while the first read is on its way it is loading, not unknown', async () => {
+        mockTierError = null;
+        mockHoldIds = new Set(['paid-user']);
+        const { getContext } = await renderProvider();
+        expect(state(getContext())).toEqual([false, false, false, false, true]);
+        await act(async () => { mockHeld['paid-user'](null); });
+        expect(state(getContext())).toEqual([false, true, true, false, false]);
+      });
+
+      it('an account that was read as free is free, and one without a row too', async () => {
+        mockTierError = null;
+        mockTiers = { 'paid-user': 'free' };
+        expect(state((await renderProvider()).getContext())).toEqual([false, false, false, true, false]);
+        mockTiers = {};
+        expect((await renderProvider()).getContext().unknown).toBe(false);
+      });
     });
 
     it('Android after a trial buys the base plan option, not the intro offer; never-trialled buys the default', async () => {

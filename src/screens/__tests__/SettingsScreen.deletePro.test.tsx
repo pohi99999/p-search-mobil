@@ -26,8 +26,10 @@ jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn() } }));
 
 let mockIsPro = false;
 let mockPurchase = false;
+let mockUnknown = false;
+const mockReload = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../context/BillingContext', () => ({
-  useBilling: () => ({ isPro: mockIsPro, purchaseOnRecord: mockPurchase, packages: [], isLoading: false, purchasePackage: jest.fn(), restorePurchases: jest.fn() }),
+  useBilling: () => ({ isPro: mockIsPro, purchaseOnRecord: mockPurchase, unknown: mockUnknown, reload: mockReload, packages: [], isLoading: false, purchasePackage: jest.fn(), restorePurchases: jest.fn() }),
 }));
 
 const mockCalls: string[] = [];
@@ -71,6 +73,7 @@ describe('account deletion: a running Play subscription, and the local chat hist
     mockCalls.length = 0;
     mockIsPro = false;
     mockPurchase = false;
+    mockUnknown = false;
     (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
     (supabase.auth.signOut as jest.Mock).mockImplementation(() => { mockCalls.push('signOut'); return Promise.resolve({ error: null }); });
     (supabase.from as jest.Mock).mockReturnValue({
@@ -118,6 +121,24 @@ describe('account deletion: a running Play subscription, and the local chat hist
     const c = await render();
     expect(has(c, 'delete-account-pro-warning')).toBe(true);
     expect(byLabel(c, MANAGE_SUBSCRIPTION_LABEL)).toBeDefined();
+  });
+
+  it('the subscription could not be read: the way to Play and the retry, no claim either way', async () => {
+    mockUnknown = true;
+    const c = await render();
+    const text = JSON.stringify(c.toJSON());
+    expect(text).not.toContain(DELETE_PRO_WARNING);
+    expect(byLabel(c, MANAGE_SUBSCRIPTION_LABEL)).toBeDefined();
+    const entry = c.root.findAll((n) => n.props.testID === 'settings-pro-entry')[0];
+    expect([entry.props.description, entry.props.accessibilityLabel]).toEqual([undefined, 'P-Search Pro']);
+    expect(text).not.toContain('Naponta (Pro)');
+    for (const id of ['settings-tier-retry', 'delete-account-tier-retry']) {
+      mockReload.mockClear();
+      await act(async () => { c.root.findAllByType(Button).find((b) => b.props.testID === id)!.props.onPress(); });
+      expect(mockReload).toHaveBeenCalledTimes(1);
+    }
+    // the account can be deleted all the same
+    expect(has(c, 'delete-account-open')).toBe(true);
   });
 
   it('free account: no warning, no subscription button', async () => {

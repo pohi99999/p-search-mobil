@@ -40,7 +40,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
   const insets = useSafeAreaInsets();
   const besideMenu = useLayoutMode() === 'wide';
   const { profile, loading: profileLoading, failed: profileFailed, refreshProfile } = useProfile();
-  const { isPro } = useBilling();
+  const { isPro, unknown } = useBilling();
   const userId = profile?.user_id;
   const { followed, loaded, failed, retrying, retry } = useFollowed(userId);
   const [fresh, setFresh] = useState<Record<string, GrantRow>>({});
@@ -203,7 +203,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
             // What the device kept may not be all of them, so it is not counted.
             failed ? retryButton : (
               <Text variant="bodySmall" style={styles.count} testID="followed-count">
-                {followedCountLine(items.length, isPro)}
+                {followedCountLine(items.length, isPro || unknown)}
               </Text>
             )
           }
