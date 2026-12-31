@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan, type PlanListState } from '../hooks/useActionPlan';
+import { audienceText } from '../lib/audience';
 import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
 import { useMatch } from '../hooks/useMatch';
 import { handDraft } from '../hooks/useCopilotChat';
@@ -409,7 +410,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         <View style={styles.panel} testID="grant-detail-more">
           <Field label="Kinek szól" first>
             <Text variant="bodyMedium" style={grant?.eligibility_criteria ? styles.body : styles.missing}>
-              {grant?.eligibility_criteria || 'A jogosultsági feltételeket a hivatalos kiírás tartalmazza.'}
+              {audienceText(grant?.eligibility_criteria) ?? 'A jogosultsági feltételeket a hivatalos kiírás tartalmazza.'}
             </Text>
           </Field>
 
