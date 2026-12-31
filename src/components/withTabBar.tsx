@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import type { RootStackNavigationProp } from '../types/navigation';
 import { AppTabBar, type TabRoute } from './AppTabBar';
@@ -56,6 +56,21 @@ export function withSideMenu<P extends { navigation: Navigation }>(Screen: React
     return <WithSideMenu navigation={props.navigation} shown={wide} twoColumns={twoColumns}><Screen {...props} /></WithSideMenu>;
   }
   return BesideMenu;
+}
+
+/**
+ * The company form, which is also the first screen of a new account: the menu stands beside it only while a stored
+ * company is edited (round 12-31), since without a company it would lead nowhere. The menu closes the form (popTo), so
+ * no second one can open over it; what was typed is kept (OnboardingScreen).
+ */
+export function withMenuBesideEdit<P extends { navigation: Navigation; route?: { params?: { edit?: boolean } } }>(Screen: React.ComponentType<P>) {
+  function BesideMenuInEdit(props: P) {
+    const { navigation } = props;
+    const shown = useLayoutMode() === 'wide' && props.route?.params?.edit === true;
+    const closing = useMemo(() => ({ ...navigation, navigate: navigation.popTo }) as Navigation, [navigation]);
+    return <WithSideMenu navigation={closing} shown={shown}><Screen {...props} /></WithSideMenu>;
+  }
+  return BesideMenuInEdit;
 }
 
 const styles = StyleSheet.create({
