@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Button, Chip, IconButton, Text, TextInput } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chipStyles, MatchListControls } from '../components/home/MatchListControls';
@@ -18,6 +18,11 @@ import { tokens } from '../config/tokens';
 
 export const ALL_GRANTS_TITLE = 'Nyitott kiírások';
 export const ALL_GRANTS_NONE = 'Erre a szűrésre nincs nyitott kiírás.';
+/** Under it after a word that found nothing: a trade ("asztalos") is in no call, though its owner can apply for many. */
+export const SEARCH_TIP = 'A kiírások ritkán neveznek meg szakmát. Keress arra, amire a pénz kell:';
+/** What to look for instead; only those that find a call for companies today are offered. */
+export const TIP_WORDS = ['gép', 'napelem', 'weboldal', 'hitel'];
+export const TO_MATCHES = 'Megnézem a cégemhez illőket';
 /** Above the list while the company or the rules could not be read: a call that rules the company out looks like any other then. */
 export const NOT_CHECKED = 'Most nem tudtuk ellenőrizni, melyik kiírás zárja ki a cégedet.';
 export const OTHER_CALLS_TITLE = 'Egyéb kiírások';
@@ -57,11 +62,20 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
     return profile ? withAwaiting(withExclusions(grants, calls, profile), calls) : grants;
   }, [grants, calls, profile]);
   const forCompanies = useMemo(() => all.filter((m) => !others.has(m.grant_id)), [all, others]);
+  // The deadline and the kind first: the words offered after a fruitless search must find something under them too.
+  const filtered = useMemo(() => filterByKind(filterByDeadline(all, within), kind), [all, within, kind]);
   const [shown, shownOthers] = useMemo(() => {
-    const found = sortMatches(filterByKind(filterByDeadline(filterByText(all, query), within), kind), sort);
+    const found = sortMatches(filterByText(filtered, query), sort);
     return [found.filter((m) => !others.has(m.grant_id)), found.filter((m) => others.has(m.grant_id))];
-  }, [all, others, query, within, kind, sort]);
+  }, [filtered, others, query, sort]);
+  const nothing = shown.length + shownOthers.length === 0;
+  const tips = useMemo(
+    () => (nothing && query.trim() ? TIP_WORDS.filter((w) => filterByText(filtered, w).some((m) => !others.has(m.grant_id))) : []),
+    [nothing, query, filtered, others],
+  );
   const related = relatedWords(query);
+  const { width } = useWindowDimensions();
+  const chipText = width < 420 ? (width < 380 ? styles.chipNarrow : styles.chipPhone) : null;
   const reset = () => {
     setQuery('');
     setWithin(null);
@@ -80,7 +94,7 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
         autoCorrect={false}
         returnKeyType="search"
         left={<TextInput.Icon icon="magnify" accessible={false} focusable={false} aria-hidden />}
-        right={query ? <TextInput.Icon icon="close" onPress={() => setQuery('')} accessibilityLabel="Keresés törlése" testID="all-grants-clear" /> : undefined}
+        right={query ? <TextInput.Icon icon="close" onPress={() => setQuery('')} accessibilityLabel="Keresés törlése" style={styles.clear} testID="all-grants-clear" /> : undefined}
         style={styles.input}
         testID="all-grants-search"
       />
@@ -89,7 +103,7 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
           {`A kiírások más szavakat is használnak, ezért ezekre is kerestünk: ${related.join(', ')}.`}
         </Text>
       ) : null}
-      <View style={[chipStyles.row, styles.deadlines]} accessibilityRole="radiogroup" accessibilityLabel="Beadási határidő">
+      <View style={[chipStyles.row, styles.deadlines, chipText && styles.deadlinesPhone]} accessibilityRole="radiogroup" accessibilityLabel="Beadási határidő">
         {DEADLINES.map(({ days, label }) => (
           <Chip
             key={label}
@@ -97,7 +111,7 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
             showSelectedCheck={false}
             onPress={() => setWithin(days)}
             style={[chipStyles.chip, within === days && chipStyles.chipOn]}
-            textStyle={within === days ? chipStyles.chipOnText : chipStyles.chipText}
+            textStyle={[within === days ? chipStyles.chipOnText : chipStyles.chipText, chipText]}
             accessibilityRole="radio"
             accessibilityState={{ selected: within === days }}
             testID={`all-grants-within-${days ?? 'any'}`}
@@ -154,6 +168,23 @@ export function AllGrantsScreen({ navigation }: AllGrantsScreenProps) {
           ListEmptyComponent={
             <View style={styles.message} testID="all-grants-none">
               <Text variant="bodyLarge" style={styles.messageText}>{ALL_GRANTS_NONE}</Text>
+              {tips.length > 0 ? (
+                <View style={styles.tips} testID="all-grants-tips">
+                  <Text variant="bodyMedium" style={styles.messageText}>{SEARCH_TIP}</Text>
+                  <View style={[chipStyles.row, styles.tipWords]}>
+                    {tips.map((w) => (
+                      <Chip key={w} onPress={() => setQuery(w)} style={chipStyles.chip} textStyle={[chipStyles.chipText, chipText && styles.chipPhone]} accessibilityLabel={`Keresés erre: ${w}`} testID={`all-grants-tip-${w}`}>
+                        {w}
+                      </Chip>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {query.trim() ? (
+                <Button mode="contained" onPress={() => navigation.popTo('Home')} contentStyle={styles.target44} testID="all-grants-to-matches">
+                  {TO_MATCHES}
+                </Button>
+              ) : null}
               <Button mode="outlined" onPress={reset} textColor={tokens.ink} contentStyle={styles.target44} testID="all-grants-reset">
                 Szűrők törlése
               </Button>
@@ -187,7 +218,16 @@ const styles = StyleSheet.create({
   controls: { gap: 12, paddingTop: 4, paddingBottom: 4 },
   input: { marginHorizontal: 16, backgroundColor: tokens.surface },
   related: { marginHorizontal: 16, color: tokens.ink2 },
+  // Paper's icon button is 40 px.
+  clear: { width: 44, height: 44, margin: 0 },
   deadlines: { marginHorizontal: 16 },
+  // A phone: the three choices in one row, not "90 napon belül" alone in a second one (57 px of the list; round 12-31).
+  // With enlarged text they wrap as before. Paper sets left and right, so the shorthand would not reach them.
+  deadlinesPhone: { gap: 6 },
+  chipPhone: { marginLeft: 10, marginRight: 10 },
+  chipNarrow: { marginLeft: 6, marginRight: 6 },
+  tips: { gap: 12, alignItems: 'center' },
+  tipWords: { justifyContent: 'center' },
   notChecked: { marginHorizontal: 16, gap: 8, alignItems: 'flex-start' },
   notCheckedText: { color: tokens.ink },
   others: { marginHorizontal: 16, marginTop: 24, marginBottom: 8, gap: 4 },
