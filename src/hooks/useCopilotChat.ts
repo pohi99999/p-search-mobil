@@ -148,6 +148,22 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
     });
   }, [messages, matchId, userId]);
 
+  /**
+   * The user's company, asked for here when the screen has none: its read may have failed, and then a general chat went out
+   * without it and the AI asked back what the user had already given. Null when there is none, or it cannot be read now either.
+   */
+  const companyId = async (): Promise<string | null> => {
+    if (profileId) return profileId;
+    if (!userIdRef.current) return null;
+    try {
+      const { data } = await supabase.from('business_profiles').select('id').eq('user_id', userIdRef.current).limit(1).maybeSingle();
+      return (data as { id: string } | null)?.id ?? null;
+    } catch (err) {
+      logger.warn('The company could not be read for the chat:', err);
+      return null;
+    }
+  };
+
   /** Sends the text as the user's message; a draft in the input other than this text stays there. */
   const sendText = async (text: string) => {
     const userText = text.trim();
@@ -168,12 +184,13 @@ export function useCopilotChat(matchId: string | null, profileId: string | undef
       setInputText(draft => (draft.trim() === userText ? '' : draft));
       setIsTyping(true);
 
+      const business_profile_id = await companyId();
       // Supabase Edge Function meghívása a valós AI válaszért
       const { data, error: invokeError } = await supabase.functions.invoke('chat-with-gemini', {
         body: {
           message: userText,
           history: messages.slice(-MAX_HISTORY_MESSAGES),
-          business_profile_id: profileId || null,
+          business_profile_id,
           match_id: matchId
         }
       });
