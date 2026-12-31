@@ -183,14 +183,15 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // Ellenőr, 12-29: "no plan" is known only from a list that was read. Until then a free account is offered neither
   // the plan nor Pro, and after a failed read the list can be asked for again: a plan already made must not turn into
   // a Pro offer because a request was slow or failed. An excluded grant keeps its empty place while the list is read
-  // (most of them have no plan), and gets the retry after a failure. A Pro account is led to the plan screen either way.
+  // (most of them have no plan), and gets the retry after a failure. A Pro account is led to the plan screen while the list
+  // is read, and gets the retry too: its button said "készítése" for a plan that may be there (Marveen 15251).
   // (A closed grant has no main action and no offer whatever this says: both ask `expired` first.)
   const planWait: 'reading' | 'failed' | null =
     hasPlan || planList === 'ready'
       ? null
-      : excluded
+      : excluded || isPro
         ? planList === 'failed' ? 'failed' : null
-        : isPro ? null : planList;
+        : planList;
   const knownAction = (): MainAction | null =>
     excluded && !hasPlan
       ? null

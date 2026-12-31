@@ -2,13 +2,14 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Text, Button, Surface } from 'react-native-paper';
 import { tokens } from '../config/tokens';
+import { PROFILE_LOAD_FAILED } from '../lib/loadRetry';
 
 // Round 4 P1-1, P1-2: a failed read on the home is its own state. It used to look like an empty company profile or
 // like "no grant fits you", and the only button there started a new AI search.
 export type HomeLoadErrorKind = 'profile' | 'matches';
 
 const TITLES: Record<HomeLoadErrorKind, string> = {
-  profile: 'Nem sikerült betölteni a cégprofilodat',
+  profile: PROFILE_LOAD_FAILED,
   matches: 'Nem sikerült betölteni a találataidat',
 };
 

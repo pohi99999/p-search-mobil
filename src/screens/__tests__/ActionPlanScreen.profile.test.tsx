@@ -7,15 +7,17 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button } from 'react-native-paper';
 import { ActionPlanScreen } from '../ActionPlanScreen';
 import { PLAN_LIST_RETRY_LABEL } from '../GrantDetailScreen';
+import { PROFILE_LOAD_FAILED } from '../../lib/loadRetry';
 import type { ActionPlanScreenProps } from '../../types/navigation';
 
 jest.mock('../../hooks/usePlanEligibility', () => ({ usePlanEligibility: () => () => null }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 const mockGenerate = jest.fn();
 const mockRefetch = jest.fn();
+const mockRunning = jest.fn();
 let mockPlan: { plans: unknown[]; loading: boolean; error: string | null; listState?: 'reading' | 'ready' | 'failed' };
 jest.mock('../../hooks/useActionPlan', () => ({
-  useActionPlan: () => ({ ...mockPlan, tasks: {}, refetch: mockRefetch, updateTaskStatus: jest.fn(), generatePlanForMatch: mockGenerate, isPlanRunning: () => false }),
+  useActionPlan: () => ({ ...mockPlan, tasks: {}, refetch: mockRefetch, updateTaskStatus: jest.fn(), generatePlanForMatch: mockGenerate, isPlanRunning: mockRunning }),
 }));
 const mockRefreshProfile = jest.fn();
 // one object for every render, as the real context gives
@@ -58,6 +60,7 @@ describe('ActionPlanScreen without a company profile', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    mockRunning.mockReturnValue(false);
     mockRefreshProfile.mockResolvedValue(undefined);
     Object.assign(mockProfile, { profile: null, loading: false, failed: false });
     Object.assign(mockBilling, { isPro: true, isLoading: false });
@@ -82,6 +85,23 @@ describe('ActionPlanScreen without a company profile', () => {
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(navigation.navigate).not.toHaveBeenCalled();
     expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  // Marveen 15251: the button stood alone on an empty screen, with no way back and no word of what did not load.
+  it('the read of the company failed: the header with the way back stands over it, and the sentence says what did not load', async () => {
+    mockProfile.failed = true;
+    const { tree, navigation } = await open({ matchId: 'm-1' });
+    const byId = (id: string) => tree.root.findAllByProps({ testID: id })[0];
+    expect(byId('action-plan-error').props.children).toBe(PROFILE_LOAD_FAILED);
+    expect(PROFILE_LOAD_FAILED).toBe('Nem sikerült betölteni a cégprofilodat');
+    await act(async () => { byId('action-plan-back-button').props.onPress(); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Home');
+    // "Frissítés" reads the company here: without it there is no list to read
+    await act(async () => { byId('action-plan-refresh').props.onPress(); });
+    expect(mockRefreshProfile).toHaveBeenCalledTimes(1);
+    expect(mockRefetch).not.toHaveBeenCalled();
+    // the Copilot needs the company
+    expect(byId('ask-copilot-button')).toBeUndefined();
   });
 
   it('the same without a grant (the plans tab) and for a free account', async () => {
@@ -150,6 +170,7 @@ describe('ActionPlanScreen when the list of plans could not be read', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    mockRunning.mockReturnValue(false);
     mockGenerate.mockResolvedValue(undefined);
     Object.assign(mockProfile, { profile: { id: 'bp-1' }, loading: false, failed: false });
     Object.assign(mockBilling, { isPro: true, isLoading: false });
@@ -174,6 +195,19 @@ describe('ActionPlanScreen when the list of plans could not be read', () => {
   it('on the plans tab: not "Nincs aktív akcióterved"', async () => {
     const { tree } = await open({});
     expect(texts(tree)).not.toContain(NO_PLANS);
+    expect(buttons(tree).map(labelOf)).toEqual([PLAN_LIST_RETRY_LABEL]);
+  });
+
+  // Ellenőr 15238: whoever comes back while the plan is being made sees that, though the list could not be read.
+  it('while a plan is being made the progress is shown, not the retry; then the retry', async () => {
+    let done!: () => void;
+    mockRunning.mockReturnValue(true);
+    mockGenerate.mockReturnValue(new Promise<void>((r) => { done = r; }));
+    const { tree } = await open({ matchId: 'm-1' });
+    expect(texts(tree)).toContain('Akcióterv generálása folyamatban...');
+    expect(buttons(tree)).toHaveLength(0);
+    await act(async () => { done(); });
+    expect(texts(tree)).not.toContain('Akcióterv generálása folyamatban...');
     expect(buttons(tree).map(labelOf)).toEqual([PLAN_LIST_RETRY_LABEL]);
   });
 
