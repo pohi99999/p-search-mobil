@@ -200,8 +200,8 @@ describe('the action plan on a wide window', () => {
     act(() => { button('ask-copilot-button').props.onPress(); });
     act(() => { button('task-help-t-1').props.onPress(); });
     expect(navigation.navigate.mock.calls).toEqual([['CopilotChat', { matchId: 'm-1' }], ['CopilotChat', { matchId: 'm-1' }]]);
-    // nothing new is asked from the server either
-    expect(mockReadGrant).not.toHaveBeenCalled();
+    // from the server only the call itself, once, for the day count (12-31)
+    expect(mockReadGrant).toHaveBeenCalledTimes(1);
     expect(mockReadPlans).toHaveBeenCalledTimes(1);
   });
 
@@ -224,6 +224,25 @@ describe('the action plan on a wide window', () => {
     const fromDetails = await open(1440);
     expect(fromDetails.host('action-plan-days')).toBeDefined();
     expect(mockReadGrant).not.toHaveBeenCalled();
+  });
+
+  it.each([['a phone\'s browser', 390, 'web'], ['the app', 390, 'android'], ['a tablet', 800, 'web']])('on %s too', async (_name, width, platform) => {
+    const screen = await open(width, { matchId: 'm-1' }, platform);
+    expect(mockReadGrant.mock.calls).toEqual([['m-1']]);
+    expect(screen.shows('58')).toBe(true);
+    expect(screen.shows('nap a beadásig')).toBe(true);
+  });
+
+  it('nothing is read when the detail view gave the deadline', async () => {
+    await open(390);
+    expect(mockReadGrant).not.toHaveBeenCalled();
+  });
+
+  it('a deadline that cannot be read leaves the plan without the days', async () => {
+    mockReadGrant.mockRejectedValue(new Error('offline'));
+    const screen = await open(390, { matchId: 'm-1' });
+    expect(screen.shows('nap a beadásig')).toBe(false);
+    expect(screen.shows('Iratok összegyűjtése')).toBe(true);
   });
 
   it('the user\'s own bubbles are night blue only beside the plan', async () => {
