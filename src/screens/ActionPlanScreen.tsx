@@ -23,7 +23,7 @@ import { handDraft } from '../hooks/useCopilotChat';
 import { useMatchGrant } from '../hooks/useMatchGrant';
 import { useLayoutMode } from '../lib/layoutMode';
 import { helpQuestion } from '../lib/planSteps';
-import { LOAD_RETRY_LABEL } from '../lib/loadRetry';
+import { LOAD_RETRY_LABEL, PROFILE_LOAD_FAILED } from '../lib/loadRetry';
 
 /** Under the empty list of plans, on a free account. */
 export const PLAN_IS_PRO = 'Akcióterv a P-Search Pro előfizetéssel készíthető.';
@@ -202,6 +202,44 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
     </View>
   );
 
+  const header = (onRefresh: () => void) => (
+    <View style={styles.header}>
+      <IconButton
+        icon="arrow-left"
+        size={24}
+        iconColor={tokens.ink}
+        onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
+        testID="action-plan-back-button"
+        style={styles.iconTarget44}
+        accessibilityLabel="Vissza"
+      />
+      {/* The screen carries the feature's one name (owner, 2026-12-30), as the button that opens it and the browser title.
+          The cap is from the longer title it had ("Pályázati felkészülés"), which pushed the Copilot off a 320 px screen. */}
+      <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Akcióterv</Text>
+      <IconButton
+        icon="refresh"
+        size={24}
+        iconColor={tokens.ink2}
+        onPress={onRefresh}
+        style={styles.iconTarget44}
+        accessibilityLabel="Frissítés"
+        testID="action-plan-refresh"
+      />
+      {/* Card 269fdd5f: the Copilot opens on this screen's match, so the answers refer to that grant. */}
+      {matchId && profile && !docked ? (
+        <IconButton
+          icon="message-text-outline"
+          size={24}
+          iconColor={tokens.ink2}
+          onPress={() => openChat(matchId)}
+          style={styles.iconTarget44}
+          accessibilityLabel="Kérdezz a Copilottól"
+          testID="ask-copilot-button"
+        />
+      ) : null}
+    </View>
+  );
+
   if (isLoading) {
     return beside(
       <View style={styles.centerContainer}>
@@ -213,13 +251,20 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
   if (!profile) {
     // The company's own read failed: a null profile then does not say that the account has none (#451), and the form is not the
-    // way out, it would be filled in for nothing. The read is offered again, in the grant page's words.
+    // way out, it would be filled in for nothing. The read is offered again, in the grant page's words, under the same header
+    // as after a failed list of plans: the way back, and what did not load (Marveen 15251).
     if (profileFailed) {
       return beside(
-        <View style={styles.centerContainer}>
-          <Button mode="contained" contentStyle={styles.target44} onPress={() => { void refreshProfile(); }} testID="action-plan-profile-retry">
-            {LOAD_RETRY_LABEL}
-          </Button>
+        <View style={styles.container}>
+          {header(() => { void refreshProfile(); })}
+          <Surface style={styles.errorBanner} elevation={1}>
+            <Text style={{ color: tokens.bad }} accessibilityLiveRegion="polite" testID="action-plan-error">{PROFILE_LOAD_FAILED}</Text>
+          </Surface>
+          <View style={styles.emptyContainer}>
+            <Button mode="contained" style={styles.primaryButton} contentStyle={styles.target44} onPress={() => { void refreshProfile(); }} testID="action-plan-profile-retry">
+              {LOAD_RETRY_LABEL}
+            </Button>
+          </View>
         </View>
       );
     }
@@ -235,41 +280,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
 
   return beside(
     <View style={styles.container}>
-      <View style={styles.header}>
-        <IconButton
-          icon="arrow-left"
-          size={24}
-          iconColor={tokens.ink}
-          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
-          testID="action-plan-back-button"
-          style={styles.iconTarget44}
-          accessibilityLabel="Vissza"
-        />
-        {/* The screen carries the feature's one name (owner, 2026-12-30), as the button that opens it and the browser title.
-            The cap is from the longer title it had ("Pályázati felkészülés"), which pushed the Copilot off a 320 px screen. */}
-        <Text role="heading" aria-level={1} variant="titleMedium" style={styles.headerTitle} maxFontSizeMultiplier={1.5}>Akcióterv</Text>
-        <IconButton
-          icon="refresh"
-          size={24}
-          iconColor={tokens.ink2}
-          onPress={() => { setFailure(null); refetch(); }}
-          style={styles.iconTarget44}
-          accessibilityLabel="Frissítés"
-          testID="action-plan-refresh"
-        />
-        {/* Card 269fdd5f: the Copilot opens on this screen's match, so the answers refer to that grant. */}
-        {matchId && !docked ? (
-          <IconButton
-            icon="message-text-outline"
-            size={24}
-            iconColor={tokens.ink2}
-            onPress={() => openChat(matchId)}
-            style={styles.iconTarget44}
-            accessibilityLabel="Kérdezz a Copilottól"
-            testID="ask-copilot-button"
-          />
-        ) : null}
-      </View>
+      {header(() => { setFailure(null); refetch(); })}
 
       {(failure || error) && (
         <Surface style={styles.errorBanner} elevation={1}>

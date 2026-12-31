@@ -77,7 +77,8 @@ function generateOnce(businessProfileId: string, matchId: string | string[]) {
 
 /**
  * Is the list of plans known? "No plan" can be said only of a list that was read ('ready'): while it is asked for
- * ('reading') and after a read that failed ('failed') an empty `plans` says nothing (Ellenőr, 2026-12-29).
+ * ('reading') and after a read that failed ('failed') an empty `plans` says nothing (Ellenőr, 2026-12-29). A list read
+ * before a plan was made is not known either.
  */
 export type PlanListState = 'reading' | 'ready' | 'failed';
 
@@ -197,6 +198,8 @@ export const useActionPlan = (businessProfileId?: string) => {
     setError(null);
     try {
       const data = await generateOnce(businessProfileId, matchId);
+      // A plan was made: the list read before does not have it, so it is not known again until it is read (Ellenőr 15238).
+      listOf.current = null;
       // Frissítjük a terveket és feladatokat
       await fetchPlansAndTasks();
       return data;
