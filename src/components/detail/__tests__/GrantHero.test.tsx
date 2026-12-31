@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { GrantHero, hyphenateFrom, SCORE_MEANING } from '../GrantHero';
+import { GrantHero, hyphenateFrom, LOAN_NOTE, SCORE_MEANING } from '../GrantHero';
 import { formatDeadline } from '../../../lib/deadline';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
@@ -33,6 +33,20 @@ describe('the issuer under the title', () => {
     expect(providerOf(null).shown).toBeNull();
     expect(providerOf('  ').shown).toBeNull();
   });
+});
+
+// Round 12-31 (Stratéga 7): five of seven matches were loans, and only the small label said so.
+it.each([
+  ['hitel', true], ['Pénzügyi eszköz– hitel', true],
+  ['Vissza nem térítendő támogatás (VNT)', false], ['Vissza nem térítendő és hitel', false], ['Pénzügyi eszköz – kockázati tőke', false], [null, false],
+])('"%s": the line that it is paid back is there: %s, with or without an amount', (grantType, there) => {
+  (useWindowDimensions as jest.Mock).mockReturnValue({ width: 360, height: 588, fontScale: 1, scale: 1 });
+  for (const amount of ['5 000 000 Ft - 250 000 000 Ft', null]) {
+    let t!: renderer.ReactTestRenderer;
+    act(() => { t = renderer.create(<GrantHero title="Kiírás" grantType={grantType} deadline={formatDeadline(null)} amount={amount} score={80} stale={false} />); });
+    expect(JSON.stringify(t.toJSON()).includes(LOAN_NOTE)).toBe(there);
+    act(() => { t.unmount(); });
+  }
 });
 
 describe('a title with a word too wide for its line', () => {

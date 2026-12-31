@@ -6,6 +6,7 @@ import { GrantKindBadge } from '../GrantKindBadge';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
 import { providerLabel } from '../../lib/glossary';
+import { grantKindLabel } from '../../lib/grantKind';
 
 // Moved to lib/deadline (the action plan's head uses it too); re-exported for the existing imports.
 export { heroDays };
@@ -68,6 +69,11 @@ const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars:
 
 export const HERO_AMOUNT_LABEL = 'Igényelhető összeg';
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
+/**
+ * Under the amount of a loan, where the owner decides (Stratéga 7, round 12-31): only the small "Hitel" label said it.
+ * A mixed offer has no such line: its label names the parts, and only one of them is paid back.
+ */
+export const LOAN_NOTE = 'Hitel: vissza kell fizetni.';
 /** P4: the owner's sentence (Péter, 12-29, word for word): the score is a fit to the company data, not a chance of winning. */
 export const SCORE_MEANING = 'Azt mutatja, mennyire illik a kiírás a megadott cégadataidhoz. Nem a nyerés esélye.';
 
@@ -138,6 +144,11 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
           <Text variant={amount ? 'bodyLarge' : 'bodyMedium'} style={amount ? styles.fact : styles.missing} testID="grant-hero-amount">
             {amount ? unbreakableAmount(amount) : HERO_AMOUNT_MISSING}
           </Text>
+          {grantKindLabel(grantType)?.kind === 'loan' ? (
+            <Text variant="bodyMedium" style={styles.fact} testID="grant-hero-loan">
+              {LOAN_NOTE}
+            </Text>
+          ) : null}
         </View>
       </View>
 
