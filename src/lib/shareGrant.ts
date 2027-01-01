@@ -3,6 +3,7 @@
 import { Platform, Share } from 'react-native';
 import type { Grant } from '../types/database';
 import { formatGrantAmount } from './grantAmount';
+import { grantKindLabel, LOAN_NOTE } from './grantKind';
 import { grantDeadline, reopensLine } from './grantSchedule';
 
 /** Days as dates, never "még 33 nap": the text is read later than it is sent. */
@@ -16,6 +17,8 @@ export function grantShareText(grant: Grant, sourceUrl: string | null, now: Date
     reopensLine(grant, now),
     // "keretösszeg 138 937 500 000 Ft" is the whole programme's budget and names itself.
     amount ? (amount.startsWith('keretösszeg') ? `K${amount.slice(1)}` : `Összeg: ${amount}`) : null,
+    // The accountant gets no screen with a "Hitel" label, and a title need not say it.
+    grantKindLabel(grant.grant_type)?.kind === 'loan' ? LOAN_NOTE : null,
     sourceUrl ? `Hivatalos kiírás: ${sourceUrl}` : null,
     'A hivatalos kiírás a mérvadó.',
   ].filter(Boolean).join('\n');

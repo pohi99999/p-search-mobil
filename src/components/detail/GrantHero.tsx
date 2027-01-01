@@ -6,10 +6,11 @@ import { GrantKindBadge } from '../GrantKindBadge';
 import { FONT } from '../../config/fonts';
 import { tokens } from '../../config/tokens';
 import { providerLabel } from '../../lib/glossary';
-import { grantKindLabel } from '../../lib/grantKind';
+import { grantKindLabel, LOAN_NOTE } from '../../lib/grantKind';
 
-// Moved to lib/deadline (the action plan's head uses it too); re-exported for the existing imports.
-export { heroDays };
+// Moved to lib/deadline (the action plan's head uses it too) and to lib/grantKind (the shared text says it too);
+// re-exported for the existing imports.
+export { heroDays, LOAN_NOTE };
 
 interface GrantHeroProps {
   title: string;
@@ -69,11 +70,6 @@ const webHyphens = (letters: number) => ({ hyphens: 'auto', hyphenateLimitChars:
 
 export const HERO_AMOUNT_LABEL = 'Igényelhető összeg';
 export const HERO_AMOUNT_MISSING = 'Az összeget a kiírás nem adja meg egyértelműen, nézd meg a hivatalos kiírásban.';
-/**
- * Under the amount of a loan, where the owner decides (Stratéga 7, round 12-31): only the small "Hitel" label said it.
- * A mixed offer has no such line: its label names the parts, and only one of them is paid back.
- */
-export const LOAN_NOTE = 'Hitel: vissza kell fizetni.';
 /** P4: the owner's sentence (Péter, 12-29, word for word): the score is a fit to the company data, not a chance of winning. */
 export const SCORE_MEANING = 'Azt mutatja, mennyire illik a kiírás a megadott cégadataidhoz. Nem a nyerés esélye.';
 
