@@ -395,6 +395,10 @@ describe('GrantDetailScreen (card [B])', () => {
         await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
         expect([reload.mock.calls.length, refetch.mock.calls.length]).toEqual([1, 1]);
         expect(navigation.navigate).not.toHaveBeenCalled();
+        // still being read: the wait, not the retry
+        (useBilling as jest.Mock).mockReturnValue({ isPro: false, unknown: true, reading: true, reload, trial: { available: false } });
+        const waiting = await renderScreen(makeMatch());
+        expect([shown(waiting.tree), offered(waiting.tree)]).toEqual([['grant-detail-plan-reading'], false]);
         // a plan already made opens as ever
         (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready', refetch });
         expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan']);

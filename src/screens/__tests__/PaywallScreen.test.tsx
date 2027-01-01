@@ -96,6 +96,11 @@ describe('PaywallScreen', () => {
     expect(buttons(c)).toEqual(['Nem sikerült betölteni. Újra', 'Korábbi vásárlások visszaállítása']);
     await act(async () => { c.root.findAllByType(Button)[0].props.onPress(); });
     expect(reload).toHaveBeenCalledTimes(1);
+    // still being read: no offer, and nothing failed yet
+    (useBilling as jest.Mock).mockReturnValue({ ...read, unknown: true, reading: true, reload });
+    await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
+    expect(buttons(c)).toEqual(['Korábbi vásárlások visszaállítása']);
+    expect(c.root.findAllByType(ActivityIndicator).length).toBeGreaterThan(0);
     // the same account, read
     (useBilling as jest.Mock).mockReturnValue({ ...read, unknown: false, reload });
     await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });

@@ -654,6 +654,18 @@ describe('HomeScreen', () => {
     expect(root.root.findAll((n: any) => n.type === 'HomeStatusLine')).toHaveLength(0);
   });
 
+  it('the searches left today are said only to an account known to be free (2027-01-01)', () => {
+    (useHomeData as jest.Mock).mockReturnValue({ ...homeBase, userProfile: { daily_search_count: 0, daily_search_date: null }, matches: [{ id: '1', grants: {} }] });
+    const left = (over: object) => {
+      mockBillingOver = { isLoading: false, unknown: false, ...over };
+      const header = renderScreen().root.findByType('FlatList').props.ListHeaderComponent;
+      mockBillingOver = {};
+      return findEls(header, (e) => e.type === 'HomeStatusLine')[0].props.searchesLeft;
+    };
+    expect(left({})).toBe(3);
+    expect([left({ unknown: true }), left({ isLoading: true })]).toEqual([null, null]);
+  });
+
   it('the funnel gets the search, the open count and the list: searching, done, later, nothing', () => {
     mockHomeStatus.freshness = { updatedAt: '2026-12-10T09:00:00Z', openCount: 63 };
     const funnelOf = (over: object) => {

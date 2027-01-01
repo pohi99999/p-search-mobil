@@ -190,7 +190,7 @@ export const PaywallScreen = () => {
             packages; the approved feature descriptions follow under them. */}
         {billing.unknown ? (
           // Neither the trial nor a package for an account that may have both already (12-31).
-          <View style={styles.retry}><RetryButton onRetry={billing.reload} testID="paywall-tier-retry" /></View>
+          billing.reading ? null : <View style={styles.retry}><RetryButton onRetry={billing.reload} testID="paywall-tier-retry" /></View>
         ) : trialRunning ? (
           <PaywallTrialRunning endsAt={trial.endsAt} justStarted={trialJustStarted} next={trialJustStarted ? afterTrialStart : undefined} />
         ) : trial.available ? (
@@ -201,7 +201,7 @@ export const PaywallScreen = () => {
 
         <PaywallComparison packages={packages} loading={isLoading && !purchasing} />
 
-        {billing.unknown ? null : isLoading && !purchasing ? (
+        {billing.unknown && !billing.reading ? null : billing.reading || (isLoading && !purchasing) ? (
           <ActivityIndicator size="large" color={tokens.heading} style={styles.loader} />
         ) : (
           <PaywallPackages
