@@ -41,33 +41,32 @@ export interface TrialState {
 interface BillingContextType {
   isPro: boolean;
   /**
-   * A purchase gives Pro (RevenueCat on the phone, the server tier on the web), the trial not counted. The paywall
+   * A purchase gives Pro (the store or the server's mirror of it, whichever says so), the trial not counted. The paywall
    * splits on it (Lumen 10248): a running trial without a purchase still offers the packages; a purchase shows
    * "manage on Google Play". isPro stays "purchase OR running trial".
    */
   subscribed: boolean;
-  /**
-   * A purchase is known from either side, the store or the server's mirror of it. Wider than `subscribed` on the
-   * phone, where RevenueCat may not answer: for a warning that must reach every paying user (account deletion).
-   * A running trial alone does not set it.
-   */
+  /** The same purchase, for the warning that must reach every paying user (account deletion). A running trial alone does not set it. */
   purchaseOnRecord: boolean;
   packages: PurchasesPackage[];
   purchasePackage: (pack: PurchasesPackage) => Promise<PurchaseResult>;
   restorePurchases: () => Promise<RestoreResult>;
   isLoading: boolean;
   /**
-   * The signed-in user's row could not be read and no purchase is known from the store: neither Pro nor free. isPro is
-   * false then (nothing opens on a guess), but nothing may call the account free or offer Pro for it either.
+   * No source says Pro, and one of them (the store on the phone, the user's row on the server) has not answered: neither
+   * Pro nor free. isPro is false then (nothing opens on a guess), but nothing may call the account free, offer Pro for it
+   * or show it an ad either.
    */
   unknown: boolean;
-  /** Reads the row again. While the state is unknown it is also read again by itself (RETRY_AFTER_MS). */
+  /** Unknown only because an answer is still on its way: there is nothing to retry yet. */
+  reading: boolean;
+  /** Asks both again. While a read has failed they are also asked again by themselves (RETRY_AFTER_MS). */
   reload: () => Promise<void>;
   trial: TrialState;
   startTrial: () => Promise<StartTrialResult>;
 }
 
-/** The waits before the row is read again by itself after a failed read. Then only the screens' own button does. */
+/** The waits before the sources are asked again by themselves after a failed read. Then only the screens' own button does. */
 export const RETRY_AFTER_MS = [3_000, 15_000, 60_000];
 
 const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
@@ -81,6 +80,7 @@ const BillingContext = createContext<BillingContextType>({
   restorePurchases: async () => { throw new Error('RevenueCat is not configured.'); },
   isLoading: true,
   unknown: false,
+  reading: false,
   reload: async () => undefined,
   trial: NO_TRIAL,
   startTrial: async () => 'failed',
@@ -93,7 +93,8 @@ export const useBilling = () => useContext(BillingContext);
  * profiles.subscription_tier, kept by the revenuecat-webhook (P-Search kör 12-03, Marveen 10136). Without this a user
  * who paid in the Android app saw "Pro-ra váltok" on every Pro feature of the web app. The server-side limits
  * (searches, chat, follows, plan, document) already read the same column, so the web now agrees with them.
- * Android and iOS stay on RevenueCat. A user can only read their own row (RLS "Users can view own profile").
+ * On the phone RevenueCat answers too, and a purchase either of them knows is a purchase (2027-01-01: while RevenueCat did
+ * not answer, a paying user was offered Pro). A user can only read their own row (RLS "Users can view own profile").
  */
 export const isWebBilling = (): boolean => Platform.OS === 'web';
 
@@ -157,34 +158,64 @@ export function chooseSubscriptionOption(
   return pack.product?.subscriptionOptions?.find((o) => o.isBasePlan) ?? null;
 }
 
+/** Where the store's answer stands. 'none': there is no store to ask (the web, or a build without its key). */
+type StoreRead = 'none' | 'reading' | 'known' | 'failed';
+
+const hasPro = (customerInfo: CustomerInfo): boolean => typeof customerInfo.entitlements.active['pro'] !== 'undefined';
+
+/** Starts RevenueCat. False: there is no store to ask. Throws when it could not be started. */
+async function startStore(): Promise<boolean> {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
+  const ios = Platform.OS === 'ios';
+  const apiKey = ios ? API_KEY_IOS : API_KEY_ANDROID;
+  if (!apiKey || apiKey.includes(ios ? 'placeholder' : 'PLACEHOLDER')) {
+    logger.warn(`RevenueCat ${ios ? 'iOS' : 'Android'} API key is missing or placeholder. Skipping RevenueCat initialization.`);
+    return false;
+  }
+  await Purchases.configure({ apiKey });
+  return true;
+}
+
 export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // The store's answer (RevenueCat, phone only).
+  // The store's answer (RevenueCat, phone only), whose it is, and who the store knows as signed in (undefined: whoever it
+  // was at the last run of the app).
   const [storePro, setStorePro] = useState(false);
+  const [storeRead, setStoreRead] = useState<StoreRead>(isWebBilling() ? 'none' : 'reading');
+  const storeUser = useRef<string | null | undefined>(undefined);
+  const storeIdentity = useRef<string | null | undefined>(undefined);
+  const storeReadSeq = useRef(0);
   // The server's row for the signed-in user (all platforms: the purchase mirror and the trial), and whose it is.
   const [server, setServer] = useState<ServerEntitlement | null>(null);
   const serverUser = useRef<string | null>(null);
   // The same values as refs: the auth listener is registered once, so it must not read a stale render's state.
   const serverRef = useRef<ServerEntitlement | null>(null);
   const storeProRef = useRef(false);
-  const [signedIn, setSignedIn] = useState(false);
+  // undefined: the session has not been read yet.
+  const [user, setUser] = useState<string | null | undefined>(undefined);
+  const [serverFailed, setServerFailed] = useState(false);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
+  const configuredRef = useRef(false);
   // Bumped when a running trial reaches its end, so isPro is recomputed without a new read.
   const [clock, setClock] = useState(0);
 
   const trialActive = isTrialActive(server);
-  // The web has no store: there the purchase is the server's mirror. The phone keeps RevenueCat for the purchase.
-  const purchasePro = isWebBilling() ? server?.tier === 'pro' : storePro;
+  // Either source is enough: the store may not answer, and the server's mirror may be late.
+  const purchasePro = storePro || server?.tier === 'pro';
   const isPro = __DEV__ ? true : purchasePro || trialActive;
 
   /** Sets the store's Pro state from the customer info and returns the resulting isPro. */
   const checkProStatus = (customerInfo: CustomerInfo): boolean => {
-    const pro = typeof customerInfo.entitlements.active['pro'] !== 'undefined';
+    const pro = hasPro(customerInfo);
     storeProRef.current = pro;
     setStorePro(pro);
-    return __DEV__ ? true : pro || isTrialActive(serverRef.current);
+    setStoreRead('known');
+    return proNow();
   };
+
+  /** isPro from the refs, for a caller that cannot wait for the next render. */
+  const proNow = (): boolean => __DEV__ || storeProRef.current || serverRef.current?.tier === 'pro' || isTrialActive(serverRef.current);
 
   // Every server read gets a number, and only the latest one may set the state. A slow read for the previous user
   // (or from before a sign-out) that answers after a newer one is dropped (Ellenőr 10162).
@@ -194,39 +225,102 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
    * Reads the server row of the signed-in user and returns the resulting isPro. A failed read keeps the previous
    * row when it is the same user (Ellenőr 10166: a re-delivered SIGNED_IN with a transient error must not drop a
    * paying or trial user to free); without an earlier row of this user it is null, "unknown" (12-31: it was "free",
-   * so a paying user whose first read failed was offered Pro, and was not told that Play goes on charging).
+   * so a paying user whose first read failed was offered Pro, and was not told that Play goes on charging). The row of
+   * the user before is let go when the read starts, not when it answers: until then the new user is not known either.
    */
   const loadServer = async (userId: string | null | undefined): Promise<boolean> => {
     const seq = ++serverReadSeq.current;
-    const read = await readServerEntitlement(userId);
+    const id = userId ?? null;
+    if (id !== serverUser.current || id === null) {
+      serverUser.current = id;
+      serverRef.current = id === null ? FREE_ENTITLEMENT : null;
+      setServer(serverRef.current);
+      setServerFailed(false);
+    }
+    setUser(id);
+    const read = await readServerEntitlement(id);
     if (seq !== serverReadSeq.current) return false;
-    const sameUser = (userId ?? null) === serverUser.current;
-    const next = read ?? (sameUser ? serverRef.current : null);
-    serverUser.current = userId ?? null;
+    const next = read ?? serverRef.current;
     serverRef.current = next;
-    setSignedIn(!!userId);
     setServer(next);
-    if (__DEV__) return true;
-    return (isWebBilling() ? next?.tier === 'pro' : storeProRef.current) || isTrialActive(next);
+    setServerFailed(next === null);
+    return proNow();
   };
 
-  const unknown = !__DEV__ && signedIn && server === null && !storePro;
-  const reload = async () => { await loadServer(serverUser.current); };
+  /**
+   * Whether an answer of the store is about the signed-in user. Until it was told who that is, it speaks of whoever it
+   * knew before: then a purchase counts only if that may be the same user (the app started without a network), and "no
+   * purchase" says nothing.
+   */
+  const aboutThisUser = (pro: boolean): boolean =>
+    !storeUser.current || storeIdentity.current === storeUser.current || (pro && storeIdentity.current === undefined);
+
+  /** Asks the store about this user. A failed read keeps what is known of the same user, as with the row. */
+  const readStore = async (userId: string | null): Promise<void> => {
+    const seq = ++storeReadSeq.current;
+    if (storeUser.current !== userId) {
+      storeUser.current = userId;
+      storeProRef.current = false;
+      setStorePro(false);
+      setStoreRead('reading');
+    }
+    try {
+      if (userId !== null) {
+        try {
+          await Purchases.logIn(userId);
+          storeIdentity.current = userId;
+        } catch (e) {
+          logger.warn('RevenueCat logIn failed (continuing):', getErrorMessage(e));
+        }
+      }
+      const customerInfo = await Purchases.getCustomerInfo();
+      if (seq !== storeReadSeq.current) return;
+      if (!aboutThisUser(hasPro(customerInfo))) throw new Error('the store does not know who signed in');
+      checkProStatus(customerInfo);
+    } catch (e) {
+      logger.warn('Reading the purchases from the store failed:', getErrorMessage(e));
+      if (seq === storeReadSeq.current) setStoreRead((was) => (was === 'known' ? was : 'failed'));
+    }
+  };
+
+  /** Starts the store if it is not running; then `configured` is on. Whether there is a store to ask. */
+  const openStore = async (): Promise<boolean> => {
+    if (configuredRef.current) return true;
+    try {
+      const on = await startStore();
+      if (!on) setStoreRead('none');
+      configuredRef.current = on;
+      setConfigured(on);
+      return on;
+    } catch (e) {
+      logger.warn('Error setting up RevenueCat (prevented crash):', getErrorMessage(e));
+      setStoreRead('failed');
+      return false;
+    }
+  };
+
+  const unknown = !__DEV__ && !isPro && user !== null && (user === undefined || server === null || storeRead === 'reading' || storeRead === 'failed');
+  const reading = unknown && (user === undefined || (server === null && !serverFailed) || storeRead === 'reading');
+  const failed = unknown && !reading;
+  const reload = async () => {
+    const userId = serverUser.current;
+    await Promise.all([loadServer(userId), openStore().then((on) => (on ? readStore(userId) : undefined))]);
+  };
   const retries = useRef(0);
   useEffect(() => {
-    if (!unknown) { retries.current = 0; return; }
+    if (!failed) { retries.current = 0; return; }
     let timer: ReturnType<typeof setTimeout>;
     let over = false;
     const wait = () => {
       const after = RETRY_AFTER_MS[retries.current];
       if (over || after === undefined) return;
-      timer = setTimeout(() => { retries.current++; void loadServer(serverUser.current).then(wait); }, after);
+      timer = setTimeout(() => { retries.current++; void reload().then(wait); }, after);
     };
     wait();
     return () => { over = true; clearTimeout(timer); };
-    // loadServer reads only refs, setters and module functions
+    // reload reads only refs, setters and module functions
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unknown]);
+  }, [failed]);
 
   // A running trial ends while the app is open: recompute isPro at the end (setTimeout caps at ~24.8 days).
   useEffect(() => {
@@ -239,66 +333,37 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     const setup = async () => {
-      if (isWebBilling()) {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          await loadServer(session?.user?.id);
-        } catch (e) {
-          logger.warn('Reading the web Pro state failed:', getErrorMessage(e));
-        } finally {
-          setIsLoading(false);
-        }
-        return;
-      }
+      const store = await openStore();
+      // Tie the RevenueCat identity to the Supabase user so the webhook's
+      // app_user_id maps to profiles.id (Pro mirror). Anonymous until sign-in.
+      let userId: string | null = null;
       try {
-        const isPlaceholderAndroid = !API_KEY_ANDROID || API_KEY_ANDROID.includes('PLACEHOLDER');
-        const isPlaceholderIOS = !API_KEY_IOS || API_KEY_IOS.includes('placeholder');
-
-        if (Platform.OS === 'android' && isPlaceholderAndroid) {
-          logger.warn('RevenueCat Android API key is missing or placeholder. Skipping RevenueCat initialization.');
-          setIsLoading(false);
-          return;
-        }
-        if (Platform.OS === 'ios' && isPlaceholderIOS) {
-          logger.warn('RevenueCat iOS API key is missing or placeholder. Skipping RevenueCat initialization.');
-          setIsLoading(false);
-          return;
-        }
-
-        if (Platform.OS === 'android') {
-          await Purchases.configure({ apiKey: API_KEY_ANDROID });
-          setConfigured(true);
-        } else if (Platform.OS === 'ios') {
-          await Purchases.configure({ apiKey: API_KEY_IOS });
-          setConfigured(true);
-        }
-
-        // Tie the RevenueCat identity to the Supabase user so the webhook's
-        // app_user_id maps to profiles.id (Pro mirror). Anonymous until sign-in.
-        // The same session's server row gives the trial (the purchase stays RevenueCat's on the phone).
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          await loadServer(session?.user?.id);
-          if (session?.user) await Purchases.logIn(session.user.id);
-        } catch (e) {
-          logger.warn('RevenueCat logIn failed (continuing):', getErrorMessage(e));
-        }
-
-        const customerInfo = await Purchases.getCustomerInfo();
-        checkProStatus(customerInfo);
-
-        const offerings = await Purchases.getOfferings();
-        if (offerings.current && offerings.current.availablePackages.length !== 0) {
-          setPackages(offerings.current.availablePackages);
-        }
+        const { data: { session } } = await supabase.auth.getSession();
+        userId = session?.user?.id ?? null;
+        await loadServer(userId);
       } catch (e) {
-        logger.warn('Error setting up RevenueCat (prevented crash):', getErrorMessage(e));
-      } finally {
-        setIsLoading(false);
+        logger.warn('Reading the session for the Pro state failed:', getErrorMessage(e));
+        // as signed out, until the auth listener says otherwise
+        setUser((was) => was ?? null);
       }
+      if (store) {
+        // Somebody may have signed in or out while the row was read: then the listener below has asked about them.
+        if (storeUser.current === undefined) await readStore(serverUser.current);
+        try {
+          const offerings = await Purchases.getOfferings();
+          if (offerings.current && offerings.current.availablePackages.length !== 0) {
+            setPackages(offerings.current.availablePackages);
+          }
+        } catch (e) {
+          logger.warn('Reading the packages from the store failed:', getErrorMessage(e));
+        }
+      }
+      setIsLoading(false);
     };
 
-    setup();
+    void setup();
+    // it runs once, and what it calls reads only refs, setters and module functions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -306,7 +371,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Listen for customer info updates
     const customerInfoUpdateListener = (customerInfo: CustomerInfo) => {
-      checkProStatus(customerInfo);
+      if (aboutThisUser(hasPro(customerInfo))) checkProStatus(customerInfo);
     };
     
     Purchases.addCustomerInfoUpdateListener(customerInfoUpdateListener);
@@ -314,6 +379,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => {
       Purchases.removeCustomerInfoUpdateListener(customerInfoUpdateListener);
     };
+    // checkProStatus reads only refs, setters and module functions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured]);
 
   // Follow sign-in and sign-out (all platforms: the trial is the server's), so the state is never the previous user's.
@@ -335,14 +402,23 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!configured) return;
     const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
-        Purchases.logIn(session.user.id).catch((e) =>
-          logger.warn('RevenueCat logIn on auth change failed:', getErrorMessage(e)));
-      } else {
-        Purchases.logOut().catch((e) =>
-          logger.warn('RevenueCat logOut on sign-out failed:', getErrorMessage(e)));
+        void readStore(session.user.id);
+        return;
       }
+      if (storeUser.current) {
+        // the purchase of the user who signed out is not the next one's
+        storeUser.current = null;
+        storeReadSeq.current++;
+        storeProRef.current = false;
+        setStorePro(false);
+      }
+      storeIdentity.current = null;
+      Purchases.logOut().catch((e) =>
+        logger.warn('RevenueCat logOut on sign-out failed:', getErrorMessage(e)));
     });
     return () => { authSub.subscription.unsubscribe(); };
+    // readStore reads only refs, setters and module functions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured]);
 
   // The paywall shows the message for each outcome; this context only reports it (no Alert of its own, so a
@@ -425,7 +501,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const trial: TrialState = {
     active: trialActive,
     endsAt: server?.trialEndsAt ? new Date(server.trialEndsAt) : null,
-    available: signedIn && server !== null && !server.trialStartedAt && !purchasePro,
+    available: !!user && !unknown && server !== null && !server.trialStartedAt && !purchasePro,
     introOfferEligible,
   };
 
@@ -434,12 +510,13 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         isPro,
         subscribed: __DEV__ ? true : purchasePro,
-        purchaseOnRecord: __DEV__ ? true : storePro || server?.tier === 'pro',
+        purchaseOnRecord: __DEV__ ? true : purchasePro,
         packages,
         purchasePackage,
         restorePurchases,
         isLoading,
         unknown,
+        reading,
         reload,
         trial,
         startTrial,

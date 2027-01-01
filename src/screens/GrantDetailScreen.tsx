@@ -124,7 +124,7 @@ export interface GrantDetailViewProps {
 export function GrantDetailView({ match, rank, navigation, embedded = false, trackOpen = true, onAnswered }: GrantDetailViewProps) {
   const insets = useSafeAreaInsets();
   const grant = match.grants;
-  const { isPro, trial, unknown: tierUnknown = false, reload: reloadTier } = useBilling();
+  const { isPro, trial, unknown: tierUnknown = false, reading: tierReading = false, reload: reloadTier } = useBilling();
   // False for a user who already had the trial: no free offer for them.
   const trialAvailable = trial?.available === true;
   const { profile, loading: profileLoading, failed: profileFailed, refreshProfile, setProfile } = useProfile();
@@ -191,10 +191,10 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // (most of them have no plan), and gets the retry after a failure. A Pro account is led to the plan screen while the list
   // is read, and gets the retry too: its button said "készítése" for a plan that may be there (Marveen 15251).
   // (A closed grant has no main action and no offer whatever this says: both ask `expired` first.)
-  // The same when it is not known whether the account is Pro (12-31): the retry stands there, no offer.
+  // The same when it is not known whether the account is Pro (12-31): the retry stands there, or the wait, no offer.
   const planWait: 'reading' | 'failed' | null =
     hasPlan || planList === 'ready'
-      ? tierUnknown && !hasPlan && !excluded && !onlyListed ? 'failed' : null
+      ? tierUnknown && !hasPlan && !excluded && !onlyListed ? (tierReading ? 'reading' : 'failed') : null
       : excluded || isPro
         ? planList === 'failed' ? 'failed' : null
         : planList;
