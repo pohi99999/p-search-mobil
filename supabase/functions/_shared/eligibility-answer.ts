@@ -15,6 +15,7 @@ import {
   eligibilityVerdict,
   evaluateEligibility,
 } from './eligibility.ts';
+import { SECTOR_CONDITION, sectorNotice, sectorOf } from './call-sector.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -47,10 +48,12 @@ export interface GrantAnswer {
   checks: string[];
   /** "YYYY-MM-DD" */
   documentDate: string | null;
+  /** The sector the call is surely for; null: we do not know of one. Never compared with the company. */
+  sector: string | null;
 }
 
 export function grantAnswer(
-  grant: { source_url?: string | null },
+  grant: { source_url?: string | null; title?: string | null; description?: string | null },
   calls: readonly CallText[] | null,
   profile: EligibilityProfile | null,
   now: Date = new Date(),
@@ -61,9 +64,10 @@ export function grantAnswer(
   return {
     verdict: call && results.length > 0 ? eligibilityVerdict(results) : null,
     results,
-    unchecked: (Object.keys(CONDITION_LABELS) as EligibilityCondition[]).filter((c) => !ruled.has(c)).map((c) => CONDITION_LABELS[c]),
+    unchecked: [SECTOR_CONDITION, ...(Object.keys(CONDITION_LABELS) as EligibilityCondition[]).filter((c) => !ruled.has(c)).map((c) => CONDITION_LABELS[c])],
     checks: call ? callChecks(call) : [],
     documentDate: call?.document_date ?? null,
+    sector: sectorOf(grant),
   };
 }
 
@@ -110,6 +114,7 @@ export function answerPrompt(a: GrantAnswer): string {
     `JOGOSULTSÁGI ELLENŐRZÉS${a.verdict === null ? '' : ` (${source(a)})`}, az alkalmazás számolta:`,
     `Eredmény: ${a.verdict === null ? 'ennek a kiírásnak a feltételeit nem ellenőriztük' : eligibilityText(a.results)}`,
     ...lines,
+    ...(a.sector ? [`- A kiírás ennek az ágazatnak szól: ${a.sector}. Azt, hogy a cég ide tartozik-e, nem ellenőriztük.`] : []),
     ...(a.unchecked.length > 0 ? [`- Ezeket a feltételeket nem ellenőriztük: ${a.unchecked.join(', ')}`] : []),
     ...(a.checks.length > 0 ? ['Ezt még nézd meg (a táblán kívüli feltételek):', ...a.checks.map((c) => `- ${c}`)] : []),
   ].join('\n');
@@ -126,8 +131,11 @@ export const CHAT_ANSWER_RULE =
 export const PLAN_ANSWER_RULE =
   `A fenti ellenőrzésnek soha ne mondj ellent. Az eredményét az alkalmazás az első teendőben kiírja, ezért te ne írj arról, hogy a cég indulhat-e: a "jogosult" és a "megfelelsz" szót ne írd le. A jogosultsági feltételek és a felhívás átnézése ezzel megvan: olyan lépést ne írj, ami ugyanezt kéri, a következő teendővel kezdd. Ha kizáró ok van, a lépések ne a beadásról szóljanak, hanem arról, hogy a kizáró ok megváltozhat-e, és milyen más lehetőséget nézzen meg a cég.`;
 
-/** The first task of a plan. */
+/**
+ * The first task of a plan. A sure reason comes first, then the sector, then the rest. A call we have not read and know
+ * no sector of starts with the list of what to look up, and the sector is the first on it.
+ */
 export const answerTask = (a: GrantAnswer): { title: string; description: string } => ({
-  title: a.verdict === 'excluded' ? 'Kizáró ok: ezt nézd meg először' : 'Nézd át a jogosultsági feltételeket',
-  description: answerText(a),
+  title: a.verdict === 'excluded' ? 'Kizáró ok: ezt nézd meg először' : a.sector ? 'Nézd meg először, hogy a te ágazatodnak szól-e' : 'Nézd át a jogosultsági feltételeket',
+  description: a.verdict === 'excluded' ? `${answerText(a)}\n${sectorNotice(a.sector)}` : a.verdict === null && !a.sector ? answerText(a) : `${sectorNotice(a.sector)}\n${answerText(a)}`,
 });

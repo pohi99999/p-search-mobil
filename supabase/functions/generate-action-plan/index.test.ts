@@ -2,6 +2,7 @@
 // model, both at fetch, so the order of the tasks, the second call and the stored text are measured, not the source.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import CALLS from '../../../src/lib/__tests__/fixtures/callTexts.json' with { type: 'json' };
+import { sectorNotice } from '../_shared/call-sector.ts';
 import { handler } from './index.ts';
 
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -60,7 +61,8 @@ async function plan(replies: (string | null)[], o: { revenue?: number; match?: b
       body: JSON.stringify({ business_profile_id: 'b1', ...(o.match === false ? {} : { match_id: 'm1' }) }),
     }));
     const body = await res.text();
-    return { status: res.status, body, prompts, tasks, markdown, planTitle, titles: tasks.map((t) => t.title) };
+    // The sector notice stands under the title; the tests below are about the model's own text.
+    return { status: res.status, body, prompts, tasks, stored: markdown, markdown: markdown.replace(`${sectorNotice(null)}\n\n`, ''), planTitle, titles: tasks.map((t) => t.title) };
   } finally {
     globalThis.fetch = real.fetch;
     for (const [k, v] of real.env) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
@@ -79,6 +81,7 @@ Deno.test("the model gets the check for this company, and the check's own words 
   assertStringIncludes(r.prompts[0], '\nEredmény: Kizáró ok: éves árbevétel');
   assertStringIncludes(r.prompts[0], 'A fenti ellenőrzésnek soha ne mondj ellent.');
   assertEquals(r.markdown, CLEAN);
+  assertEquals(r.stored, CLEAN.replace('# Terv\n\n', `# Terv\n\n${sectorNotice(null)}\n\n`));
   assertEquals((await plan([CLEAN], { revenue: 90_000_000 })).titles[0], 'Nézd át a jogosultsági feltételeket', 'the own figure decides');
 });
 
@@ -110,12 +113,12 @@ Deno.test('a plan that claims eligibility is asked again once, with the reminder
 });
 
 Deno.test('claimed again: neither the tasks nor the stored text have it, and its sub-points move under no other step', async () => {
-  const bad = `# Terv\nA céged jogosult a támogatásra. A cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- A létszámod megfelelő, add be\n  - Írd alá a kérelmet\n- **Gyűjtsd össze a mellékleteket:** Beadhatod a kérelmet. Kérj két árajánlatot.`;
+  const bad = `# Terv\nA céged jogosult a támogatásra. A cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- A létszámod megfelelő, add be\n  - Írd alá a kérelmet\n- **Gyűjtsd össze a mellékleteket:** Beadhatod a kérelmet. Kérj árajánlatokat.`;
   const r = await plan([bad, bad]);
   assertEquals(r.titles, [FIRST, 'Készítsd el a költségvetést', 'Gyűjtsd össze a mellékleteket']);
-  assertEquals(r.tasks[2].description, 'Kérj két árajánlatot.');
+  assertEquals(r.tasks[2].description, 'Kérj árajánlatokat.');
   assert(!r.tasks[1].description.includes('Írd alá'), r.tasks[1].description);
-  assertEquals(r.markdown, '# Terv\nA cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- Kérj két árajánlatot.', 'a label goes with the sentence it introduces');
+  assertEquals(r.markdown, '# Terv\n\nA cél a termelés bővítése.\n\n## Következő lépések\n- Készítsd el a költségvetést\n- Kérj árajánlatokat.', 'a label goes with the sentence it introduces');
 });
 
 Deno.test('what to attach is not lost with the claim before it', async () => {
@@ -151,10 +154,14 @@ Deno.test('a plan without a call: no check in it, and the claims are still taken
 });
 
 Deno.test("each step has its own date, counted from the window that counts now; the check's own task has none", async () => {
-  const dated = md('Készítsd el a költségvetést\n  - Határidő: 2097. 11. 30.', 'Add be a kérelmet\n  - Határidő: a beadási határidőig', 'Gyűjtsd össze a mellékleteket');
+  const dated = md('Készítsd el a költségvetést\n  - Határidő: a beadási határidő előtt 2 héttel', 'Add be a kérelmet\n  - Határidő: a beadási határidőig', 'Gyűjtsd össze a mellékleteket');
   const due = (r: { tasks: Task[] }) => r.tasks.map((t) => t.due_date);
-  assertEquals(due(await plan([dated], { windows: [WINDOW] })), [null, '2097-11-30', '2098-02-02', null]);
-  assertEquals(due(await plan([dated])), [null, '2097-11-30', '2099-05-04', null]);
+  assertEquals(due(await plan([dated], { windows: [WINDOW] })), [null, '2098-01-19', '2098-02-02', null]);
+  assertEquals(due(await plan([dated])), [null, '2099-04-20', '2099-05-04', null]);
+  // A calendar date the call does not have is made up (Ellenőr 15692): the step stays, its date goes.
+  const made = md('Készítsd el a költségvetést\n  - Határidő: 2097. 11. 30.', 'Gyűjtsd össze a mellékleteket');
+  const m = await plan([made, made]);
+  assertEquals([m.prompts.length, m.titles, due(m)], [2, [FIRST, ...CLEAN_TITLES.toReversed()], [null, null, null]]);
   // Before the migration: the same tasks in the same order, without the dates.
   const old = await plan([dated], { oldTasks: true });
   assertEquals([old.status, old.titles.length, old.tasks.map((t) => t.order_index)], [200, 4, [1, 2, 3, 4]]);
@@ -185,15 +192,46 @@ Deno.test('venture capital is an investment in the prompt and in the plan; a gra
 });
 
 Deno.test('a step that repeats our first task is joined to it, with its sub-points and its deadline', async () => {
-  const again = md('Ellenőrizd a jogosultsági feltételeket\n  - Kérj adóigazolást\n  - Határidő: 2097. 11. 30.', ...CLEAN_TITLES);
+  const again = md('Ellenőrizd a jogosultsági feltételeket\n  - Kérj adóigazolást\n  - Határidő: a beadási határidő előtt 2 héttel', ...CLEAN_TITLES);
   const r = await plan([again]);
   assertEquals(r.titles, [FIRST, ...CLEAN_TITLES]);
   assert(r.tasks[0].description.startsWith('Kizáró ok: éves árbevétel') && r.tasks[0].description.includes('\nKérj adóigazolást\n'), r.tasks[0].description);
-  assertEquals(r.tasks.map((t) => [t.order_index, t.due_date]), [[1, '2097-11-30'], [2, null], [3, null]]);
+  assertEquals(r.tasks.map((t) => [t.order_index, t.due_date]), [[1, '2099-04-20'], [2, null], [3, null]]);
   assertStringIncludes(r.prompts[0], 'olyan lépést ne írj, ami ugyanezt kéri');
   // The programme's own title in the step is no other subject.
   const named = await plan([md('Nézd át a Magvető Alap feltételeit', 'Készíts befektetői bemutatót')], { grant: EQUITY });
   assertEquals(named.titles.slice(1), ['Készíts befektetői bemutatót']);
   // Without our first task nothing is joined, and nothing is lost.
   assertEquals((await plan([again], { match: false })).titles[0], 'Ellenőrizd a jogosultsági feltételeket');
+});
+
+// Ellenőr 15692, live on 2027-01-01: the plan sent a metal-working company to an aquaculture call without a word about the
+// sector, and asked for "legalább két árajánlatot" where the call wants three.
+const MAHOP = {
+  title: 'Termelői szervezetek létrehozásának támogatása', grant_type: 'Vissza nem térítendő támogatás (VNT)', provider: 'Széchenyi Terv Plusz / MAHOP_PLUSZ',
+  amount_min: 7_500_000, amount_max: 94_400_000, deadline: '2027-10-31T16:59:00Z',
+  description: 'Az ETHAA rendelet III. melléklet 15. sora alapján 75%-os támogatási intenzitás nyújtható. A költségek legalább 25%-át saját forrásból kell fedezni.',
+  source_url: 'https://www.palyazat.gov.hu/palyazatok/redirect?program=p&op=MAHOP_PLUSZ&code=MAHOP_PLUSZ-2.4.1-26',
+};
+Deno.test('a call for one sector: the plan, its first task and the prompt all start with the sector', async () => {
+  const r = await plan([CLEAN], { grant: MAHOP });
+  const notice = sectorNotice('halászat, akvakultúra és halfeldolgozás');
+  assertEquals([r.prompts.length, r.titles], [1, ['Nézd meg először, hogy a te ágazatodnak szól-e', ...CLEAN_TITLES]]);
+  assert(r.tasks[0].description.startsWith(notice), r.tasks[0].description);
+  assert(r.stored.startsWith(`# Terv\n\n${notice}\n\n`), r.stored);
+  assertStringIncludes(r.prompts[0], 'nevezd meg ezt az ágazatot');
+  const general = await plan([CLEAN]);
+  assert(!general.prompts[0].includes('ennek az ágazatnak szól') && !JSON.stringify(general.tasks).includes('ennek az ágazatnak szól'), 'no sector is claimed where we know of none');
+  assertEquals((await plan([CLEAN], { match: false })).stored, CLEAN, 'a plan without a call has no sector');
+});
+
+Deno.test('a made-up figure is asked about once, and then it goes; the given ones stay', async () => {
+  const offers = md('Kérj legalább két árajánlatot a főbb tételekre', 'Készíts költségtervet\n  - A saját forrás legalább 25%.\n  - Tartalékolj 10%-ot. Írd fel a tételeket.');
+  const again = await plan([offers, CLEAN], { grant: MAHOP });
+  assertEquals([again.prompts.length, again.titles.slice(1)], [2, CLEAN_TITLES]);
+  assertStringIncludes(again.prompts[1], 'olyan szám vagy határidő volt, ami nincs az adatok között: "két árajánlatot a", "10%"');
+  const r = await plan([offers, offers], { grant: MAHOP });
+  assertEquals(r.titles.slice(1), ['Kérj árajánlatokat a főbb tételekre', 'Készíts költségtervet']);
+  assertEquals(r.tasks[2].description, 'A saját forrás legalább 25%.\nÍrd fel a tételeket.');
+  assertEquals((await plan([md('Tervezz úgy, hogy a beadás vége 2027. október 31., 17:59', 'A támogatás 7,5 és 94,4 millió Ft közötti')], { grant: MAHOP })).prompts.length, 1, 'the given figures in other words');
 });
