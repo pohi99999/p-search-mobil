@@ -47,8 +47,8 @@ const fireAdEvent = (event: string, payload?: any) => {
   }
 };
 
-function HookTester({ isPro, onHookResult }: { isPro: boolean, onHookResult: (res: any) => void }) {
-  (useBilling as jest.Mock).mockReturnValue({ isPro });
+function HookTester({ isPro, unknown = false, onHookResult }: { isPro: boolean, unknown?: boolean, onHookResult: (res: any) => void }) {
+  (useBilling as jest.Mock).mockReturnValue({ isPro, unknown });
   const result = useInterstitialAd();
 
   React.useEffect(() => {
@@ -89,6 +89,13 @@ describe('useInterstitialAd', () => {
   it('does not load ad when user is Pro', () => {
     act(() => {
       renderer.create(<HookTester isPro={true} onHookResult={() => {}} />);
+    });
+    expect(InterstitialAd.createForAdRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not load an ad while it is not known whether the user is Pro', () => {
+    act(() => {
+      renderer.create(<HookTester isPro={false} unknown onHookResult={() => {}} />);
     });
     expect(InterstitialAd.createForAdRequest).not.toHaveBeenCalled();
   });

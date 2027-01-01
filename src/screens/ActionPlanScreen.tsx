@@ -47,8 +47,8 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
   const deadline = givenDeadline ?? grant?.deadline;
   const { profile, setProfile, loading: profileLoading, failed: profileFailed, refreshProfile } = useProfile();
   // Free only once the billing has answered: it starts as "not Pro" on every account.
-  const { isPro, isLoading: billingLoading } = useBilling();
-  const free = !isPro && !billingLoading;
+  const { isPro, isLoading: billingLoading, unknown } = useBilling();
+  const free = !isPro && !billingLoading && !unknown;
   const [pdfLoading, setPdfLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);

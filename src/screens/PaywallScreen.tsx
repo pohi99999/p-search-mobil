@@ -21,6 +21,7 @@ import {
   PaywallTrialOffer,
   PaywallTrialRunning,
 } from '../components/paywall';
+import { RetryButton } from '../components/RetryButton';
 import type { StartTrialResult, TrialState } from '../context/BillingContext';
 import { notify } from '../lib/notify';
 import { formatDeadline } from '../lib/deadline';
@@ -187,7 +188,10 @@ export const PaywallScreen = () => {
 
         {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, the store price in the first row, then the
             packages; the approved feature descriptions follow under them. */}
-        {trialRunning ? (
+        {billing.unknown ? (
+          // Neither the trial nor a package for an account that may have both already (12-31).
+          <View style={styles.retry}><RetryButton onRetry={billing.reload} testID="paywall-tier-retry" /></View>
+        ) : trialRunning ? (
           <PaywallTrialRunning endsAt={trial.endsAt} justStarted={trialJustStarted} next={trialJustStarted ? afterTrialStart : undefined} />
         ) : trial.available ? (
           <PaywallTrialOffer onStart={handleStartTrial} busy={trialBusy} result={trialResult} />
@@ -197,7 +201,7 @@ export const PaywallScreen = () => {
 
         <PaywallComparison packages={packages} loading={isLoading && !purchasing} />
 
-        {isLoading && !purchasing ? (
+        {billing.unknown ? null : isLoading && !purchasing ? (
           <ActivityIndicator size="large" color={tokens.heading} style={styles.loader} />
         ) : (
           <PaywallPackages
@@ -313,6 +317,9 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginVertical: 30,
+  },
+  retry: {
+    marginBottom: 24,
   },
   restoreButton: {
     marginTop: 12,

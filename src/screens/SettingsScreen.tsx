@@ -12,6 +12,7 @@ import {
   TextInput,
 } from 'react-native-paper';
 import { adsOn } from '../config/ads';
+import { RetryButton } from '../components/RetryButton';
 import { PRO_SEARCH_AND_QUESTIONS } from '../components/paywall/PaywallFeatures';
 import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
@@ -122,7 +123,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const billing = useBilling();
   // Feature 1 (Péter 20014): while the trial runs (no purchase), the row says how long it lasts.
   const trialLine = billing ? trialSettingsLine(billing.trial, billing.subscribed) : null;
-  const proDescription = trialLine
+  // The subscription could not be read: the row says neither "active" nor the offer, and has the retry under it (12-31).
+  const tierUnknown = billing?.unknown === true;
+  const proDescription = tierUnknown
+    ? undefined
+    : trialLine
     ? trialLine
     : billing?.isPro
     ? 'Aktív Pro előfizetés. Csomagok és visszaállítás.'
@@ -152,7 +157,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // Ellenőr #272 H1: the billing starts as "not Pro" and turns Pro only when RevenueCat answers (and stays "not Pro"
   // when it fails). The daily row is locked only once the billing has answered and says free; until then the stored
   // choice shows as it is.
-  const dailyLocked = billing?.isLoading === false && !isPro;
+  const dailyLocked = billing?.isLoading === false && !isPro && !tierUnknown;
   const shownFrequency = dailyLocked ? effectiveFrequency(selectedFrequency, false) : selectedFrequency;
 
   const showSnackbar = (message: string) => {
@@ -326,9 +331,10 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
             onPress={() => navigation.navigate('Paywall', { source: 'settings' })}
             accessibilityRole="button"
-            accessibilityLabel={`P-Search Pro: ${proDescription}`}
+            accessibilityLabel={proDescription ? `P-Search Pro: ${proDescription}` : 'P-Search Pro'}
             testID="settings-pro-entry"
           />
+          {tierUnknown ? <Card.Content><RetryButton onRetry={billing.reload} testID="settings-tier-retry" /></Card.Content> : null}
         </Card>
 
         <Card style={styles.card} mode="elevated">
@@ -479,11 +485,14 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             style={styles.dangerTitle}
           />
           <Card.Content>
-            {billing.purchaseOnRecord && (
+            {/* Not known whether there is a purchase: the way to Play's own page stays, without saying that there is one. */}
+            {(billing.purchaseOnRecord || tierUnknown) && (
               <View style={styles.proWarning} testID="delete-account-pro-warning">
-                <Text variant="bodyMedium" role="alert" style={styles.proWarningText}>
-                  {DELETE_PRO_WARNING}
-                </Text>
+                {billing.purchaseOnRecord ? (
+                  <Text variant="bodyMedium" role="alert" style={styles.proWarningText}>
+                    {DELETE_PRO_WARNING}
+                  </Text>
+                ) : <RetryButton onRetry={billing.reload} testID="delete-account-tier-retry" />}
                 <Button
                   contentStyle={styles.target44}
                   mode="outlined"

@@ -77,6 +77,14 @@ describe('AdBanner', () => {
     expect(bannerAdInstances.length).toBe(1);
   });
 
+  it('shows no ad while it is not known whether the account is Pro', () => {
+    jest.spyOn(BillingContext, 'useBilling').mockReturnValue({ isPro: false, unknown: true } as never);
+    let root: renderer.ReactTestRenderer | undefined;
+    act(() => { root = renderer.create(<AdBanner />); });
+    expect(root!.toJSON()).toBeNull();
+    expect(BannerAd).not.toHaveBeenCalled();
+  });
+
   it('does not render anything when isPro is true', () => {
     jest.spyOn(BillingContext, 'useBilling').mockReturnValue({
       isPro: true,
