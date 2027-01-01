@@ -49,6 +49,8 @@ interface BillingContextType {
   /** The same purchase, for the warning that must reach every paying user (account deletion). A running trial alone does not set it. */
   purchaseOnRecord: boolean;
   packages: PurchasesPackage[];
+  /** The store was asked for the packages and gave no answer: none is shown, and that says nothing about what is sold. */
+  packagesFailed: boolean;
   purchasePackage: (pack: PurchasesPackage) => Promise<PurchaseResult>;
   restorePurchases: () => Promise<RestoreResult>;
   isLoading: boolean;
@@ -72,7 +74,7 @@ export const RETRY_AFTER_MS = [3_000, 15_000, 60_000];
 /**
  * A source that says nothing for this long counts as one that failed, so the retry and its button come (Ellenőr 15617:
  * neither the Supabase client nor Android's HTTP has a limit of its own, and the screens only waited). An answer that
- * comes later still counts, unless a newer question was asked since.
+ * comes later still counts, unless a newer question about the same user has been answered since.
  */
 export const ANSWER_WITHIN_MS = 15_000;
 
@@ -91,6 +93,7 @@ const BillingContext = createContext<BillingContextType>({
   subscribed: false,
   purchaseOnRecord: false,
   packages: [],
+  packagesFailed: false,
   purchasePackage: async () => 'unavailable',
   restorePurchases: async () => { throw new Error('RevenueCat is not configured.'); },
   isLoading: true,
@@ -199,6 +202,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const storeUser = useRef<string | null | undefined>(undefined);
   const storeIdentity = useRef<string | null | undefined>(undefined);
   const storeReadSeq = useRef(0);
+  const storeAnswered = useRef(0);
   // The server's row for the signed-in user (all platforms: the purchase mirror and the trial), and whose it is.
   const [server, setServer] = useState<ServerEntitlement | null>(null);
   const serverUser = useRef<string | null>(null);
@@ -209,6 +213,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [user, setUser] = useState<string | null | undefined>(undefined);
   const [serverFailed, setServerFailed] = useState(false);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
+  const [packagesFailed, setPackagesFailed] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
   const configuredRef = useRef(false);
@@ -232,9 +237,12 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   /** isPro from the refs, for a caller that cannot wait for the next render. */
   const proNow = (): boolean => __DEV__ || storeProRef.current || serverRef.current?.tier === 'pro' || isTrialActive(serverRef.current);
 
-  // Every server read gets a number, and only the latest one may set the state. A slow read for the previous user
-  // (or from before a sign-out) that answers after a newer one is dropped (Ellenőr 10162).
+  // Every server read gets a number, and an answer counts unless a newer read has answered. It was "only the latest read's":
+  // on a slow network the retry was asked before the answer came, so each answer was dropped for the next one (Ellenőr 15647:
+  // a 20 s answer counted at 38 s). When the user changes, everything asked before counts as answered, so a slow read for the
+  // previous user (or from before a sign-out) is dropped (Ellenőr 10162).
   const serverReadSeq = useRef(0);
+  const serverAnswered = useRef(0);
 
   /**
    * Reads the server row of the signed-in user and returns the resulting isPro. A failed read keeps the previous
@@ -247,6 +255,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const seq = ++serverReadSeq.current;
     const id = userId ?? null;
     if (id !== serverUser.current || id === null) {
+      serverAnswered.current = seq - 1;
       serverUser.current = id;
       serverRef.current = id === null ? FREE_ENTITLEMENT : null;
       setServer(serverRef.current);
@@ -254,7 +263,9 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     setUser(id);
     const take = (read: ServerEntitlement | null): boolean => {
-      if (seq !== serverReadSeq.current) return false;
+      // "No answer" is the latest read's to say; an answer may also come from an earlier one.
+      if (read === null ? seq !== serverReadSeq.current : seq <= serverAnswered.current) return false;
+      if (read !== null) serverAnswered.current = seq;
       const next = read ?? serverRef.current;
       serverRef.current = next;
       setServer(next);
@@ -282,6 +293,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const seq = ++storeReadSeq.current;
     if (storeUser.current !== userId) {
       storeUser.current = userId;
+      storeAnswered.current = seq - 1;
       storeProRef.current = false;
       setStorePro(false);
       setStoreRead('reading');
@@ -296,8 +308,10 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
       const customerInfo = await Purchases.getCustomerInfo();
-      if (seq !== storeReadSeq.current) return;
+      // as with the row: unless a newer one has answered, or the user has changed
+      if (seq <= storeAnswered.current) return;
       if (!aboutThisUser(hasPro(customerInfo))) throw new Error('the store does not know who signed in');
+      storeAnswered.current = seq;
       checkProStatus(customerInfo);
     };
     try {
@@ -314,11 +328,13 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (havePackages.current) return;
     try {
       await inTime(Purchases.getOfferings().then((offerings) => {
+        setPackagesFailed(false);
         if (!offerings.current || offerings.current.availablePackages.length === 0) return;
         havePackages.current = true;
         setPackages(offerings.current.availablePackages);
       }));
     } catch (e) {
+      setPackagesFailed(!havePackages.current);
       logger.warn('Reading the packages from the store failed:', getErrorMessage(e));
     }
   };
@@ -441,7 +457,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (storeUser.current) {
         // the purchase of the user who signed out is not the next one's
         storeUser.current = null;
-        storeReadSeq.current++;
+        storeAnswered.current = ++storeReadSeq.current;
         storeProRef.current = false;
         setStorePro(false);
       }
@@ -468,6 +484,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const { customerInfo } = option
         ? await Purchases.purchaseSubscriptionOption(option)
         : await Purchases.purchasePackage(pack);
+      // what the store was asked before the purchase may still say "none"
+      storeAnswered.current = storeReadSeq.current;
       checkProStatus(customerInfo);
       return 'purchased';
     } catch (e: unknown) {
@@ -498,6 +516,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       setIsLoading(true);
       const customerInfo = await Purchases.restorePurchases();
+      storeAnswered.current = storeReadSeq.current;
       return { isPro: checkProStatus(customerInfo) };
     } catch (e) {
       logger.error('Error restoring purchases:', getErrorMessage(e));
@@ -545,6 +564,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         subscribed: __DEV__ ? true : purchasePro,
         purchaseOnRecord: __DEV__ ? true : purchasePro,
         packages,
+        packagesFailed,
         purchasePackage,
         restorePurchases,
         isLoading,

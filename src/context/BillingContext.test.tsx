@@ -841,6 +841,114 @@ describe('BillingContext', () => {
           expect(state(second())).toEqual(YES);
         });
 
+        // Ellenőr 15647: the retry was asked 3 s after the limit, and the answer to the question before it was dropped.
+        it('a slow answer counts although it was asked again since, the store\'s and the row\'s', async () => {
+          let answer: (v: unknown) => void = () => undefined;
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; })).mockImplementationOnce(silent);
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          await pass(RETRY_AFTER_MS[0]);
+          expect(Purchases.getCustomerInfo).toHaveBeenCalledTimes(2);
+          await act(async () => { answer(PRO); });
+          expect(state(getContext())).toEqual(YES);
+
+          mockTiers = { u: 'pro' };
+          mockHoldIds = new Set(['u']);
+          const second = (await renderProvider()).getContext;
+          const first = mockHeld.u;
+          await pass(ANSWER_WITHIN_MS);
+          await pass(RETRY_AFTER_MS[0]);
+          expect(mockHeld.u).not.toBe(first);
+          await act(async () => { first(null); });
+          expect(state(second())).toEqual(YES);
+          // and the newer question's "no answer" does not take it back
+          await pass(ANSWER_WITHIN_MS);
+          expect(state(second())).toEqual(YES);
+        });
+
+        it('an older answer does not overwrite a newer one, nor a purchase made or restored since', async () => {
+          const held: ((v: unknown) => void)[] = [];
+          const hold = () => new Promise((resolve) => { held.push(resolve); });
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(hold).mockImplementationOnce(hold);
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          await pass(RETRY_AFTER_MS[0]);
+          await act(async () => { held[1](PRO); });
+          await act(async () => { held[0]({ entitlements: { active: {} } }); });
+          expect(state(getContext())).toEqual(YES);
+
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(hold);
+          (Purchases.purchasePackage as jest.Mock).mockResolvedValueOnce({ customerInfo: PRO });
+          const second = (await renderProvider()).getContext;
+          await pass(ANSWER_WITHIN_MS);
+          await act(async () => { await second().purchasePackage({ identifier: 'm' } as any); });
+          await act(async () => { held[2]({ entitlements: { active: {} } }); });
+          expect(state(second())).toEqual(YES);
+
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(hold);
+          (Purchases.restorePurchases as jest.Mock).mockResolvedValueOnce(PRO);
+          const third = (await renderProvider()).getContext;
+          await pass(ANSWER_WITHIN_MS);
+          await act(async () => { await third().restorePurchases(); });
+          await act(async () => { held[3]({ entitlements: { active: {} } }); });
+          expect(state(third())).toEqual(YES);
+        });
+
+        it('the row: an older answer does not overwrite a newer one', async () => {
+          mockTiers = { u: 'free' };
+          mockHoldIds = new Set(['u']);
+          const { getContext } = await renderProvider();
+          const older = mockHeld.u;
+          mockTiers = { u: 'pro' };
+          await signIn('u');
+          await act(async () => { mockHeld.u(null); });
+          expect(state(getContext())).toEqual(YES);
+          await act(async () => { older(null); });
+          expect(state(getContext())).toEqual(YES);
+        });
+
+        it('the row: while a newer question waits for its answer, the older one\'s silence is not a failure', async () => {
+          mockHoldIds = new Set(['u']);
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS - 5_000);
+          await signIn('u');
+          await pass(5_000);
+          expect(state(getContext())).toEqual(READING);
+          await pass(ANSWER_WITHIN_MS - 5_000);
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+        });
+
+        describe('a late answer about the one before, while nothing has answered about the one there is now', () => {
+          let answer: (v: unknown) => void;
+          const hold = () => new Promise((resolve) => { answer = resolve; });
+          beforeEach(() => { mockTiers = { u: 'free', other: 'free' }; });
+
+          it('the row, another user signed in', async () => {
+            mockTiers = { u: 'pro', other: 'free' };
+            mockHoldIds = new Set(['u', 'other']);
+            const { getContext } = await renderProvider();
+            await signIn('other');
+            await act(async () => { mockHeld.u(null); });
+            expect(state(getContext())).toEqual(READING);
+          });
+
+          it('the store, another user signed in', async () => {
+            (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(hold).mockImplementationOnce(silent);
+            const { getContext } = await renderProvider();
+            await signIn('other');
+            await act(async () => { answer(PRO); });
+            expect(state(getContext())).toEqual(READING);
+          });
+
+          it('the store, signed out', async () => {
+            (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(hold);
+            const { getContext } = await renderProvider();
+            await signOut();
+            await act(async () => { answer(PRO); });
+            expect(getContext().isPro).toBe(false);
+          });
+        });
+
         it('a paying user whose row goes silent on a later read stays Pro', async () => {
           mockTiers = { u: 'pro' };
           const { getContext } = await renderProvider();
@@ -856,7 +964,24 @@ describe('BillingContext', () => {
           expect(getContext().isLoading).toBe(true);
           await pass(ANSWER_WITHIN_MS);
           expect(getContext().isLoading).toBe(false);
+          expect(getContext().packagesFailed).toBe(true);
         });
+      });
+
+      it('the subscription is known and only the packages failed: they can be asked for again', async () => {
+        const packages = [{ identifier: 'm' }];
+        (Purchases.getOfferings as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+        const { getContext } = await renderProvider();
+        expect([state(getContext()), getContext().packagesFailed]).toEqual([NO, true]);
+        (Purchases.getOfferings as jest.Mock).mockResolvedValueOnce({ current: { availablePackages: packages } });
+        await act(async () => { await getContext().reload(); });
+        expect([getContext().packages, getContext().packagesFailed]).toEqual([packages, false]);
+        // a store that answers and sells nothing has not failed
+        (Purchases.getOfferings as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+        const empty = (await renderProvider()).getContext;
+        expect(empty().packagesFailed).toBe(true);
+        await act(async () => { await empty().reload(); });
+        expect([empty().packages, empty().packagesFailed]).toEqual([[], false]);
       });
 
       // Ellenőr 15617: the seq check of the store's answers was in the code, but no test held it.

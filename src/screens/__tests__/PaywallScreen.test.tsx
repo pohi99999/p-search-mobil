@@ -85,6 +85,23 @@ describe('PaywallScreen', () => {
     jest.restoreAllMocks();
   });
 
+  it('the packages could not be read: the retry, not "the purchase is switched off"', async () => {
+    const reload = jest.fn().mockResolvedValue(undefined);
+    const buttons = (c: renderer.ReactTestRenderer) => c.root.findAllByType(Button).map((b) => b.props.children);
+    (useBilling as jest.Mock).mockReturnValue({ ...mockBilling, packagesFailed: true, reload });
+    let c!: renderer.ReactTestRenderer;
+    await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
+    expect(buttons(c)).toEqual(['Nem sikerült betölteni. Újra', 'Korábbi vásárlások visszaállítása']);
+    expect(JSON.stringify(c.toJSON())).not.toContain('jelenleg nem elérhető');
+    await act(async () => { c.root.findAllByType(Button)[0].props.onPress(); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    // the store answered, and sells nothing
+    (useBilling as jest.Mock).mockReturnValue({ ...mockBilling, packagesFailed: false, reload });
+    await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
+    expect(buttons(c)).toEqual(['Korábbi vásárlások visszaállítása']);
+    expect(JSON.stringify(c.toJSON())).toContain('jelenleg nem elérhető');
+  });
+
   it('the subscription could not be read: no trial, no package to buy, but the retry', async () => {
     const reload = jest.fn().mockResolvedValue(undefined);
     const packages = [{ identifier: '$rc_monthly', product: { title: 'x', priceString: '9 990 Ft' } }];
