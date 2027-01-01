@@ -79,6 +79,23 @@ export function buildSourceUrl(t: Tender): string {
   return `https://www.palyazat.gov.hu/palyazatok/redirect?program=${program}&op=${op}&code=${code}`;
 }
 
+/** The source's own words for a loan with a non-refundable part (GINOP Plusz-1.4.5-25). */
+const COMBINED_TYPE = 'Vissza nem térítendő és hitel';
+
+/**
+ * The call's type. The source's field says only "loan" for a loan combined with a non-refundable part in one operation
+ * (DIMOP Plusz-1.2.3/A-24, KEHOP Plusz-5.1.0-26: up to half of it is not paid back, card addebf0b), so there the call's
+ * name or purpose decides. The purpose counts only when it opens with the words, so that a call which merely mentions
+ * another programme stays a loan. The technical calls that pay the intermediaries' costs are skipped.
+ */
+export function grantTypeOf(t: Tender): string | null {
+  const type = t.formOfSupport ?? null;
+  if (!type || !/hitel|kölcsön/i.test(type) || /vissza\s*nem\s*térítendő/i.test(type)) return type;
+  if (/technikai\s+felhívás|költségtérítés/i.test(t.name)) return type;
+  const combined = /egyműveletes\s+kombinált/i.test(t.name) || /^\s*(?:az?\s+)?egyműveletes\s+kombinált/i.test(t.supportPurpose ?? '');
+  return combined ? COMBINED_TYPE : type;
+}
+
 export function mapTenderToGrant(t: Tender): GrantRecord {
   const provider = [t.developmentalProgram, t.operationalProgram].filter(Boolean).join(' / ') || null;
   const description = [t.supportPurpose, t.conditionsOfSupport].filter(Boolean).join('\n\n') || null;
@@ -87,7 +104,7 @@ export function mapTenderToGrant(t: Tender): GrantRecord {
     title: t.name,
     description,
     provider,
-    grant_type: t.formOfSupport ?? null,
+    grant_type: grantTypeOf(t),
     amount_min: amountOrNull(t.minSupportAmount),
     amount_max: amountOrNull(t.maxSupportAmount),
     // Card [H2]: the source's winter dates come an hour off; stored as the Budapest midnight of the last day.
@@ -169,7 +186,12 @@ export interface GrantUpdate {
   source_closed_at: null;
 }
 
+/** What the source says today about a loaded call; the database decides what of it may change the row. */
+export type GrantSource = Pick<GrantRecord, 'source_url' | 'title' | 'grant_type' | 'amount_min' | 'amount_max'>;
+
 export interface SyncPlan extends SelectResult {
+  /** Every Aktív call, under the link our row has: ingest_grants_refresh (20270106080000) compares it with the last load. */
+  source: GrantSource[];
   /** Loaded rows whose deadline changed at the source, or that are Aktív again after being closed. */
   toUpdate: GrantUpdate[];
   /** Loaded rows no longer in the source's Aktív list: to be stamped source_closed_at. */
@@ -208,11 +230,14 @@ export function planGrantSync(tenders: Tender[], existing: ExistingGrant[], opts
   const insert = selectGrantsToIngest(fresh, { existingSourceUrls: existingUrls, now: opts.now, kkvOnly: opts.kkvOnly });
 
   const toUpdate: GrantUpdate[] = [];
+  const source: GrantSource[] = [];
   const activeCodes = new Set<string>();
   for (const t of tenders) {
     if ((t.status ?? '') !== ACTIVE_STATUS) continue;
     activeCodes.add(t.code);
     const row = byCode.get(t.code);
+    const { title, grant_type, amount_min, amount_max, source_url } = mapTenderToGrant(t);
+    source.push({ source_url: row?.source_url ?? source_url, title, grant_type, amount_min, amount_max });
     if (!row) continue;
     const deadline = normalizeDeadline(t.endTime);
     if (!sameInstant(row.deadline, deadline) || row.source_closed_at !== null) {
@@ -225,5 +250,5 @@ export function planGrantSync(tenders: Tender[], existing: ExistingGrant[], opts
     ? []
     : [...byCode.entries()].filter(([code, row]) => !activeCodes.has(code) && row.source_closed_at === null).map(([, row]) => row.source_url);
 
-  return { ...insert, skippedExisting: insert.skippedExisting + (tenders.length - fresh.length), toUpdate, toClose, closingSkipped };
+  return { ...insert, skippedExisting: insert.skippedExisting + (tenders.length - fresh.length), toUpdate, toClose, closingSkipped, source };
 }

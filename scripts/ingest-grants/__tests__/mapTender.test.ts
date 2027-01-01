@@ -8,6 +8,7 @@ import {
   buildSourceUrl,
   selectGrantsToIngest,
   planGrantSync,
+  grantTypeOf,
   loaderCode,
   MIN_ACTIVE_FOR_CLOSING,
   type ExistingGrant,
@@ -143,6 +144,36 @@ describe('deadline normalisation (card [H2])', () => {
   });
 });
 
+// Card addebf0b: the source's list of 2027-01-01, name, type and the opening of the purpose as they stand there.
+describe('grantTypeOf', () => {
+  const LOAN = 'Pénzügyi eszköz– hitel';
+  const BOTH = 'Vissza nem térítendő és hitel';
+  const call = (name: string, supportPurpose: string | null = null, formOfSupport: string | null = LOAN): Tender => ({ ...bayVoucher, name, supportPurpose, formOfSupport });
+
+  it('a loan combined with a non-refundable part says both', () => {
+    expect(grantTypeOf(call('Mikro-, kis- és középvállalkozások digitalizációjának támogatása egyműveletes kombinált hiteltermék keretében'))).toBe(BOTH);
+    expect(grantTypeOf(call('Igazságos Átmenet Alap (JTF) KKV Hitelprogram', 'Az egyműveletes kombinált Hitelprogram célja Baranya, Heves és Borsod-Abaúj-Zemplén megyékben a'))).toBe(BOTH);
+    expect(mapTenderToGrant(call('Egyműveletes  kombinált hitel')).grant_type).toBe(BOTH);
+  });
+
+  it('a plain loan stays a loan, also when its purpose mentions a combined programme', () => {
+    expect(grantTypeOf(call('Kis- és középvállalkozások digitalizációjának támogatása hitelprogram keretében'))).toBe(LOAN);
+    expect(grantTypeOf(call('Hitelprogram', 'A hitel az 1.2.3/A egyműveletes kombinált hiteltermék mellett vehető igénybe.'))).toBe(LOAN);
+    expect(grantTypeOf(call('Kombinált keret GINOP PLUSZ 1.prioritás keretében kevésbé fejlett régióban -technikai felhívás'))).toBe(LOAN);
+  });
+
+  it('the technical calls that pay the intermediaries keep what the source says', () => {
+    const purpose = 'HVSZ és Közvetítők költségtérítése (DIMOP PLUSZ 1.2.3/A egyműveletes kombinált hiteltermék és DIMOP 1.2.3/B hitelprogram) Budapest területén';
+    expect(grantTypeOf(call('HVSZ és Közvetítők költségtérítése DIMOP Plusz 1. prioritás keretében fejlettebb régióban - technikai felhívás', purpose))).toBe(LOAN);
+    expect(grantTypeOf(call('Egyműveletes kombinált hiteltermék - technikai felhívás', purpose))).toBe(LOAN);
+  });
+
+  it('any other type is passed on as it is', () => {
+    const name = 'Egyműveletes kombinált program';
+    for (const t of ['Vissza nem térítendő támogatás (VNT)', 'Pénzügyi eszköz – kockázati tőke', BOTH, null]) expect(grantTypeOf(call(name, null, t))).toBe(t);
+  });
+});
+
 // Card [H2]: the loader keeps the rows it loaded in step with the source (deadline extensions, closed calls).
 describe('planGrantSync (card [H2])', () => {
   const tender = (code: string, endTime: string | null, status = 'Aktív'): Tender => ({ ...bayVoucher, id: code, code, endTime, status });
@@ -199,6 +230,16 @@ describe('planGrantSync (card [H2])', () => {
     const fresh = tender('NEW-1', '2029-12-30T22:00:00.000Z');
     const plan = planGrantSync([fresh, ...filler], fillerRows, { now: NOW });
     expect(plan.toInsert.map((g) => [g.source_url, g.deadline])).toEqual([[buildSourceUrl(fresh), '2029-12-30T23:00:00.000Z']]);
+  });
+
+  it('hands on what the source says about every Aktív call, under the link our row has', () => {
+    const t = { ...tender('CODE-2', '2027-05-01T22:00:00.000Z'), name: 'Új név', maxSupportAmount: 0 };
+    const closed = tender('CODE-3', '2027-05-01T22:00:00.000Z', 'Lezárt');
+    const oldUrl = buildSourceUrl({ ...t, developmentalProgram: 'Régi név' });
+    const plan = planGrantSync([t, closed, ...filler], [{ source_url: oldUrl, deadline: '2027-05-01T22:00:00+00:00', source_closed_at: null }, ...fillerRows], { now: NOW });
+    expect(plan.source[0]).toEqual({ source_url: oldUrl, title: 'Új név', grant_type: 'Vissza nem térítendő támogatás (VNT)', amount_min: 50000000, amount_max: null });
+    expect(plan.source.map((s) => s.source_url)).toEqual([oldUrl, ...fillerRows.map((r) => r.source_url)]);
+    expect(plan.toUpdate).toEqual([]);
   });
 
   it('a renamed programme keeps matching by the call code', () => {

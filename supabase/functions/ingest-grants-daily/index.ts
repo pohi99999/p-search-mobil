@@ -10,7 +10,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { fetchActiveTenders, type TendersPage } from '../_shared/grant-ingest/fetchTenders.ts';
 import type { ExistingGrant } from '../_shared/grant-ingest/mapTender.ts';
-import { runIngest, secureCompare } from '../_shared/grant-ingest/runIngest.ts';
+import { backfillChunks, runIngest, secureCompare } from '../_shared/grant-ingest/runIngest.ts';
 
 const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -56,17 +56,17 @@ serve(async (req) => {
       const r = data as { inserted: number; updated: number; closed: number };
       return { inserted: r.inserted ?? 0, updated: r.updated ?? 0, closed: r.closed ?? 0 };
     },
-    backfill: async () => {
-      const res = await fetch(`${url}/functions/v1/backfill-grant-chunks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}` },
-        body: JSON.stringify({ dry_run: false }),
-        signal: AbortSignal.timeout(110_000),
-      });
-      const text = (await res.text()).slice(0, 300);
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text}`);
-      return `HTTP ${res.status}: ${text}`;
+    refresh: async (source) => {
+      const { data, error } = await sb.rpc('ingest_grants_refresh', { p_source: source });
+      if (error) throw new Error(`ingest_grants_refresh: ${error.message}`);
+      return (data as { changed?: string[] }).changed ?? [];
     },
+    backfill: (changed) => backfillChunks((body) => fetch(`${url}/functions/v1/backfill-grant-chunks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(110_000),
+    }), changed),
     recordRun: async (r) => {
       const { error } = await sb.from('grant_ingest_runs').insert(r);
       if (error) throw new Error(error.message);
