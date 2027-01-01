@@ -122,7 +122,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { borderRadius: 8 },
   quietContent: { minHeight: 44 },
-  iconRow: { flexDirection: 'row', gap: 4 },
+  // At the right edge, so the two do not move when "could not be saved" makes the block wider.
+  iconRow: { flexDirection: 'row', gap: 4, alignSelf: 'flex-end' },
   // 44 x 44 px targets; the IconButton's own margin would push them off the card's edge.
   icon: { margin: 0, width: 44, height: 44, borderRadius: 12 },
   // #B3261E on white is 6.54:1 (Paper's error colour).

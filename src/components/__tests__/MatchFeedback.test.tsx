@@ -1,6 +1,7 @@
 // Card [G2]: the "Hasznos / Nem releváns" buttons save the answer, a second press clears it, a failure reverts it.
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
+import { StyleSheet } from 'react-native';
 import { MatchFeedback } from '../MatchFeedback';
 import { MatchCard } from '../MatchCard';
 import { setMatchFeedback } from '../../services/events';
@@ -110,6 +111,16 @@ describe('the quiet variant ("B) Idővonal")', () => {
     await act(async () => { on.props.onPress(); });
     expect(setMatchFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ match_id: 'm-1' }), null);
     act(() => chosen.tree.unmount());
+  });
+
+  // On the card the amount stands beside them: they must not move over it when the message makes the block wider.
+  it('quiet: the two icons stay at the right edge when the answer could not be saved', async () => {
+    (setMatchFeedback as jest.Mock).mockRejectedValue(new Error('no network'));
+    const { tree, btn } = await mount(true);
+    await act(async () => { btn('feedback-useful-m-1').props.onPress(); });
+    expect(tree.root.findAll((n) => n.props.testID === 'feedback-error-m-1').length).toBeGreaterThan(0);
+    const row = tree.root.findAll((n) => typeof n.type === 'string' && (StyleSheet.flatten(n.props.style) as { flexDirection?: string } | undefined)?.flexDirection === 'row')[0];
+    expect((StyleSheet.flatten(row.props.style) as { alignSelf?: string }).alignSelf).toBe('flex-end');
   });
 
   it('not quiet (the detail view): the outlined pair as before', async () => {
