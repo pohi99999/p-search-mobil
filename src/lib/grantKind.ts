@@ -45,8 +45,8 @@ export interface GrantKindLabel {
 
 /**
  * Under the amount of a loan, where the owner decides (Stratéga 7, round 12-31), and in the text that is shared.
- * A mixed offer has no such line, as only a part of it is paid back: on the page its label names the parts, the shared text
- * says nothing of it.
+ * A mixed offer has no such line, as only a part of it is paid back: the page and the shared text give its label, which
+ * names the parts.
  */
 export const LOAN_NOTE = 'Hitel: vissza kell fizetni.';
 
