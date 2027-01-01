@@ -25,7 +25,9 @@ import { formatAmountHu, formatDeadlineHu } from './grant-text.ts';
 import { isSmeCandidate } from './candidate-filter.ts';
 import { companyRevenue } from './company-context.ts';
 import { companySearchWords, searchGrantIds } from './grant-search.ts';
-import { type ExclusionCheck, loadExclusionCheck } from './exclusion-check.ts';
+import { type ExclusionCheck, loadEligibilityCheck, type ReadCheck } from './exclusion-check.ts';
+import { withoutConditions } from './eligibility-claims.ts';
+import { FUNDING_WORD_RULE, fundingLabel, grantKind } from './grant-kind.ts';
 import { type GrantWindow, loadGrantWindows, withGrantWindow } from './grant-windows.ts';
 
 /** Minimal shape of the Supabase client methods this module relies on. */
@@ -264,12 +266,22 @@ async function withoutApplied(supabase: SupabaseClient, businessProfileId: strin
   return excluded.filter((m) => !applied.has(m.grant_id));
 }
 
+/** The mark of a call whose conditions the quick check answers; the rules of the prompt name it. */
+const CHECKED_MARK = 'Ennél a feltételeket külön ellenőrizzük.';
+/** When the model wrote about nothing but the conditions of such a call. */
+export const REASON_WITHOUT_CONDITIONS = 'A kereső a céljaid és a tevékenységed alapján sorolta ide ezt a kiírást. A feltételeket a Gyors ellenőrzés mutatja.';
+
 /**
  * Scores the shortlisted grants against the profile in one model call.
+ *
+ * `read`: the app's quick check answers the conditions of that call, from more of the company's data than the model gets
+ * here (closed years, average headcount...). Its reason is then about the goals only, and code takes out what the model
+ * still says about a condition (card addebf0b).
  */
 export async function scoreCandidates(
   profileText: string,
   candidates: GrantRow[],
+  read: ReadCheck = () => false,
 ): Promise<MatchResult[]> {
   if (candidates.length === 0) return [];
 
@@ -282,10 +294,11 @@ export async function scoreCandidates(
         `Kiíró: ${g.provider ?? 'Nincs megadva'}`,
         `Típus: ${g.grant_type ?? 'Nincs megadva'}`,
         // Copilot card: the app's amount and deadline rules, not the raw values (grant-text.ts).
-        `Támogatás: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'Nincs megadva'}`,
+        `${fundingLabel(grantKind(g.grant_type))} összege: ${formatAmountHu(g.amount_min, g.amount_max) ?? 'Nincs megadva'}`,
         `Határidő: ${formatDeadlineHu(g.deadline) ?? 'Nincs megadva'}`,
         ...(g.opens_at ? [`Még nem adható be, a benyújtás kezdete: ${formatDeadlineHu(g.opens_at)}`] : []),
         `Jogosultsági feltételek: ${g.eligibility_criteria ?? 'Nincs megadva'}`,
+        ...(read(g) ? [CHECKED_MARK] : []),
         `Leírás: ${(g.description ?? 'Nincs megadva').slice(0, 1200)}`,
       ].join('\n'),
     )
@@ -315,7 +328,9 @@ FONTOS szabályok:
 - Csak a fent felsorolt pályázatokat értékeld, ne találj ki újakat.
 - Az "id" mezőt pontosan másold vissza a fenti listából.
 - A "match_reasoning" 1-2 tömör magyar mondat legyen, ami konkrétan a cég adataira hivatkozik.
-- Ha egy adat hiányzik a cégprofilból, azt írd le kockázatként, ne feltételezz.
+- Ahol a pályázatnál ez áll: "${CHECKED_MARK}", ott a "match_reasoning" csak arról szóljon, mi illik a cég céljaihoz és tevékenységéhez. Létszámról, árbevételről, saját tőkéről, üzemi eredményről, lezárt üzleti évekről, cégméretről és cégformáról ott ne írj, és arról se, hogy valami hiányzik vagy ellenőrizni kell.
+- A többi pályázatnál: ha a cégprofilban egy fontos adatnál "Nincs megadva" áll, azt írd le kockázatként, ne feltételezz. Olyan adatról, amely a cégprofilban nem szerepel (például a lezárt üzleti évek száma), ne írd, hogy hiányzik vagy nincs igazolva: itt a cég adatainak csak egy része látszik.
+${FUNDING_WORD_RULE}
 - A "match_reasoning" szövegében ne állítsd, hogy a cég jogosult vagy biztosan pályázhat, és a "jogosult" szót se használd: azt írd le, mi illik össze, és mit kell még ellenőrizni.
 
 Válaszolj KIZÁRÓLAG egy JSON tömbbel, más szöveg nélkül, ebben a formában:
@@ -328,20 +343,23 @@ Válaszolj KIZÁRÓLAG egy JSON tömbbel, más szöveg nélkül, ebben a formáb
     throw new Error('A modell nem tömböt adott vissza a pontozásnál.');
   }
 
-  const validIds = new Set(candidates.map((c) => c.id));
+  const byId = new Map(candidates.map((c) => [c.id, c]));
 
   // The model occasionally echoes an index or a hallucinated id; anything that
   // is not one of the ids we sent is dropped rather than written to the DB.
   return parsed
-    .filter((m) => m && validIds.has(m.grant_id))
+    .filter((m) => m && byId.has(m.grant_id))
     .map((m) => ({
       grant_id: m.grant_id,
       match_score: Math.max(0, Math.min(100, Math.round(Number(m.match_score) || 0))),
-      match_reasoning:
-        typeof m.match_reasoning === 'string' && m.match_reasoning.trim().length > 0
-          ? m.match_reasoning.trim()
-          : 'Nincs részletes indoklás.',
+      match_reasoning: reasonOf(m.match_reasoning, read(byId.get(m.grant_id)!)),
     }));
+}
+
+function reasonOf(given: unknown, read: boolean): string {
+  const text = typeof given === 'string' ? given.trim() : '';
+  if (read) return withoutConditions(text) || REASON_WITHOUT_CONDITIONS;
+  return text || 'Nincs részletes indoklás.';
 }
 
 /**
@@ -371,7 +389,7 @@ export async function runMatchingForProfile(
 
   const profileText = buildProfileText(profile as BusinessProfileRow);
   const rejected = await rejectedGrantIds(supabase, businessProfileId);
-  const exclusion = await loadExclusionCheck(supabase, businessProfileId);
+  const { exclusion, read } = await loadEligibilityCheck(supabase, businessProfileId);
   const windows = await loadGrantWindows(supabase);
   const found = await collectCandidateGrants(supabase, profileText, geminiApiKey, undefined, rejected, exclusion, windows, byWords ? companySearchWords(profile.goals) : null);
   const candidates = found.candidates;
@@ -381,7 +399,7 @@ export async function runMatchingForProfile(
     return { candidates: 0, scored: 0, inserted: 0, skippedLowScore: 0, excluded: 0 };
   }
 
-  const scored = await scoreCandidates(profileText, candidates);
+  const scored = await scoreCandidates(profileText, candidates, read);
   const worthShowing = scored.filter((m) => m.match_score >= MIN_MATCH_SCORE);
 
   // 0 points keep an excluded grant out of the older apps' list and the weekly e-mail (both hide weak matches).

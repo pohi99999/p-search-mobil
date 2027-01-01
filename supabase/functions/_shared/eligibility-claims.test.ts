@@ -2,7 +2,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { type CallText, CONDITION_LABELS, type EligibilityProfile } from './eligibility.ts';
 import { answerPrompt, answerTask, answerText, grantAnswer } from './eligibility-answer.ts';
-import { aboutConditions, claimsEligibility, withoutClaims } from './eligibility-claims.ts';
+import { aboutConditions, claimsEligibility, withoutClaims, withoutConditions } from './eligibility-claims.ts';
 
 const CALLS = JSON.parse(await Deno.readTextFile(new URL('../../../src/lib/__tests__/fixtures/callTexts.json', import.meta.url))) as CallText[];
 const NOW = new Date('2026-12-10T12:00:00Z');
@@ -203,4 +203,35 @@ Deno.test('what counts as talk about the conditions', () => {
   for (const t of ['Elég az árbevételem?', 'Hány fős létszám kell?', 'Beadhatom így?', 'Indulhatunk ezen? A cég indulhat?', 'Van saját tőke előírás?', 'Vas megyében is jó?']) assert(aboutConditions(t), t);
   for (const t of ['Mik a feltételek?', 'Mennyi az esélyünk?']) assertEquals([aboutConditions(t, true), aboutConditions(t)], [true, false], t);
   for (const t of ['Mennyi a határidő?', 'A megfelelő mellékleteket töltsd fel.', 'Szia!', 'Mennyi az előleg?']) assert(!aboutConditions(t, true), t);
+});
+
+// Card addebf0b: "Miért ajánljuk" beside "Gyors ellenőrzés" on one page.
+const FIT = 'A cég digitalizációs célja jól illik a kiíráshoz.';
+Deno.test('the reason of a match loses what it says about a condition, whatever it says', () => {
+  for (const t of [
+    'A lezárt üzleti évek száma nincs igazolva.', 'Ellenőrizni kell, hogy a cégnek van-e két lezárt éve.', 'A lezárt teljes üzleti évek száma nem ismert.', 'A 4 fős létszám belefér a mikrovállalkozási körbe.',
+    'Az alkalmazottak száma alacsony.', 'Az 5 millió Ft árbevétel kevés lehet.', 'A saját tőke nincs megadva, ez kockázat.', 'Az üzemi eredmény hiányzik a profilból.', 'A cégforma megfelelő.', 'A tőkehelyzet bizonytalan.',
+    'A cég mérete megfelel a kiírásnak.', 'KKV-ként megfelel a célcsoportnak.', 'A székhely alapján a régió rendben lehet, de bizonytalan.', 'A megvalósítás helyszíne nem ismert.', 'A cég jogosultsága kérdéses.',
+    'Kizáró ok nem látszik.', 'A minimális küszöböt eléri.', 'A részvételi feltételeket nézd meg.', 'A cég 16 éve működik.', 'A működési múlt nem derül ki.', 'További ellenőrzést igényel.', 'Több adat hiányzik a cégprofilból.',
+    'A de minimis keretet tisztázni kell.', 'Nincs igazolva, hogy a cég vállalkozási formája befér.',
+  ]) {
+    assertEquals(withoutConditions(t), '', t);
+    assertEquals(withoutConditions(`${FIT} ${t}`), FIT, t);
+    assertEquals(withoutConditions(`${t} ${FIT}`), FIT, t);
+    assertEquals(withoutConditions(`${t}\n${FIT}`), FIT, t);
+  }
+});
+
+Deno.test('what fits the goals stays, also where a place, a size or a figure is part of the goal', () => {
+  for (const t of [
+    FIT, 'A telephely energetikai korszerűsítése pontosan a kiírás célja.', 'A KKV-knak szóló hitel a tervezett gépbeszerzést finanszírozza.', 'A cég új székhelyet építene, a program épületberuházást is támogat.',
+    'A 4 fős szoftvercég ERP-rendszert vezetne be.', 'A hitel 3-20 millió Ft, a tervezett beruházás ebbe a sávba esik.', 'A minőség-ellenőrzés gépesítése illik a technológiai fejlesztéshez.', 'A program kizárólag digitális fejlesztést támogat, ez a cég célja is.',
+    'A Bács-Kiskun megyei üzem napelemes fejlesztése illik a kiíráshoz.', 'A cég Kft. formában asztalosipari termékeket gyárt.',
+  ]) assertEquals(withoutConditions(t), t);
+});
+
+Deno.test('a sentence that leans on one that is gone goes too, the next one on the goals stays', () => {
+  assertEquals(withoutConditions(`A saját tőke nincs megadva. Ezért ez kockázatot jelent. ${FIT}`), FIT);
+  assertEquals(withoutConditions(`${FIT} Ezért érdemes elolvasni.`), `${FIT} Ezért érdemes elolvasni.`);
+  assertEquals(withoutConditions(''), '');
 });

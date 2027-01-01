@@ -2,9 +2,9 @@
 // is stored with its reason and 0 points. Run on the real entry (runMatchingForProfile), over a fake PostgREST that
 // returns only the columns a select asks for; the rules are the rows the migration inserts (callTexts.json).
 import { assert, assertEquals, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { runMatchingForProfile } from "./matching.ts";
+import { REASON_WITHOUT_CONDITIONS, runMatchingForProfile } from "./matching.ts";
 import { isVisibleMatch } from "./digest.ts";
-import { loadExclusionCheck } from "./exclusion-check.ts";
+import { loadEligibilityCheck } from "./exclusion-check.ts";
 
 type Row = Record<string, unknown>;
 const CALLS = JSON.parse(await Deno.readTextFile(new URL("../../../src/lib/__tests__/fixtures/callTexts.json", import.meta.url))) as Row[];
@@ -24,6 +24,8 @@ interface World {
   allRules?: boolean;
   /** What the model gives; null = the call fails. */
   score?: number | null;
+  /** The reason the model writes for every grant. */
+  reason?: string;
 }
 
 const NEW_COLUMNS = /avg_headcount|project_county|operating_result/;
@@ -110,7 +112,7 @@ async function search(w: World) {
     const prompt = JSON.parse(body).messages[0].content as string;
     prompts.push(prompt);
     if (w.score === null) return Promise.resolve(new Response("{}", { status: 400 }));
-    const scored = [...prompt.matchAll(/^id: (.+)$/gm)].map((m) => ({ grant_id: m[1], match_score: w.score ?? 70, match_reasoning: "Illik." }));
+    const scored = [...prompt.matchAll(/^id: (.+)$/gm)].map((m) => ({ grant_id: m[1], match_score: w.score ?? 70, match_reasoning: w.reason ?? "Illik." }));
     return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(scored) }], stop_reason: "end_turn" }), { status: 200 }));
   }) as typeof fetch;
   try {
@@ -251,7 +253,7 @@ Deno.test("the search describes the company with the revenue of the statement, a
 Deno.test("the New Year of the closed-years answer is the one in Budapest", async () => {
   const answer = (data: unknown) => ({ select: () => ({ eq: () => ({ single: () => Promise.resolve({ data, error: null }) }), then: (ok: (v: unknown) => unknown) => ok({ data, error: null }) }) });
   const supabase = { from: (t: string) => answer(t === "business_profiles" ? { closed_years: 2, closed_years_on: "2026-12-10" } : CALLS) };
-  const reasonAt = async (now: string) => (await loadExclusionCheck(supabase, "b1", new Date(now)))({ source_url: link("GINOP_PLUSZ-1.4.5-25") });
+  const reasonAt = async (now: string) => (await loadEligibilityCheck(supabase, "b1", new Date(now))).exclusion({ source_url: link("GINOP_PLUSZ-1.4.5-25") });
   assertStringIncludes(await reasonAt("2026-12-31T22:59:00Z") ?? "", "lezárt üzleti évek (a kiírásban: legalább 3 teljes év, a profilodban: 2 év)");
   assertEquals(await reasonAt("2026-12-31T23:01:00Z"), null);
 });
@@ -262,4 +264,29 @@ Deno.test("the model gets the closing of the window that counts now, unless the 
   const line = async (grant: Row) => (await search({ grants: [grant], windows })).prompts[0].match(/^Határidő: .*$/m)![0];
   assertEquals(await line(far), "Határidő: 2098. 02. 02. 12:00");
   assertEquals(await line({ ...far, deadline_changed_at: "2026-12-11T08:00:00Z" }), "Határidő: 2099. 05. 04.");
+});
+
+// Card addebf0b: the quick check had the sixteen closed years, the reason beside it said they were not proved.
+Deno.test("the reason says nothing about the conditions of a call the quick check answers; of any other call it stays whole", async () => {
+  const fit = "A digitalizációs cél illik a kiíráshoz.";
+  const doubt = "A lezárt üzleti évek száma nincs igazolva.";
+  const reasons = async (w: Partial<World>) => {
+    const r = await search({ profile: { closed_years: 16, closed_years_on: "2026-12-10" }, grants: [G213, ...others(1)], reason: `${fit} ${doubt}`, ...w });
+    return ["g213", "g0"].map((id) => row(r.stored, id)!.match_reasoning);
+  };
+  assertEquals(await reasons({}), [fit, `${fit} ${doubt}`]);
+  assertEquals(await reasons({ reason: doubt }), [REASON_WITHOUT_CONDITIONS, doubt]);
+  assertEquals(await reasons({ reason: " " }), [REASON_WITHOUT_CONDITIONS, "Nincs részletes indoklás."]);
+  assertEquals(await reasons({ old: "calls" }), [`${fit} ${doubt}`, `${fit} ${doubt}`], "no conditions read: as before");
+});
+
+Deno.test("only a call the quick check answers is marked for the model, and the amount goes by the name of the money", async () => {
+  const r = await search({
+    grants: [{ ...G213, grant_type: "Pénzügyi eszköz– hitel", amount_min: 3000000, amount_max: 20000000 }, { ...grant("both"), grant_type: "Vissza nem térítendő és hitel", amount_max: 5000000 }, { ...grant("vc"), grant_type: "Pénzügyi eszköz – kockázati tőke", amount_max: 5000000 }, grant("none")],
+  });
+  const blocks = r.prompts[0].split("=== ELÉRHETŐ PÁLYÁZATOK ===")[1].split("Értékeld MINDEGYIK")[0].split("--- PÁLYÁZAT ").slice(1);
+  assertEquals(blocks.map((b) => b.includes("Ennél a feltételeket külön ellenőrizzük.")), [true, false, false, false]);
+  assertEquals(blocks.map((b) => b.match(/^(.+) összege: /m)![1]), ["Hitel", "Támogatás és hitel", "Befektetés", "Támogatás"]);
+  assertStringIncludes(r.prompts[0], 'Ahol a pályázatnál ez áll: "Ennél a feltételeket külön ellenőrizzük."');
+  assertStringIncludes(r.prompts[0], "ne írd, hogy hiányzik vagy nincs igazolva");
 });
