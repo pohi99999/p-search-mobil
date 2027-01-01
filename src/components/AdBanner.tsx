@@ -18,13 +18,13 @@ type AdBannerProps = {
 };
 
 export const AdBanner: React.FC<AdBannerProps> = ({ onHeightChange, bottomInset = true }) => {
-  const { isPro } = useBilling();
+  const { isPro, unknown } = useBilling();
   const [adFailed, setAdFailed] = useState(false);
   const insets = useSafeAreaInsets();
 
   // Csak bekapcsolt hirdetésnél, Androidon (adsOn); Pro előfizetőnek soha, és ha a betöltés
   // elhasalt, szintén nem.
-  const hidden = isPro || adFailed || !adsOn();
+  const hidden = isPro || unknown || adFailed || !adsOn();
   useEffect(() => {
     if (hidden) onHeightChange?.(0);
   }, [hidden, onHeightChange]);

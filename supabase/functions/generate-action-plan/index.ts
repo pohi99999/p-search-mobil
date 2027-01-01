@@ -96,11 +96,11 @@ export async function handler(req: Request): Promise<Response> {
       );
     }
 
-    // Pro-kapu (owner döntés 2026-09-12): a Copilot akcióterv a Pro csomag része.
+    // Pro-kapu (owner döntés 2026-09-12): az akcióterv a Pro csomag része. One name since 2026-12-30: "Akcióterv".
     const tier = await getSubscriptionTier(supabaseClient, user.id);
     if (!isPro(tier)) {
       return new Response(
-        JSON.stringify({ error: 'A Copilot akcióterv a Pro csomag része. Válts Pro-ra a használatához.', code: 'pro_required' }),
+        JSON.stringify({ error: 'Az akcióterv a Pro csomag része. Válts Pro-ra a használatához.', code: 'pro_required' }),
         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       );
     }
@@ -152,11 +152,13 @@ export async function handler(req: Request): Promise<Response> {
     // 4. Modellhívások párhuzamosan
     const aiResults = await Promise.all(
       matchesData.map(async (matchItem: any) => {
-        let grantTitle = "Pályázati Felkészülési Terv";
+        // The saved title carries the feature's one name, "Akcióterv" (owner, 2026-12-30). Plans saved before keep theirs;
+        // the app shows those under the one name too (src/lib/planTitle.ts).
+        let grantTitle = "Pályázati akcióterv";
         let grantData = null;
 
         if (matchItem?.grants) {
-          grantTitle = `${matchItem.grants.title} - Felkészülési Terv`;
+          grantTitle = `${matchItem.grants.title} - Akcióterv`;
           grantData = withGrantWindow(matchItem.grants, windows);
         }
 

@@ -6,7 +6,9 @@ import { adsOn } from '../config/ads';
 import { INTERSTITIAL_AD_UNIT_ID } from '../config/env';
 
 export const useInterstitialAd = () => {
-  const { isPro } = useBilling();
+  // Not known whether the account is Pro: no ad for somebody who may have paid not to see one.
+  const { isPro: pro, unknown } = useBilling();
+  const isPro = pro || unknown;
   const [isLoaded, setIsLoaded] = useState(false);
   const adInstanceRef = useRef<InterstitialAd | null>(null);
   const onAdFinishedRef = useRef<(() => void) | null>(null);

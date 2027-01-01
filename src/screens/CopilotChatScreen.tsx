@@ -16,7 +16,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CopilotChat'>;
 
 export function CopilotChatScreen({ route, navigation }: Props) {
   const { profile } = useProfile();
-  const { isPro, isLoading } = useBilling();
+  const { isPro, isLoading, unknown } = useBilling();
   const matchId = storedMatchId(route?.params?.matchId) ?? null;
   const grant = useMatchGrant(matchId);
   const deadline = grant ? grantDeadline(grant) : null;
@@ -48,7 +48,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
         </View>
       </View>
 
-      <CopilotPanel matchId={matchId} profileId={profile?.id} onAboutPro={isPro || isLoading ? undefined : () => navigation.navigate('Paywall')} />
+      <CopilotPanel matchId={matchId} profileId={profile?.id} onAboutPro={isPro || isLoading || unknown ? undefined : () => navigation.navigate('Paywall')} />
     </KeyboardAvoidingView>
   );
 }

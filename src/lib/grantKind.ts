@@ -43,6 +43,13 @@ export interface GrantKindLabel {
   detail: string;
 }
 
+/**
+ * Under the amount of a loan, where the owner decides (Stratéga 7, round 12-31), and in the text that is shared.
+ * A mixed offer has no such line, as only a part of it is paid back: the page and the shared text give its label, which
+ * names the parts.
+ */
+export const LOAN_NOTE = 'Hitel: vissza kell fizetni.';
+
 /** The kind behind the free text, or null when the text is empty or says nothing we recognise. */
 export function grantKindLabel(grantType: string | null | undefined): GrantKindLabel | null {
   const text = (grantType ?? '').trim().replace(NEGATED_REPAYABLE, 'vissza nem térítendő');

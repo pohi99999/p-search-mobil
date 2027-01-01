@@ -56,9 +56,19 @@ interface BillingContextType {
   purchasePackage: (pack: PurchasesPackage) => Promise<PurchaseResult>;
   restorePurchases: () => Promise<RestoreResult>;
   isLoading: boolean;
+  /**
+   * The signed-in user's row could not be read and no purchase is known from the store: neither Pro nor free. isPro is
+   * false then (nothing opens on a guess), but nothing may call the account free or offer Pro for it either.
+   */
+  unknown: boolean;
+  /** Reads the row again. While the state is unknown it is also read again by itself (RETRY_AFTER_MS). */
+  reload: () => Promise<void>;
   trial: TrialState;
   startTrial: () => Promise<StartTrialResult>;
 }
+
+/** The waits before the row is read again by itself after a failed read. Then only the screens' own button does. */
+export const RETRY_AFTER_MS = [3_000, 15_000, 60_000];
 
 const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
 
@@ -70,6 +80,8 @@ const BillingContext = createContext<BillingContextType>({
   purchasePackage: async () => 'unavailable',
   restorePurchases: async () => { throw new Error('RevenueCat is not configured.'); },
   isLoading: true,
+  unknown: false,
+  reload: async () => undefined,
   trial: NO_TRIAL,
   startTrial: async () => 'failed',
 });
@@ -181,14 +193,15 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   /**
    * Reads the server row of the signed-in user and returns the resulting isPro. A failed read keeps the previous
    * row when it is the same user (Ellenőr 10166: a re-delivered SIGNED_IN with a transient error must not drop a
-   * paying or trial user to free); for another user it is free (never the previous user's).
+   * paying or trial user to free); without an earlier row of this user it is null, "unknown" (12-31: it was "free",
+   * so a paying user whose first read failed was offered Pro, and was not told that Play goes on charging).
    */
   const loadServer = async (userId: string | null | undefined): Promise<boolean> => {
     const seq = ++serverReadSeq.current;
     const read = await readServerEntitlement(userId);
     if (seq !== serverReadSeq.current) return false;
     const sameUser = (userId ?? null) === serverUser.current;
-    const next = read ?? (sameUser ? serverRef.current : FREE_ENTITLEMENT);
+    const next = read ?? (sameUser ? serverRef.current : null);
     serverUser.current = userId ?? null;
     serverRef.current = next;
     setSignedIn(!!userId);
@@ -196,6 +209,24 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (__DEV__) return true;
     return (isWebBilling() ? next?.tier === 'pro' : storeProRef.current) || isTrialActive(next);
   };
+
+  const unknown = !__DEV__ && signedIn && server === null && !storePro;
+  const reload = async () => { await loadServer(serverUser.current); };
+  const retries = useRef(0);
+  useEffect(() => {
+    if (!unknown) { retries.current = 0; return; }
+    let timer: ReturnType<typeof setTimeout>;
+    let over = false;
+    const wait = () => {
+      const after = RETRY_AFTER_MS[retries.current];
+      if (over || after === undefined) return;
+      timer = setTimeout(() => { retries.current++; void loadServer(serverUser.current).then(wait); }, after);
+    };
+    wait();
+    return () => { over = true; clearTimeout(timer); };
+    // loadServer reads only refs, setters and module functions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unknown]);
 
   // A running trial ends while the app is open: recompute isPro at the end (setTimeout caps at ~24.8 days).
   useEffect(() => {
@@ -408,6 +439,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         purchasePackage,
         restorePurchases,
         isLoading,
+        unknown,
+        reload,
         trial,
         startTrial,
       }}

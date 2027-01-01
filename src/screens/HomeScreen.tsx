@@ -226,7 +226,7 @@ export function HomeScreen({ navigation, route }: { navigation: RootStackNavigat
   const countdown = trialCountdown(billing.trial, billing.subscribed);
   const countdownCard = countdown && (countdown.state === 'ended' || countdown.soon) ? countdown : null;
   // Not during a search, which is just using one up, nor before it is known whether the account has a limit at all.
-  const left = searching || isPro || billing.isLoading ? null : searchesLeft(userProfile);
+  const left = searching || isPro || billing.isLoading || billing.unknown ? null : searchesLeft(userProfile);
   const statusLine = (
     <HomeStatusLine searchesLeft={left} countdown={countdownCard ? null : countdown} freshness={freshness} newCount={newCount} testerDays={testerDays} outdated={resultsOutdated} />
   );

@@ -85,6 +85,24 @@ describe('PaywallScreen', () => {
     jest.restoreAllMocks();
   });
 
+  it('the subscription could not be read: no trial, no package to buy, but the retry', async () => {
+    const reload = jest.fn().mockResolvedValue(undefined);
+    const packages = [{ identifier: '$rc_monthly', product: { title: 'x', priceString: '9 990 Ft' } }];
+    const read = { ...mockBilling, packages, trial: { active: false, endsAt: null, available: true, introOfferEligible: true } };
+    const buttons = (c: renderer.ReactTestRenderer) => c.root.findAllByType(Button).map((b) => b.props.children);
+    (useBilling as jest.Mock).mockReturnValue({ ...read, unknown: true, reload });
+    let c!: renderer.ReactTestRenderer;
+    await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
+    expect(buttons(c)).toEqual(['Nem sikerült betölteni. Újra', 'Korábbi vásárlások visszaállítása']);
+    await act(async () => { c.root.findAllByType(Button)[0].props.onPress(); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    // the same account, read
+    (useBilling as jest.Mock).mockReturnValue({ ...read, unknown: false, reload });
+    await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
+    expect(buttons(c)).toContain('Előfizetés indítása');
+    expect(buttons(c)).not.toContain('Nem sikerült betölteni. Újra');
+  });
+
   // Round 2 (Lumen P1-1): an existing Pro subscriber got "Sikeres Pro előfizetés! 🎉" on every opening, with
   // no way to manage or restore. Now: the manage view; the success screen only right after a purchase.
   describe('a Pro subscriber', () => {

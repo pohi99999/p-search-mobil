@@ -124,7 +124,7 @@ export interface GrantDetailViewProps {
 export function GrantDetailView({ match, rank, navigation, embedded = false, trackOpen = true, onAnswered }: GrantDetailViewProps) {
   const insets = useSafeAreaInsets();
   const grant = match.grants;
-  const { isPro, trial } = useBilling();
+  const { isPro, trial, unknown: tierUnknown = false, reload: reloadTier } = useBilling();
   // False for a user who already had the trial: no free offer for them.
   const trialAvailable = trial?.available === true;
   const { profile, loading: profileLoading, failed: profileFailed, refreshProfile, setProfile } = useProfile();
@@ -191,9 +191,10 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   // (most of them have no plan), and gets the retry after a failure. A Pro account is led to the plan screen while the list
   // is read, and gets the retry too: its button said "készítése" for a plan that may be there (Marveen 15251).
   // (A closed grant has no main action and no offer whatever this says: both ask `expired` first.)
+  // The same when it is not known whether the account is Pro (12-31): the retry stands there, no offer.
   const planWait: 'reading' | 'failed' | null =
     hasPlan || planList === 'ready'
-      ? null
+      ? tierUnknown && !hasPlan && !excluded && !onlyListed ? 'failed' : null
       : excluded || isPro
         ? planList === 'failed' ? 'failed' : null
         : planList;
@@ -220,7 +221,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
   const mainAction: MainAction | null = expired
     ? null
     : planWait === 'failed'
-      ? { label: PLAN_LIST_RETRY_LABEL, testID: 'grant-detail-plan-retry', onPress: () => { void (profile?.id ? refetch() : refreshProfile()); } }
+      ? { label: PLAN_LIST_RETRY_LABEL, testID: 'grant-detail-plan-retry', onPress: () => { if (tierUnknown) void reloadTier(); void (profile?.id ? refetch() : refreshProfile()); } }
       : planWait === 'reading'
         ? { label: PLAN_LIST_READING_LABEL, testID: 'grant-detail-plan-reading', onPress: () => undefined, waiting: true }
         : knownAction();
@@ -281,7 +282,8 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
             <FollowButton
               match={match}
               userId={profile?.user_id}
-              isPro={isPro}
+              // not known: the server knows the limit
+              isPro={isPro || tierUnknown}
               onOpenPaywall={() => navigation.navigate('Paywall', { source: 'grant_detail' })}
               onChange={setJustFollowed}
             />

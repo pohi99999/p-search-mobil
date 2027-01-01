@@ -384,6 +384,22 @@ describe('GrantDetailScreen (card [B])', () => {
         expect(navigation.navigate).not.toHaveBeenCalled();
       });
 
+      it('it is not known whether the account is Pro: the retry reads that too, and Pro is not offered', async () => {
+        const refetch = jest.fn(); const reload = jest.fn();
+        (useBilling as jest.Mock).mockReturnValue({ isPro: false, unknown: true, reload, trial: { available: false } });
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [], listState: 'ready', refetch });
+        const { tree, text, byTestId, navigation } = await renderScreen(makeMatch());
+        expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
+        expect(offered(tree)).toBe(false);
+        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+        await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
+        expect([reload.mock.calls.length, refetch.mock.calls.length]).toEqual([1, 1]);
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        // a plan already made opens as ever
+        (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready', refetch });
+        expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan']);
+      });
+
       it('the free trial is not offered in its place either', async () => {
         (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: true } });
         for (const listState of ['reading', 'failed']) {
