@@ -41,6 +41,23 @@ describe('grantShareText', () => {
   });
 });
 
+// The words are written out on purpose: a changed or emptied constant must not pass. The types are the live spellings of grantKind.ts.
+describe('grantShareText: a loan says that it is paid back', () => {
+  const LOAN_LINE = 'Hitel: vissza kell fizetni.';
+
+  it.each(['Pénzügyi eszköz– hitel', 'hitel'])('%s: under the amount', (grant_type) => {
+    expect(text({ grant_type }).slice(2, 5)).toEqual(['Összeg: 30 000 000 Ft - 100 000 000 Ft', LOAN_LINE, `Hivatalos kiírás: ${URL}`]);
+  });
+
+  it('without an amount too', () => {
+    expect(text({ grant_type: 'hitel', amount_min: null, amount_max: null })[2]).toBe(LOAN_LINE);
+  });
+
+  it.each(['Vissza nem térítendő támogatás (VNT)', 'Vissza nem térítendő és hitel', 'Pénzügyi eszköz – kockázati tőke', '', null])('%s: no such line', (grant_type) => {
+    expect(text({ grant_type: grant_type as string }).join(' ')).not.toMatch(/vissza kell/i);
+  });
+});
+
 describe('ShareGrantButton', () => {
   const os = Platform.OS;
   const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
