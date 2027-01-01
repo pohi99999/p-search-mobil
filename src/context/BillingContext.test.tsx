@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Platform, Alert } from 'react-native';
 import Purchases from 'react-native-purchases';
-import { BillingProvider, RETRY_AFTER_MS, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
+import { ANSWER_WITHIN_MS, BillingProvider, RETRY_AFTER_MS, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
 import { logger } from '../utils/logger';
 import { isPurchasesError } from '../utils/error';
 import { supabase } from '../lib/supabase';
@@ -788,6 +788,102 @@ describe('BillingContext', () => {
         await act(async () => { await getContext().reload(); });
         expect(Purchases.configure).toHaveBeenCalledTimes(2);
         expect(state(getContext())).toEqual(NO);
+      });
+
+      // Ellenőr 15617: a source that neither answers nor fails left the screen waiting, with no button and no retry.
+      describe('a source that says nothing', () => {
+        const silent = () => new Promise<never>(() => undefined);
+        const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+        beforeEach(() => { jest.useFakeTimers(); });
+        afterEach(() => { jest.useRealTimers(); });
+
+        it.each(['store', 'store sign-in', 'row'])('%s: waited for, then it counts as failed, and is asked again by itself', async (source) => {
+          if (source === 'store') (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(silent);
+          if (source === 'store sign-in') (Purchases.logIn as jest.Mock).mockImplementationOnce(silent);
+          if (source === 'row') mockHoldIds = new Set(['u']);
+          const { getContext } = await renderProvider();
+          expect(state(getContext())).toEqual(READING);
+          await pass(ANSWER_WITHIN_MS - 1);
+          expect(state(getContext())).toEqual(READING);
+          await pass(1);
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+          mockHoldIds = new Set();
+          await pass(RETRY_AFTER_MS[0]);
+          expect(state(getContext())).toEqual(NO);
+        });
+
+        it('the retries go on while it stays silent, and the button still asks after them', async () => {
+          mockHoldIds = new Set(['u']);
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          const reads = mockTierQueries.length;
+          for (const after of RETRY_AFTER_MS) await pass(after + ANSWER_WITHIN_MS);
+          expect(mockTierQueries).toHaveLength(reads + RETRY_AFTER_MS.length);
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+          mockHoldIds = new Set();
+          await act(async () => { await getContext().reload(); });
+          expect(state(getContext())).toEqual(NO);
+        });
+
+        it('an answer that comes late still counts', async () => {
+          let answer: (v: unknown) => void = () => undefined;
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          await act(async () => { answer(PRO); });
+          expect(state(getContext())).toEqual(YES);
+          mockTiers = { u: 'pro' };
+          mockHoldIds = new Set(['u']);
+          const second = (await renderProvider()).getContext;
+          await pass(ANSWER_WITHIN_MS);
+          expect(state(second())).toEqual(NOT_KNOWN);
+          await act(async () => { mockHeld.u(null); });
+          expect(state(second())).toEqual(YES);
+        });
+
+        it('a paying user whose row goes silent on a later read stays Pro', async () => {
+          mockTiers = { u: 'pro' };
+          const { getContext } = await renderProvider();
+          mockHoldIds = new Set(['u']);
+          await signIn('u');
+          await pass(ANSWER_WITHIN_MS);
+          expect(state(getContext())).toEqual(YES);
+        });
+
+        it('the packages: the paywall does not say "loading" for ever', async () => {
+          (Purchases.getOfferings as jest.Mock).mockImplementationOnce(silent);
+          const { getContext } = await renderProvider();
+          expect(getContext().isLoading).toBe(true);
+          await pass(ANSWER_WITHIN_MS);
+          expect(getContext().isLoading).toBe(false);
+        });
+      });
+
+      // Ellenőr 15617: the seq check of the store's answers was in the code, but no test held it.
+      it('the store answers late about the user before: it is not the next one\'s purchase', async () => {
+        mockTiers = { u: 'free', other: 'free' };
+        let answer: (v: unknown) => void = () => undefined;
+        (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        const { getContext } = await renderProvider();
+        await signIn('other');
+        await act(async () => { answer(PRO); });
+        expect(state(getContext())).toEqual(NO);
+      });
+
+      it('the store starts only on the retry: the packages are read then, and not a second time', async () => {
+        const packages = [{ identifier: 'm' }];
+        (Purchases.configure as jest.Mock).mockRejectedValueOnce(new Error('Setup failed'));
+        (Purchases.getOfferings as jest.Mock).mockResolvedValue({ current: { availablePackages: packages } });
+        try {
+          const { getContext } = await renderProvider();
+          expect(getContext().packages).toEqual([]);
+          await act(async () => { await getContext().reload(); });
+          expect(getContext().packages).toEqual(packages);
+          await act(async () => { await getContext().reload(); });
+          expect(Purchases.getOfferings).toHaveBeenCalledTimes(1);
+        } finally {
+          (Purchases.getOfferings as jest.Mock).mockResolvedValue({ current: null });
+        }
       });
 
       it('a build without the store\'s key has one source, the row', async () => {
