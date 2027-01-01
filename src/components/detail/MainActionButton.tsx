@@ -9,15 +9,19 @@ import { tokens } from '../../config/tokens';
  * wraps. Ellenőr 10682 (12-05): Paper's Button fixes its label to one line (numberOfLines={1}, a prop no style
  * overrides), and at 360 px with the font at x1.3 "Akcióterv megnyitása" was cut to "Akcióterv megnyit…" (221 px of
  * text in 212). Here a long label takes a second line instead.
+ *
+ * `note` is a smaller line under the label, part of the button: it wraps too, and a screen reader hears both.
  */
 export function MainActionButton({
   children,
+  note,
   onPress,
   testID,
   style,
   waiting = false,
 }: {
   children: string;
+  note?: string;
   onPress: () => void;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -30,6 +34,7 @@ export function MainActionButton({
       onPress={onPress}
       disabled={waiting}
       accessibilityRole="button"
+      accessibilityLabel={note ? `${children}. ${note}` : undefined}
       accessibilityState={waiting ? { disabled: true, busy: true } : undefined}
       // The browser gets `busy` from this one: there Pressable writes its own state and leaves the other out.
       aria-busy={waiting || undefined}
@@ -37,11 +42,15 @@ export function MainActionButton({
       style={({ pressed }) => [styles.button, waiting ? styles.waiting : { backgroundColor: colors.primary }, pressed && styles.pressed, style]}
     >
       <Text style={[styles.label, { color: waiting ? tokens.ink2 : colors.onPrimary }]}>{children}</Text>
+      {note ? <Text style={[styles.note, { color: waiting ? tokens.ink2 : colors.onPrimary }]}>{keepTogether(note)}</Text> : null}
     </Pressable>
   );
 }
 
 export const MAIN_ACTION_MIN_HEIGHT = 52;
+
+/** For the eye only: "14 napig" and "kártya nélkül" do not part at the end of a line (at 360 px "nélkül" stood alone). */
+const keepTogether = (note: string) => note.replace(/(\d) /g, '$1\u00a0').replace('kártya nélkül', 'kártya\u00a0nélkül');
 
 const styles = StyleSheet.create({
   // 52 px: the screen's one main action.
@@ -67,6 +76,13 @@ const styles = StyleSheet.create({
     fontWeight: 'normal',
     fontSize: 16,
     lineHeight: 22,
+    textAlign: 'center',
+  },
+  note: {
+    fontFamily: FONT.medium,
+    fontWeight: 'normal',
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
   },
 });

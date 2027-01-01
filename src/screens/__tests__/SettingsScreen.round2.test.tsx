@@ -2,7 +2,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PRO_ROW_LINES, SettingsScreen } from '../SettingsScreen';
-import { PRO_SEARCH_AND_QUESTIONS } from '../../components/paywall/PaywallFeatures';
+import { PRO_SEARCH_AND_QUESTIONS } from '../../lib/proWording';
 import { supabase } from '../../lib/supabase';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
@@ -293,6 +293,8 @@ describe('SettingsScreen navigation rows are named buttons', () => {
       const node = host(await render(), 'settings-pro-entry');
       const [, description] = visible(node);
       expect(description).toBe(`Akcióterv, ${PRO_SEARCH_AND_QUESTIONS}.`);
+      // the owner's sentence; its hyphen is the non-breaking one, so "AI-" does not end a line
+      expect(PRO_SEARCH_AND_QUESTIONS).toBe('új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz');
       expect(description).not.toMatch(/korlátlan keresés|Copilot/i);
       const shown = node.findAll((n) => typeof n.type === 'string' && n.props.children === description)[0];
       expect(shown.props.numberOfLines).toBe(PRO_ROW_LINES);

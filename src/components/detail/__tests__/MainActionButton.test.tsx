@@ -51,6 +51,29 @@ describe('MainActionButton', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  // Owner, Telegram 23026 (2027-01-01): a smaller line under the label, in the same button.
+  it('a note: smaller, readable, uncut, and read out with the label; without one the button is named by its label', () => {
+    let t!: renderer.ReactTestRenderer;
+    act(() => {
+      t = renderer.create(
+        <PaperProvider theme={appTheme}>
+          <MainActionButton onPress={jest.fn()} testID="main" note="A Pro része: 14 napig ingyen, kártya nélkül">Tervet kérek a beadáshoz</MainActionButton>
+        </PaperProvider>
+      );
+    });
+    const button = t.root.findAll((n) => n.props.testID === 'main' && n.props.accessibilityRole !== undefined)[0];
+    expect(button.props.accessibilityLabel).toBe('Tervet kérek a beadáshoz. A Pro része: 14 napig ingyen, kártya nélkül');
+    const [label, note] = t.root.findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string');
+    const style = (n: renderer.ReactTestInstance) => StyleSheet.flatten(n.props.style) as Flat & { fontSize: number };
+    // "14 napig" and "kártya nélkül" hold together on the screen; the words are the same
+    expect(note.props.children).toBe('A Pro része: 14\u00a0napig ingyen, kártya\u00a0nélkül');
+    expect(style(note).fontSize).toBeLessThan(style(label).fontSize);
+    expect(style(note).fontSize).toBeGreaterThanOrEqual(12);
+    expect(contrastRatio(style(note).color!, appTheme.colors.primary)).toBeGreaterThanOrEqual(4.5);
+    for (const n of [label, note]) expect(n.props.numberOfLines).toBeUndefined();
+    expect(mount().button.props.accessibilityLabel).toBeUndefined();
+  });
+
   // Ellenőr, 12-29: the place of an action that is not known yet.
   it('waiting: the same size, not the primary colour, readable, cannot be pressed, and says it is busy', () => {
     const { at, label, button } = mount(undefined, true);

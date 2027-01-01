@@ -50,9 +50,14 @@ export function isOpenableUrl(url: string | null | undefined): url is string {
   return !!url && /^https?:\/\//i.test(url.trim());
 }
 
-/** Round 12-10 (A2, Marveen 11277): the free trial is said on the button itself, not first on the next screen. */
-export const TRY_PRO_LABEL = 'Kipróbálom 14 napig ingyen';
-interface MainAction { label: string; testID: string; onPress: () => void; waiting?: boolean }
+/**
+ * Owner, Telegram 23026 (2027-01-01): the button says what the user gets, and its second line that this is part of Pro
+ * and that trying it is free ("Kipróbálom 14 napig ingyen" did not say what). The button starts no trial: it opens the
+ * offer, and the trial is started there.
+ */
+export const TRY_PRO_LABEL = 'Tervet kérek a beadáshoz';
+export const TRY_PRO_NOTE = 'A Pro része: 14 napig ingyen, kártya nélkül';
+interface MainAction { label: string; note?: string; testID: string; onPress: () => void; waiting?: boolean }
 
 export const GO_PRO_LABEL = 'Pro-ra váltok';
 /** The main action's place while it is not known whether this grant has a plan, and after that read failed. */
@@ -209,6 +214,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           }
         : {
             label: trialAvailable ? TRY_PRO_LABEL : GO_PRO_LABEL,
+            note: trialAvailable ? TRY_PRO_NOTE : undefined,
             testID: 'grant-detail-upgrade',
             onPress: () =>
               navigation.navigate('Paywall', {
@@ -454,7 +460,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
       <View style={[styles.bottomBar, { paddingBottom: 12 + (embedded ? 0 : insets.bottom) }]} testID="grant-detail-bar">
         {mainAction ? (
           <>
-            <MainActionButton onPress={mainAction.onPress} style={styles.mainButton} testID={mainAction.testID} waiting={mainAction.waiting}>
+            <MainActionButton onPress={mainAction.onPress} note={mainAction.note} style={styles.mainButton} testID={mainAction.testID} waiting={mainAction.waiting}>
               {mainAction.label}
             </MainActionButton>
             <IconButton
