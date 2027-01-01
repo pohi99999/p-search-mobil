@@ -31,7 +31,7 @@ describe('PaywallComparison', () => {
   it('the rows and their numbers: the server caps and the approved line, nothing else (Android, with a package)', () => {
     const rows = comparisonRows([pkg('m', 'MONTHLY', '2 990 Ft')], false, 'android');
     expect(rows.map((r) => [r.label, r.free.text, r.pro.text])).toEqual([
-      ['Akcióterv és dokumentumvázlat a kiíráshoz', 'Nincs', 'Van'],
+      ['Akcióterv és dokumentumvázlat a kiíráshoz, PDF-ben', 'Nincs', 'Van'],
       ['Ár', '0 Ft', 'Havi: 2 990 Ft'],
       ['Új keresés', 'Naponta 3', 'Ahányszor módosítod a cégprofilod'],
       ['Kérdések az AI-segítőhöz', 'Naponta 5', 'Korlátlan'],
@@ -70,15 +70,15 @@ describe('PaywallComparison', () => {
     const label = (key: string) => t.root.findAll((n) => n.props.testID === `paywall-row-${key}` && n.props.accessible)[0].props.accessibilityLabel;
     expect(label('search')).toBe('Új keresés: ingyen naponta 3, Pro ahányszor módosítod a cégprofilod');
     expect(label('copilot')).toBe('Kérdések az AI-segítőhöz: ingyen naponta 5, Pro korlátlan');
-    expect(label('plan')).toBe('Akcióterv és dokumentumvázlat a kiíráshoz: ingyen nincs, Pro van');
+    expect(label('plan')).toBe('Akcióterv és dokumentumvázlat a kiíráshoz, PDF-ben: ingyen nincs, Pro van');
     expect(label('price')).toBe('Ár: ingyen 0 ft, Pro havi: 2 990 ft');
     const flat = JSON.stringify(t.toJSON());
     // The long word of the first label may break at a soft hyphen on the screen (360 px cut it after its eleventh letter); the name
     // read out has none, and no other label is changed.
-    expect(flat).toContain('Akcióterv és dokumentum\u00advázlat a kiíráshoz');
-    expect(flat).not.toContain('dokumentumvázlat a kiíráshoz"');
-    // "AI-segítőhöz" stays one word on the screen: its hyphen is drawn as the non-breaking one (U+2011), as in the list above the
-    // table (390 px broke the label after "AI-"). The name read out keeps the plain hyphen.
+    expect(flat).toContain('Akcióterv és dokumentum\u00advázlat a kiíráshoz, PDF\u2011ben');
+    expect(flat).not.toContain('dokumentumvázlat a kiíráshoz, PDF-ben"');
+    // "AI-segítőhöz" stays one word on the screen: its hyphen is drawn as the non-breaking one (U+2011; 390 px broke the
+    // label after "AI-"). The name read out keeps the plain hyphen.
     expect(flat).toContain('Kérdések az AI\u2011segítőhöz');
     expect(flat).not.toContain('Kérdések az AI-segítőhöz"');
     for (const key of ['plan', 'search', 'copilot', 'scan', 'follow', 'price']) expect(label(key)).not.toMatch(/[\u00ad\u2011]/);

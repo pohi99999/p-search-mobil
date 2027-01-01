@@ -13,7 +13,6 @@ import { logger } from '../utils/logger';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   PaywallComparison,
-  PaywallFeatures,
   PaywallPackages,
   PaywallOverlay,
   PaywallSuccess,
@@ -186,8 +185,7 @@ export const PaywallScreen = () => {
           </View>
         ) : null}
 
-        {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, the store price in the first row, then the
-            packages; the approved feature descriptions follow under them. */}
+        {/* UX round 2026-12-03 (Lumen #4): free and Pro side by side, then the packages. */}
         {billing.unknown ? (
           // Neither the trial nor a package for an account that may have both already (12-31).
           billing.reading ? null : <View style={styles.retry}><RetryButton onRetry={billing.reload} testID="paywall-tier-retry" /></View>
@@ -211,8 +209,6 @@ export const PaywallScreen = () => {
             showIntroOffer={trial.introOfferEligible}
           />
         )}
-
-        <PaywallFeatures />
 
         {/* Műveletek gomb */}
         <Button

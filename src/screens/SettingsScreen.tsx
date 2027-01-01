@@ -13,7 +13,7 @@ import {
 } from 'react-native-paper';
 import { adsOn } from '../config/ads';
 import { RetryButton } from '../components/RetryButton';
-import { PRO_SEARCH_AND_QUESTIONS } from '../components/paywall/PaywallFeatures';
+import { PRO_SEARCH_AND_QUESTIONS } from '../lib/proWording';
 import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
 import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
