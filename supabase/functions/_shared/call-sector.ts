@@ -16,6 +16,10 @@ const PROGRAMME: Record<string, string> = {
   BBA: 'rendvédelem, belső biztonság',
   HAVE: 'határigazgatás, vízumügy',
 };
+/** Calls whose text was read and is for one field, while the row does not say so. EFOP 3.1.3/TEF: the call of 2026-12-11, page 7. */
+const CALL: Record<string, string> = {
+  'EFOP_PLUSZ-TEF-3.1.3/TEF-25': 'egészségügyi, szociális és köznevelési közszolgáltatás',
+};
 /** The call's own words, where the programme does not decide. */
 const WORDS: readonly [RegExp, string][] = [
   [/akvakultúr|halászat|halgazdálkod|halfeldolgoz/i, PROGRAMME.MAHOP],
@@ -30,13 +34,18 @@ export interface SectorFields {
 
 /** The sector, only when the programme or the call's own text surely names it; null: we do not know of one. */
 export function sectorOf(g: SectorFields): string | null {
-  const programme = callCodeOf(g.source_url)?.match(/^([A-Z]+)_PLUSZ-/)?.[1];
+  const code = callCodeOf(g.source_url);
+  if (code && Object.hasOwn(CALL, code)) return CALL[code];
+  const programme = code?.match(/^([A-Z]+)_PLUSZ-/)?.[1];
   if (programme && Object.hasOwn(PROGRAMME, programme)) return PROGRAMME[programme];
   const text = `${g.title ?? ''}\n${g.description ?? ''}`;
   return WORDS.find(([re]) => re.test(text))?.[1] ?? null;
 }
 
-/** What the plan starts with. Without a known sector it is one calm sentence: most calls have no such limit. */
+/**
+ * What the plan starts with. Without a known sector it is one calm sentence, but it has to be there: on 2027-01-01 all 11
+ * read calls that are open to companies in general refused some activities (food industry, farming, mining, tobacco...).
+ */
 export const sectorNotice = (sector: string | null): string =>
   sector
     ? `Ez a kiírás ennek az ágazatnak szól: ${sector}. Azt, hogy a céged tevékenysége ide tartozik-e, mi nem néztük meg. Ezt te ellenőrizd a felhívásban, mielőtt bármi másba kezdesz.`
@@ -46,7 +55,7 @@ export const sectorNotice = (sector: string | null): string =>
 export const sectorRule = (sector: string | null): string =>
   [
     'Azt, hogy a kiírás illik-e a cég tevékenységéhez, senki nem ellenőrizte: ne írd, hogy illik hozzá, hogy neki szól vagy hogy ajánlott, és a cég nevéből ne következtess a tevékenységére. A terv elejére az alkalmazás odaírja, hogy a tevékenységi kört a felhasználónak kell megnéznie, ezért erről külön lépést ne írj.',
-    ...(sector ? [`Ez a kiírás ennek az ágazatnak szól: ${sector}. A Célok és a Javasolt Pályázatok részben nevezd meg ezt az ágazatot, és a lépéseket is erre írd.`] : []),
+    ...(sector ? [`Ez a kiírás ennek az ágazatnak szól: ${sector}. A Célok és a Javasolt Pályázatok részben nevezd meg ezt az ágazatot, és a lépéseket is erre írd. A cég adatai (név, telephely) mellé ne írd oda: ez a kiírásé, nem a cégé.`] : []),
   ].join('\n');
 
 /** The notice under the plan's own title, or in front of a plan without one. */

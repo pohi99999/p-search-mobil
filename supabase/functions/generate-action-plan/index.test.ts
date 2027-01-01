@@ -3,6 +3,7 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import CALLS from '../../../src/lib/__tests__/fixtures/callTexts.json' with { type: 'json' };
 import { sectorNotice } from '../_shared/call-sector.ts';
+import { FIGURES_RULE } from '../_shared/plan-figures.ts';
 import { handler } from './index.ts';
 
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -221,6 +222,7 @@ Deno.test('a call for one sector: the plan, its first task and the prompt all st
   assert(r.stored.startsWith(`# Terv\n\n${notice}\n\n`), r.stored);
   assertStringIncludes(r.prompts[0], 'nevezd meg ezt az ágazatot');
   const general = await plan([CLEAN]);
+  assertStringIncludes(general.prompts[0], FIGURES_RULE);
   assert(!general.prompts[0].includes('ennek az ágazatnak szól') && !JSON.stringify(general.tasks).includes('ennek az ágazatnak szól'), 'no sector is claimed where we know of none');
   assertEquals((await plan([CLEAN], { match: false })).stored, CLEAN, 'a plan without a call has no sector');
 });

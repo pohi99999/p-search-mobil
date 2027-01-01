@@ -9,6 +9,7 @@ const FISH = 'halászat, akvakultúra és halfeldolgozás';
 Deno.test('the sector comes from the programme, or from the words of the call; otherwise we know of none', () => {
   assertEquals(sectorOf({ source_url: link('MAHOP_PLUSZ-2.4.1-26'), title: 'Termelői szervezetek létrehozásának támogatása' }), FISH);
   assertEquals(sectorOf({ source_url: link('IKOP_PLUSZ-1.1.0-23') }), 'közlekedés');
+  assertEquals(sectorOf({ source_url: link('EFOP_PLUSZ-TEF-3.1.3/TEF-25') }), 'egészségügyi, szociális és köznevelési közszolgáltatás', 'read in the call');
   assertEquals(sectorOf({ source_url: null, title: 'Akvakultúra beruházás támogatása' }), FISH, 'a row without the link of the source');
   assertEquals(sectorOf({ source_url: link('DIMOP_PLUSZ-5.1.4-26'), description: 'a hazai versenyképes IKT szektor fejlesztésére irányuló Tőkeprogram' }), 'információs és kommunikációs technológia (IKT)');
   for (const g of [
@@ -27,6 +28,7 @@ Deno.test('the notice leaves the check to the user, claims nothing and says "te"
     assert(!/kizár|nem pályázhat/i.test(t), t);
   }
   assert(!sectorRule(null).includes('ennek az ágazatnak szól'));
+  assert(sectorRule('közlekedés').includes('ez a kiírásé, nem a cégé'), 'a plan once wrote the sector among the company data');
 });
 
 Deno.test("the notice stands under the plan's title, or in front of a plan without one", () => {
