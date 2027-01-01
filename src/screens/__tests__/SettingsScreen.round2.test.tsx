@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { PRO_ROW_LINES, SettingsScreen } from '../SettingsScreen';
+import { ROW_LINES, SettingsScreen } from '../SettingsScreen';
 import { PRO_SEARCH_AND_QUESTIONS } from '../../lib/proWording';
 import { supabase } from '../../lib/supabase';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -297,10 +297,21 @@ describe('SettingsScreen navigation rows are named buttons', () => {
       expect(PRO_SEARCH_AND_QUESTIONS).toBe('új keresés, ahányszor módosítod a cégprofilod, és korlátlan kérdés az AI\u2011segítőhöz');
       expect(description).not.toMatch(/korlátlan keresés|Copilot/i);
       const shown = node.findAll((n) => typeof n.type === 'string' && n.props.children === description)[0];
-      expect(shown.props.numberOfLines).toBe(PRO_ROW_LINES);
-      expect(PRO_ROW_LINES).toBeGreaterThanOrEqual(6);
+      expect(shown.props.numberOfLines).toBe(ROW_LINES.descriptionNumberOfLines);
+      expect(ROW_LINES.descriptionNumberOfLines).toBeGreaterThanOrEqual(6);
     } finally {
       mockBilling.isPro = was;
+    }
+  });
+
+  // Owner's phone, 2027-01-01: the privacy row lost the end of its title and of its description.
+  it('no row cuts its title at one line or its description at two', async () => {
+    const component = await render();
+    for (const id of ['settings-pro-entry', 'settings-profile-edit', 'frequency-daily', 'frequency-weekly', 'settings-privacy-entry', 'logout-open']) {
+      const limits = host(component, id)
+        .findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string' && n.props.numberOfLines !== undefined)
+        .map((n) => n.props.numberOfLines);
+      expect([id, limits]).toEqual([id, [3, 6]]);
     }
   });
 

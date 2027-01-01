@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text, Button, Surface, Snackbar, ActivityIndicator, IconButton } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useActionPlan } from '../hooks/useActionPlan';
@@ -37,6 +38,7 @@ export function ActionPlanScreen(props: ActionPlanScreenProps) {
 }
 
 function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
+  const insets = useSafeAreaInsets();
   const matchId = storedMatchId(route?.params?.matchId);
   // "B) Idővonal" PR 4: the grant's deadline from the detail view, for the hero's day count.
   const givenDeadline = route?.params?.deadline;
@@ -347,7 +349,7 @@ function GrantPlan({ route, navigation }: ActionPlanScreenProps) {
           )}
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + insets.bottom }]} testID="action-plan-scroll">
           {visiblePlans.map((plan) => {
             const planTasks = tasks[plan.id] || [];
             return (
@@ -482,7 +484,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   scrollContent: {
-    paddingBottom: 24,
     paddingTop: 8,
   },
   primaryButton: {

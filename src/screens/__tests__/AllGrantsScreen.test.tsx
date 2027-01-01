@@ -3,7 +3,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import React from 'react';
-import { FlatList } from 'react-native';
+import { FlatList, StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -66,10 +66,10 @@ const match = (grantId: string, score: number, over: Row = {}): Row => ({
 
 const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), popTo: jest.fn() } as any;
 let tree: renderer.ReactTestRenderer | undefined;
-async function show(screen: React.ReactElement) {
+async function show(screen: React.ReactElement, bottom = 0) {
   await act(async () => {
     tree = renderer.create(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom } }}>
         <PaperProvider>{screen}</PaperProvider>
       </SafeAreaProvider>,
     );
@@ -77,7 +77,7 @@ async function show(screen: React.ReactElement) {
   await act(async () => {});
 }
 const showList = () => show(<AllGrantsScreen navigation={navigation} route={{ key: 'a', name: 'AllGrants' } as never} />);
-const showDetail = (m: unknown) => show(<GrantDetailScreen navigation={navigation} route={{ key: 'd', name: 'GrantDetail', params: { match: m as never } }} />);
+const showDetail = (m: unknown, bottom = 0) => show(<GrantDetailScreen navigation={navigation} route={{ key: 'd', name: 'GrantDetail', params: { match: m as never } }} />, bottom);
 const texts = () => tree!.root.findAll((n) => typeof n.type === 'string').flatMap((n) => n.children.filter((c) => typeof c === 'string')).join(' | ');
 const button = (id: string) => tree!.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
 const press = async (id: string) => { await act(async () => { button(id).props.onPress(); }); };
@@ -393,6 +393,19 @@ describe('the details of a call from the full list', () => {
     expect(texts()).not.toContain('Készülj fel a beadásra');
     // The event needs a stored match; its id is not one.
     expect(trackCalls('match_open')).toHaveLength(0);
+  });
+
+  // Owner's phone, 2027-01-01: without the bottom bar the page's last line stood behind the navigation buttons.
+  it('the last line stays above the phone\'s navigation buttons; with the bar, the bar keeps that place, once', async () => {
+    const paddingOf = (id: string, prop: string) =>
+      StyleSheet.flatten(tree!.root.findAll((n) => n.props.testID === id && n.props[prop])[0]?.props[prop])?.paddingBottom;
+    await showDetail(listedOnly(mockTables.grants[0] as never), 48);
+    expect(button('grant-detail-copilot')).toBeUndefined();
+    expect(paddingOf('grant-detail-scroll', 'contentContainerStyle')).toBe(16 + 48);
+    act(() => tree!.unmount());
+    await showDetail({ ...mockTables.grant_matches[0], grants: mockTables.grants[1] }, 48);
+    expect(paddingOf('grant-detail-bar', 'style')).toBe(12 + 48);
+    expect(paddingOf('grant-detail-scroll', 'contentContainerStyle')).toBeUndefined();
   });
 
   it('a call with a match is as it was: free gets the offer, never the plan', async () => {

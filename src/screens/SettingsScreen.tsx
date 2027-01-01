@@ -112,8 +112,11 @@ const computeNextScanAt = (frequency: SearchFrequency) => {
   return now.toISOString();
 };
 
-/** Lines the Pro row's description may take before it is cut. */
-export const PRO_ROW_LINES = 6;
+/**
+ * Lines a row's two texts may take before they are cut. Paper's own limits are 1 and 2, and on a phone the privacy
+ * row lost the end of both (owner's phone, 2027-01-01).
+ */
+export const ROW_LINES = { titleNumberOfLines: 3, descriptionNumberOfLines: 6 } as const;
 
 export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // Android gesture/navigation bar: without the bottom inset the last rows
@@ -327,8 +330,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           <List.Item
             title="P-Search Pro"
             description={proDescription}
-            // Paper cuts a description at 2 lines; the free account's sentence takes more on a phone (12-29).
-            descriptionNumberOfLines={PRO_ROW_LINES}
+            {...ROW_LINES}
             left={(props) => <List.Icon {...props} icon="star" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
             onPress={() => navigation.navigate('Paywall', { source: 'settings' })}
@@ -344,6 +346,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           <List.Item
             title="Cégprofil szerkesztése"
             description="Cégnév, adószám, TEÁOR, létszám, árbevétel, célok."
+            {...ROW_LINES}
             left={(props) => <List.Icon {...props} icon="office-building-outline" />}
             right={(props) => <List.Icon {...props} icon="chevron-right" />}
             onPress={() => navigation.navigate('Onboarding', { edit: true })}
@@ -376,7 +379,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                     key={option.value}
                     title={title}
                     description={description}
-                    descriptionNumberOfLines={3}
+                    {...ROW_LINES}
                     onPress={() => (proLocked ? navigation.navigate('Paywall') : void chooseFrequency(option.value))}
                     accessibilityRole="radio"
                     accessibilityState={{ checked }}
@@ -438,6 +441,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           <List.Item
             title="Adatvédelmi tájékoztató"
             description="Milyen adatot kezelünk, miért, és milyen jogaid vannak."
+            {...ROW_LINES}
             left={(props) => <List.Icon {...props} icon="shield-account" />}
             right={(props) => <List.Icon {...props} icon="open-in-new" />}
             onPress={() => {
@@ -454,6 +458,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             <List.Item
               title="Kijelentkezés"
               description="Kilépés ebből a fiókból ezen az eszközön."
+              {...ROW_LINES}
               left={(props) => (
                 <View aria-hidden importantForAccessibility="no-hide-descendants">
                   <List.Icon {...props} icon="logout" />

@@ -93,6 +93,8 @@ interface CopilotPanelProps {
   profileId: string | undefined;
   /** Beside other content: wider bubbles in the narrower column, and the user's own ones in the night blue. */
   docked?: boolean;
+  /** The phone's navigation buttons under the input: the height they take. */
+  bottomInset?: number;
   /** False while the column is hidden: a hidden list loses its place, so it goes to the last message when it is back. */
   shown?: boolean;
   /** Opens what the Pro gives, from the message about the free day's limit; none on a Pro account. */
@@ -106,7 +108,7 @@ interface CopilotPanelProps {
  * The conversation and its input, without a header (round 12-24, D3): the chat screen has its own above it, and so has
  * the action plan, which shows the chat beside the steps. It fills the column it is put in.
  */
-export function CopilotPanel({ matchId, profileId, docked = false, shown = true, onAboutPro, onDataChanged, ref }: CopilotPanelProps) {
+export function CopilotPanel({ matchId, profileId, docked = false, bottomInset = 0, shown = true, onAboutPro, onDataChanged, ref }: CopilotPanelProps) {
   const flatListRef = useRef<FlatList<Message>>(null);
   const inputRef = useRef<NativeTextInput>(null);
   const {
@@ -195,7 +197,7 @@ export function CopilotPanel({ matchId, profileId, docked = false, shown = true,
         }
       />
 
-      <View ref={inputBox} style={styles.inputContainer} onLayout={fitInput}>
+      <View ref={inputBox} style={[styles.inputContainer, { paddingBottom: 8 + bottomInset }]} onLayout={fitInput} testID="copilot-input-bar">
         {waits ? (
           <Text variant="bodyMedium" style={styles.waits} testID="copilot-question-waits">
             {QUESTION_WAITS}

@@ -4,6 +4,7 @@ import renderer, { act } from 'react-test-renderer';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 
 let mockBilling: object = {};
+jest.mock('react-native-safe-area-context', () => ({ ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => ({ profile: { id: 'bp' } }) }));
 jest.mock('../../components/copilot/CopilotPanel', () => ({ CopilotPanel: 'CopilotPanel' }));
