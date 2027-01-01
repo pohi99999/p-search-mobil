@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, Text, TouchableRipple } from 'react-native-paper';
 import type { MatchWithGrant } from '../hooks/useHomeData';
 import { grantKindLabel } from '../lib/grantKind';
@@ -27,6 +27,23 @@ export const STALE_CARD_BG = tokens.surface2;
 
 /** Round 12-10 (Marveen 11533): we have not read this call. Quiet: it is not a fault of the grant. */
 export const CONDITIONS_UNREAD = 'Feltételek: még nem ellenőriztük';
+
+/** The two 44 px icons with the 4 px between them, and the space under and beside them (MatchFeedback, `quiet`). */
+const THUMBS_HEIGHT = 44;
+const THUMBS_WIDTH = 2 * 44 + 4;
+const THUMBS_BOTTOM = 6;
+const THUMBS_RIGHT = 8;
+/**
+ * The narrowest place, at the normal font size, where the amount stays beside the thumbs: the longest piece it may be
+ * broken into ("138,9 Mrd Ft" under "keret"). It grows with the font; where there is less, the thumbs go under the amount.
+ */
+export const AMOUNT_MIN_WIDTH = 92;
+
+/** Above this font size a piece may be wider than the card itself: there the amount may break at any space. */
+const PIECES_UP_TO_FONT = 1.5;
+/** Beside the thumbs the amount may take two lines: it breaks after the dash, or after "max.", "min." and "keret". */
+export const amountInPieces = (text: string, fontScale = 1): string =>
+  fontScale > PIECES_UP_TO_FONT ? text : text.replace(/ /g, '\u00a0').replace(/(–|^max\.|^min\.|^keret)\u00a0/, '$1 ');
 
 /** Round 12-24 (D2): in the percentage's place, where the AI gave none. */
 export const NO_SCORE = 'Nincs AI-pontszám';
@@ -70,6 +87,7 @@ export function dayBoxText(info: DeadlineInfo): { big: string; small: string; sp
  * Irisz's relevance measure must not lose answers), outside the open area, so no button sits inside another one.
  */
 export function MatchCard({ item, onPress, rank, isNew = false, selected = false, style }: MatchCardProps) {
+  const { fontScale } = useWindowDimensions();
   const title = item.grants?.title || 'Ismeretlen pályázat';
   // Card 2428c38f: a match the latest scan did not re-score says so; its old score is not drawn as a bar.
   const stale = item.status === STALE_MATCH_STATUS;
@@ -88,6 +106,9 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
   // Not on a closed grant, nor where the last search did check it and stored the reason.
   const unread = item.conditions_unread === true && deadline.tone !== 'expired' && !storedAsExcluded(item);
   const staleLine = unscored ? 'Korábbi keresés találata' : `Korábbi keresés találata (egyezés akkor: ${item.match_score}%)`;
+  // Owner, Telegram 23028 (2027-01-01): a lower card, the amount in the row of the two thumbs instead of a row of its
+  // own. Where that row already says that the conditions were not checked, the amount stays above.
+  const amountByThumbs = !!amount && rank !== undefined && !unread;
   // One name for the whole open area: what it shows, in reading order.
   const spoken = [
     isNew ? 'Új' : null,
@@ -120,8 +141,8 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
         aria-current={selected ? 'true' : undefined}
         testID="match-card-open"
       >
-        <View style={styles.row}>
-          <View style={[styles.dayBox, { backgroundColor: dayColors.bg }]} testID="match-day-box">
+        <View style={[styles.row, amountByThumbs && styles.rowWithThumbs]} testID="match-row">
+          <View style={[styles.dayBox, amountByThumbs && styles.dayBoxAboveThumbs, { backgroundColor: dayColors.bg }]} testID="match-day-box">
             <Text style={[day.big.length > 3 ? styles.dayWord : styles.dayNumber, { color: dayColors.fg }]} testID="match-day-big">
               {day.big}
             </Text>
@@ -154,7 +175,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
                   </View>
                 </View>
               )}
-              {amount ? (
+              {amount && !amountByThumbs ? (
                 <Text variant="bodyMedium" style={styles.amount} testID="match-amount">
                   {amount.text}
                 </Text>
@@ -183,10 +204,23 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
                 {staleLine}
               </Text>
             ) : null}
+            {amount && amountByThumbs ? (
+              // The amount stays part of the open area; only the thumbs' place is kept free here, and they lie over it.
+              <View style={styles.amountRow} testID="match-amount-row">
+                <Text
+                  variant="bodyMedium"
+                  style={[styles.amount, styles.amountByThumbs, { flexBasis: AMOUNT_MIN_WIDTH * Math.max(1, fontScale) }]}
+                  testID="match-amount"
+                >
+                  {amountInPieces(amount.text, fontScale)}
+                </Text>
+                <View style={styles.thumbsPlace} />
+              </View>
+            ) : null}
           </View>
         </View>
       </TouchableRipple>
-      <View style={styles.foot}>
+      <View style={[styles.foot, amountByThumbs && styles.footOverRow]} testID="match-foot">
         {/* Beside the two icons, so the card does not grow. Read out with the open area's name, not again here. */}
         {unread ? (
           <Text
@@ -245,6 +279,9 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 10,
   },
+  rowWithThumbs: {
+    paddingBottom: THUMBS_BOTTOM,
+  },
   // Spacing in dp, the text in sp: at a large font the box grows with its number (minWidth, not width).
   dayBox: {
     minWidth: 64,
@@ -255,6 +292,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
+  },
+  // Centred beside what stands above the thumbs' row.
+  dayBoxAboveThumbs: {
+    marginBottom: THUMBS_HEIGHT,
   },
   dayNumber: {
     fontFamily: FONT.title,
@@ -319,6 +360,22 @@ const styles = StyleSheet.create({
   amount: {
     color: tokens.ink2,
   },
+  // The body's own gap is taken back: the thumbs' 44 px row has its air inside.
+  amountRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginTop: -8,
+  },
+  amountByThumbs: {
+    flexGrow: 1,
+    flexShrink: 1,
+  },
+  // As wide as the thumbs stand in the card: the row's own padding (14) is wider than theirs.
+  thumbsPlace: {
+    width: THUMBS_WIDTH + THUMBS_RIGHT - 14,
+    height: THUMBS_HEIGHT,
+  },
   staleLine: {
     color: tokens.ink2,
   },
@@ -337,6 +394,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
+  // Over the place the amount's row keeps free; a tap beside the thumbs goes to the card under it.
+  footOverRow: {
+    marginTop: -(THUMBS_HEIGHT + THUMBS_BOTTOM),
+    pointerEvents: 'box-none',
+  },
   unread: {
     flexGrow: 1,
     flexShrink: 1,
@@ -349,8 +411,10 @@ const styles = StyleSheet.create({
   feedback: {
     marginTop: 0,
     flexShrink: 1,
-    paddingRight: 8,
-    paddingBottom: 6,
+    paddingRight: THUMBS_RIGHT,
+    paddingBottom: THUMBS_BOTTOM,
+    // "Could not be saved" makes this block wider, over the amount: only the thumbs themselves take the tap.
+    pointerEvents: 'box-none',
   },
 });
 
