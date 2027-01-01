@@ -13,6 +13,7 @@ const sql = (name) => readFileSync(join(MIGRATIONS_DIR, name), 'utf8');
 const INGEST = '20261113120000_grant_ingest_daily.sql';
 const CHANGES = '20261210170000_grant_changes.sql';
 const WINDOWS = '20261210170100_grant_windows_rows.sql';
+const TWO_MORE = '20270101130000_grant_windows_two_calls.sql';
 
 // The grants table, its updated_at trigger and its read policy as 20260618102838 made them (that file also needs
 // pgvector); the API roles may only read it (20261104120000).
@@ -36,6 +37,8 @@ const FIXTURE = `
 `;
 
 let db;
+let first15;
+const windows = async () => (await db.query('select * from public.grant_windows order by call_code, label')).rows;
 const url = (code) => `https://x/${code}`;
 const apply = async (insert, update = []) =>
   (await db.query(`select public.ingest_grants_apply($1::jsonb, $2::jsonb, '{}'::text[], now()) as r`, [JSON.stringify(insert), JSON.stringify(update)])).rows[0].r;
@@ -58,6 +61,9 @@ before(async () => {
   await db.exec(sql(WINDOWS));
   await db.exec(sql(CHANGES)); // a replay changes nothing and does not fail
   await db.exec(sql(WINDOWS));
+  first15 = await windows();
+  await db.exec(sql(TWO_MORE));
+  await db.exec(sql(TWO_MORE));
 });
 after(async () => { await db?.close(); });
 
@@ -120,7 +126,7 @@ test('the windows: the two calls that were shown wrong, in Budapest time, each w
   assert.deepEqual(await of('KEHOP_PLUSZ-5.1.0-26'), [['folyamatos', '2027-02-01 00:00', '2027-10-31 23:59', 5000000]]);
   assert.deepEqual((await of('2025-1.1.1-BAY_VOUCHER')).map((r) => r[1]), [null, null]);
   const all = (await db.query(`select count(*)::int as n, count(distinct call_code)::int as calls, bool_and(quote <> '' and quote_page > 0 and document_url like 'https://www.palyazat.gov.hu/%') as sourced from public.grant_windows`)).rows[0];
-  assert.deepEqual(all, { n: 15, calls: 9, sourced: true });
+  assert.deepEqual(all, { n: 17, calls: 11, sourced: true });
 });
 
 // Checked one by one against the calls' text (Ellenőr, 2026-12-10). A corrected row is corrected here too.
@@ -133,6 +139,7 @@ test('every window as it was checked', async () => {
     '2025-1.1.1-BAY_VOUCHER | 2. értékelési határnap | ? | 2027-03-11 16:00 | 50 | 100',
     'DIMOP_PLUSZ-1.2.3/A-24 | folyamatos | 2024-12-05 00:00 | 2027-06-30 23:59 | 3 | 20',
     'DIMOP_PLUSZ-1.2.3/B-24 | folyamatos | 2024-12-05 00:00 | 2027-06-30 23:59 | 20 | 200',
+    'GINOP_PLUSZ-1.1.5-24 | 7. szakasz | 2027-01-12 09:00 | 2027-01-26 15:00',
     'GINOP_PLUSZ-1.4.3-24 | "B" forgóeszköz hitelcél | 2025-07-15 00:00 | 2026-03-31 23:59 | 1 | 50',
     'GINOP_PLUSZ-1.4.3-24 | "A" beruházási hitelcél | 2024-04-30 00:00 | 2027-06-30 23:59 | 5 | 250',
     'GINOP_PLUSZ-1.4.4-24 | folyamatos | ? | 2027-06-30 23:59 | 5 | 250',
@@ -144,7 +151,29 @@ test('every window as it was checked', async () => {
     'GINOP_PLUSZ-2.1.3-24 | 5. szakasz | 2027-04-02 09:00 | 2027-05-04 12:00 | 30 | 100',
     'KEHOP_PLUSZ-4.1.6-25 | folyamatos | 2026-02-02 00:00 | 2027-05-31 23:59 | 10 | 500',
     'KEHOP_PLUSZ-5.1.0-26 | folyamatos | 2027-02-01 00:00 | 2027-10-31 23:59 | 5 | 500',
+    'MAHOP_PLUSZ-2.4.1-26 | folyamatos | 2026-12-01 09:00 | 2027-10-31 17:59 | 7 | 94',
   ]);
+});
+
+test('the two rows of 2027-01-01 change no other window, and their rollback takes back just them', async () => {
+  const two = ['GINOP_PLUSZ-1.1.5-24', 'MAHOP_PLUSZ-2.4.1-26'];
+  const all = await windows();
+  assert.deepEqual(all.filter((w) => !two.includes(w.call_code)), first15);
+  const rollback = sql(TWO_MORE).match(/Rollback: (DELETE[^;]+;)/)[1].replace(/\n-- */g, ' ');
+  await db.exec('begin');
+  await db.exec(rollback);
+  assert.deepEqual(await windows(), first15);
+  await db.exec('rollback');
+  assert.deepEqual(await windows(), all);
+});
+
+test('the daily load does not touch a window, whatever day the source gives', async () => {
+  const all = await windows();
+  const mahop = url('MAHOP_PLUSZ-2.4.1-26');
+  await apply([{ title: 'M', source_url: mahop, deadline: '2029-10-30T23:00:00Z' }]);
+  await apply([], [{ source_url: mahop, deadline: '2029-10-30T23:00:00Z' }]);
+  assert.deepEqual(await row('MAHOP_PLUSZ-2.4.1-26'), { deadline: '2029-10-30T23:00:00.000Z', previous_deadline: null, deadline_changed_at: null });
+  assert.deepEqual(await windows(), all);
 });
 
 test('a window that closes before it opens, or a minimum above its maximum, is refused', async () => {
@@ -169,7 +198,7 @@ test('two users read the same; neither can write a grant, run the load, or read 
   for (const u of users) {
     seen.push(await as('authenticated', u, 'select source_url, previous_deadline, deadline_changed_at from public.grants order by source_url'));
     assert.equal((await as('authenticated', u, 'select public.grants_checked_at() as t')).length, 1);
-    assert.equal((await as('authenticated', u, 'select * from public.grant_windows')).length, 15);
+    assert.equal((await as('authenticated', u, 'select * from public.grant_windows')).length, 17);
     for (const denied of [
       `update public.grant_windows set closes_at = now()`,
       `insert into public.grant_windows (call_code) values ('x')`,
