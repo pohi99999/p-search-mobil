@@ -13,7 +13,7 @@ import {
 } from 'react-native-paper';
 import { adsOn } from '../config/ads';
 import { RetryButton } from '../components/RetryButton';
-import { PRO_SEARCH_AND_QUESTIONS } from '../components/paywall/PaywallFeatures';
+import { PRO_SEARCH_AND_QUESTIONS } from '../lib/proWording';
 import { supabase } from '../lib/supabase';
 import { logger } from '../utils/logger';
 import { formatNextScan, formatScheduleTime } from '../lib/scheduleLabel';
@@ -125,6 +125,8 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const trialLine = billing ? trialSettingsLine(billing.trial, billing.subscribed) : null;
   // The subscription could not be read: the row says neither "active" nor the offer, and has the retry under it (12-31).
   const tierUnknown = billing?.unknown === true;
+  // While it is still being read there is nothing to retry.
+  const tierFailed = tierUnknown && !billing.reading;
   const proDescription = tierUnknown
     ? undefined
     : trialLine
@@ -334,7 +336,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             accessibilityLabel={proDescription ? `P-Search Pro: ${proDescription}` : 'P-Search Pro'}
             testID="settings-pro-entry"
           />
-          {tierUnknown ? <Card.Content><RetryButton onRetry={billing.reload} testID="settings-tier-retry" /></Card.Content> : null}
+          {tierFailed ? <Card.Content><RetryButton onRetry={billing.reload} testID="settings-tier-retry" /></Card.Content> : null}
         </Card>
 
         <Card style={styles.card} mode="elevated">
@@ -492,7 +494,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                   <Text variant="bodyMedium" role="alert" style={styles.proWarningText}>
                     {DELETE_PRO_WARNING}
                   </Text>
-                ) : <RetryButton onRetry={billing.reload} testID="delete-account-tier-retry" />}
+                ) : tierFailed ? <RetryButton onRetry={billing.reload} testID="delete-account-tier-retry" /> : null}
                 <Button
                   contentStyle={styles.target44}
                   mode="outlined"

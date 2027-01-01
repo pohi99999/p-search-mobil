@@ -277,11 +277,14 @@ describe('GrantDetailScreen (card [B])', () => {
     });
   });
 
-  // Round 12-10 (A2): the free trial was said first on the next screen; the button only asked to switch to Pro.
-  it('the trial is available: the button and the note say it is free, without a card', async () => {
+  // Owner, Telegram 23026 (2027-01-01): "Kipróbálom 14 napig ingyen" did not say what one tries.
+  it('the trial is available: the button says what it gives, and under it that this is Pro, free and without a card', async () => {
     (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: true } });
-    const { text } = await renderScreen(makeMatch());
-    expect(text).toContain('Kipróbálom 14 napig ingyen');
+    const { text, byTestId } = await renderScreen(makeMatch());
+    const button = byTestId('grant-detail-upgrade');
+    const shown = button.findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string').map((n) => n.props.children.replace(/\u00a0/g, ' '));
+    expect(shown).toEqual(['Tervet kérek a beadáshoz', 'A Pro része: 14 napig ingyen, kártya nélkül']);
+    expect(text).not.toContain('Kipróbálom');
     expect(text).toContain('Kártya nélkül.');
     expect(text).not.toContain('Pro-ra váltok');
   });
@@ -290,6 +293,8 @@ describe('GrantDetailScreen (card [B])', () => {
     (useBilling as jest.Mock).mockReturnValue({ isPro: false, trial: { available: false } });
     const { text } = await renderScreen(makeMatch());
     expect(text).toContain('Pro-ra váltok');
+    expect(text).not.toContain('Tervet kérek');
+    expect(text).not.toContain('A Pro része');
     expect(text).not.toContain('ingyen');
     expect(text).not.toContain('Kártya nélkül');
   });
@@ -361,7 +366,7 @@ describe('GrantDetailScreen (card [B])', () => {
         expect(shown(tree)).toEqual(['grant-detail-plan-reading']);
         expect(offered(tree)).toBe(false);
         expect(text).toContain(PLAN_LIST_READING_LABEL);
-        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Akcióterv készítése', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'A Pro része', 'Akcióterv készítése', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
         const held = tree.root.findAll((n) => n.props.testID === 'grant-detail-plan-reading' && n.props.accessibilityState !== undefined)[0];
         expect(held.props.accessibilityState).toEqual({ disabled: true, busy: true });
         expect(held.props.disabled).toBe(true);
@@ -377,7 +382,7 @@ describe('GrantDetailScreen (card [B])', () => {
         expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
         expect(offered(tree)).toBe(false);
         expect(text).toContain(PLAN_LIST_RETRY_LABEL);
-        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'A Pro része', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
         await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
         expect(refetch).toHaveBeenCalledTimes(1);
         expect(refetch).toHaveBeenCalledWith();
@@ -391,10 +396,14 @@ describe('GrantDetailScreen (card [B])', () => {
         const { tree, text, byTestId, navigation } = await renderScreen(makeMatch());
         expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
         expect(offered(tree)).toBe(false);
-        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+        for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'A Pro része', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
         await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
         expect([reload.mock.calls.length, refetch.mock.calls.length]).toEqual([1, 1]);
         expect(navigation.navigate).not.toHaveBeenCalled();
+        // still being read: the wait, not the retry
+        (useBilling as jest.Mock).mockReturnValue({ isPro: false, unknown: true, reading: true, reload, trial: { available: false } });
+        const waiting = await renderScreen(makeMatch());
+        expect([shown(waiting.tree), offered(waiting.tree)]).toEqual([['grant-detail-plan-reading'], false]);
         // a plan already made opens as ever
         (useActionPlan as jest.Mock).mockReturnValue({ plans: [{ id: 'p1', match_id: 'match-1' }], listState: 'ready', refetch });
         expect(shown((await renderScreen(makeMatch())).tree)).toEqual(['grant-detail-plan']);
@@ -454,7 +463,7 @@ describe('GrantDetailScreen (card [B])', () => {
           expect(shown(tree)).toEqual(['grant-detail-plan-retry']);
           expect(offered(tree)).toBe(false);
           expect(text).toContain(PLAN_LIST_RETRY_LABEL);
-          for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'Akcióterv készítése', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
+          for (const word of [GO_PRO_LABEL, TRY_PRO_LABEL, 'A Pro része', 'Akcióterv készítése', 'Készülj fel a beadásra']) expect(text).not.toContain(word);
           await act(async () => { byTestId('grant-detail-plan-retry').props.onPress(); });
           expect(refreshProfile).toHaveBeenCalledTimes(1);
           expect(refetch).not.toHaveBeenCalled();

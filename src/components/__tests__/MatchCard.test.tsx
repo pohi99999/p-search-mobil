@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
-import { CONDITIONS_UNREAD, MatchCard, NEW_BADGE_BG, STALE_CARD_BG, dayBoxColors, dayBoxText } from '../MatchCard';
+import { AMOUNT_MIN_WIDTH, CONDITIONS_UNREAD, MatchCard, NEW_BADGE_BG, STALE_CARD_BG, amountInPieces, dayBoxColors, dayBoxText } from '../MatchCard';
 import { MatchFeedback, QUIET_SELECTED_BG } from '../MatchFeedback';
 import { formatDeadline } from '../../lib/deadline';
 import { contrastRatio, textColor } from '../../test-utils/contrast';
@@ -151,6 +151,81 @@ describe('the timeline card', () => {
     const { t } = render();
     expect(host(t, 'match-title')[0].props.numberOfLines).toBe(3);
     expect(t.root.findAll((n) => typeof n.type === 'string' && textOf(n) === 'Indoklás')).toHaveLength(0);
+  });
+});
+
+// Owner, Telegram 23028 (2027-01-01): a lower card, the amount in the row of the two thumbs.
+describe('the amount beside the two thumbs', () => {
+  type Box = { marginTop?: number; marginBottom?: number; paddingBottom?: number; paddingRight?: number; paddingHorizontal?: number; width?: number; height?: number; pointerEvents?: string; flexWrap?: string; flexBasis?: number; flexShrink?: number };
+  const style = (n: renderer.ReactTestInstance) => (StyleSheet.flatten(n.props.style) ?? {}) as Box;
+  const inside = (t: renderer.ReactTestRenderer, id: string, outer: string) => host(t, outer)[0].findAll((n) => typeof n.type === 'string' && n.props.testID === id).length;
+
+  it('stands there once, in the open area, and the thumbs lie over the place kept free for them', () => {
+    const { t, onPress } = render({ rank: 1 });
+    expect(host(t, 'match-amount')).toHaveLength(1);
+    expect(inside(t, 'match-amount', 'match-amount-row')).toBe(1);
+    expect(open(t).findAll((n) => typeof n.type === 'string' && n.props.testID === 'match-amount-row')).toHaveLength(1);
+    const foot = style(host(t, 'match-foot')[0]);
+    const place = style(host(t, 'match-amount-row')[0].findAll((n) => typeof n.type === 'string' && style(n).height === 44)[0]);
+    const row = style(host(t, 'match-row')[0]);
+    const feedback = StyleSheet.flatten(t.root.findByType(MatchFeedback).props.style) as Box;
+    // the foot is drawn up by exactly the height kept free: the thumbs' 44 px and the space under them
+    expect(foot.marginTop).toBe(-(place.height! + row.paddingBottom!));
+    expect(feedback.paddingBottom).toBe(row.paddingBottom);
+    // and the place is as wide as the thumbs (44 + 4 + 44) up to the card's edge
+    expect(place.width! + row.paddingHorizontal!).toBe(44 + 4 + 44 + feedback.paddingRight!);
+    // beside the thumbs a tap reaches the card under the foot
+    expect(foot.pointerEvents).toBe('box-none');
+    expect(feedback.pointerEvents).toBe('box-none');
+    act(() => open(t).props.onPress());
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('the day box is centred beside what stands above that row', () => {
+    expect(style(host(render({ rank: 1 }).t, 'match-day-box')[0]).marginBottom).toBe(44);
+    expect(style(host(render().t, 'match-day-box')[0]).marginBottom).toBeUndefined();
+  });
+
+  it.each([
+    ['without an amount', { item: match({}, { amount_min: null, amount_max: null }), rank: 1 }, 0],
+    ['without thumbs (the full list)', {}, 1],
+    ['where the row says that the conditions were not checked', { item: match({ conditions_unread: true } as Partial<MatchWithGrant>), rank: 1 }, 1],
+  ] as const)('%s the card is as it was', (_name, props, amounts) => {
+    const { t } = render(props as Parameters<typeof render>[0]);
+    expect(host(t, 'match-amount')).toHaveLength(amounts);
+    expect(host(t, 'match-amount-row')).toHaveLength(0);
+    expect(style(host(t, 'match-foot')[0]).marginTop).toBeUndefined();
+    expect(style(host(t, 'match-row')[0]).paddingBottom).toBe(10);
+  });
+
+  it('a long amount breaks between its parts only', () => {
+    const pieces = (text: string) => amountInPieces(text).split(' ').map((p) => p.replace(/\u00a0/g, ' '));
+    expect(pieces('150 M Ft – 1 Mrd Ft')).toEqual(['150 M Ft –', '1 Mrd Ft']);
+    expect(pieces('keret 138,9 Mrd Ft')).toEqual(['keret', '138,9 Mrd Ft']);
+    expect(pieces('max. 150 M Ft')).toEqual(['max.', '150 M Ft']);
+    expect(pieces('min. 5 M Ft')).toEqual(['min.', '5 M Ft']);
+    expect(pieces('30–100 M Ft')).toEqual(['30–100 M Ft']);
+    // at twice the font "138,9 Mrd Ft" ran out of a 360 px card: there any space may break
+    expect(amountInPieces('keret 138,9 Mrd Ft', 1.5)).toContain('\u00a0');
+    expect(amountInPieces('keret 138,9 Mrd Ft', 2)).toBe('keret 138,9 Mrd Ft');
+  });
+
+  it('at a larger font it asks for more room, and the thumbs go under it where there is none', () => {
+    const spy = jest.spyOn(require('react-native'), 'useWindowDimensions');
+    try {
+      for (const [fontScale, basis] of [[1, AMOUNT_MIN_WIDTH], [1.3, AMOUNT_MIN_WIDTH * 1.3], [2, AMOUNT_MIN_WIDTH * 2], [0.85, AMOUNT_MIN_WIDTH]]) {
+        spy.mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
+        const { t } = render({ rank: 1 });
+        const amount = style(host(t, 'match-amount')[0]);
+        expect([fontScale, amount.flexBasis]).toEqual([fontScale, basis]);
+        expect(amount.flexShrink).toBe(1);
+        expect(style(host(t, 'match-amount-row')[0]).flexWrap).toBe('wrap');
+        expect(host(t, 'match-amount')[0].props.numberOfLines).toBeUndefined();
+        expect(/\u00a0/.test(textOf(host(t, 'match-amount')[0]))).toBe(fontScale <= 1.5);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

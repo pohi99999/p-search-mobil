@@ -96,6 +96,11 @@ describe('PaywallScreen', () => {
     expect(buttons(c)).toEqual(['Nem sikerült betölteni. Újra', 'Korábbi vásárlások visszaállítása']);
     await act(async () => { c.root.findAllByType(Button)[0].props.onPress(); });
     expect(reload).toHaveBeenCalledTimes(1);
+    // still being read: no offer, and nothing failed yet
+    (useBilling as jest.Mock).mockReturnValue({ ...read, unknown: true, reading: true, reload });
+    await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
+    expect(buttons(c)).toEqual(['Korábbi vásárlások visszaállítása']);
+    expect(c.root.findAllByType(ActivityIndicator).length).toBeGreaterThan(0);
     // the same account, read
     (useBilling as jest.Mock).mockReturnValue({ ...read, unknown: false, reload });
     await act(async () => { c = renderWithSafeArea(<PaywallScreen />); });
@@ -465,7 +470,7 @@ describe('PaywallScreen', () => {
   });
 });
 
-// UX round 2026-12-03 (Lumen #4, #10): the comparison comes before the packages, the approved features after them;
+// UX round 2026-12-03 (Lumen #4, #10): the comparison comes before the packages;
 // the crown is decoration, not a nameless 76 px button; close and restore are 44 px targets.
 describe('PaywallScreen, UX round 2026-12-03', () => {
   const { StyleSheet } = require('react-native');
@@ -486,13 +491,20 @@ describe('PaywallScreen, UX round 2026-12-03', () => {
     return c;
   };
 
-  it('order: comparison (with the store price), packages, then the features', async () => {
+  // Owner, Telegram 23026 (2027-01-01): the list under the packages said the table a second time.
+  it('order: comparison (with the store price), then the packages, and nothing says the table again', async () => {
     const c = await render();
     const text = JSON.stringify(c.toJSON());
     const at = (s: string) => text.indexOf(s);
     expect(at('Havi: 2 990 Ft')).toBeGreaterThan(-1);
     expect(at('Havi: 2 990 Ft')).toBeLessThan(at('Előfizetés indítása'));
-    expect(at('Előfizetés indítása')).toBeLessThan(at('Akcióterv és pályázati dokumentum'));
+    for (const gone of ['Akcióterv és pályázati dokumentum', 'Napi automatikus figyelés', 'Hirdetésmentesség', 'Ingyen naponta 3 keresés']) expect(text).not.toContain(gone);
+    for (const once of ['PDF\u2011ben', 'Automatikus figyelés', 'Új keresés', 'Ahányszor módosítod a cégprofilod']) expect(text.split(once)).toHaveLength(2 + (once === 'Automatikus figyelés' || once === 'Új keresés' ? 1 : 0));
+  });
+
+  it('the sentence about the renewal and the cancelling stands word for word', async () => {
+    const text = JSON.stringify((await render()).toJSON());
+    expect(text).toContain('Az előfizetés automatikusan megújul, de bármikor lemondható a Google Play Áruház fiók beállításaiban.');
   });
 
   it('the crown is hidden decoration, no button; close and restore are 44 px', async () => {

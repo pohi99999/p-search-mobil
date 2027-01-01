@@ -19,7 +19,7 @@ jest.mock('../../hooks/useActionPlan', () => ({
 }));
 // one object for every render, as the real context gives
 const mockProfile = { profile: { id: 'bp-1' }, loading: false };
-const mockBilling = { isPro: false, isLoading: false };
+const mockBilling = { isPro: false, isLoading: false, unknown: false };
 jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
 jest.mock('../../context/ProfileContext', () => ({ useProfile: () => mockProfile }));
 let mockGate: (action: () => void) => void;
@@ -60,7 +60,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     mockGenerate.mockResolvedValue(undefined);
     mockRunning.mockReturnValue(false);
     mockGate = (a) => a();
-    Object.assign(mockBilling, { isPro: false, isLoading: false });
+    Object.assign(mockBilling, { isPro: false, isLoading: false, unknown: false });
     // the first render of the real hook: nothing read yet, and nothing loading yet either
     mockPlan = { plans: [], loading: false, error: null };
   });
@@ -279,7 +279,7 @@ describe('ActionPlanScreen opened with the request to make the plan', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Paywall', { source: 'action_plan', matchId: undefined, deadline: null });
   });
 
-  it.each([['a Pro account', { isPro: true, isLoading: false }], ['an account not known yet', { isPro: false, isLoading: true }]])('the empty list says nothing of it to %s', async (_name, billing) => {
+  it.each([['a Pro account', { isPro: true, isLoading: false }], ['an account not known yet', { isPro: false, isLoading: true }], ['an account whose subscription could not be read', { isPro: false, isLoading: false, unknown: true }]])('the empty list says nothing of it to %s', async (_name, billing) => {
     Object.assign(mockBilling, billing);
     mockPlan = { plans: [], loading: true, error: null };
     const { tree, update } = await open({});

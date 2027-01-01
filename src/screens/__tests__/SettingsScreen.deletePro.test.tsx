@@ -27,9 +27,10 @@ jest.mock('../../utils/logger', () => ({ logger: { error: jest.fn() } }));
 let mockIsPro = false;
 let mockPurchase = false;
 let mockUnknown = false;
+let mockReading = false;
 const mockReload = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../context/BillingContext', () => ({
-  useBilling: () => ({ isPro: mockIsPro, purchaseOnRecord: mockPurchase, unknown: mockUnknown, reload: mockReload, packages: [], isLoading: false, purchasePackage: jest.fn(), restorePurchases: jest.fn() }),
+  useBilling: () => ({ isPro: mockIsPro, purchaseOnRecord: mockPurchase, unknown: mockUnknown, reading: mockReading, reload: mockReload, packages: [], isLoading: false, purchasePackage: jest.fn(), restorePurchases: jest.fn() }),
 }));
 
 const mockCalls: string[] = [];
@@ -139,6 +140,16 @@ describe('account deletion: a running Play subscription, and the local chat hist
     }
     // the account can be deleted all the same
     expect(has(c, 'delete-account-open')).toBe(true);
+  });
+
+  it('the subscription is still being read: no offer and no claim, and nothing to retry', async () => {
+    mockUnknown = true;
+    mockReading = true;
+    const c = await render();
+    mockReading = false;
+    expect(c.root.findAll((n) => n.props.testID === 'settings-pro-entry')[0].props.description).toBeUndefined();
+    expect([has(c, 'settings-tier-retry'), has(c, 'delete-account-tier-retry')]).toEqual([false, false]);
+    expect(byLabel(c, MANAGE_SUBSCRIPTION_LABEL)).toBeDefined();
   });
 
   it('free account: no warning, no subscription button', async () => {

@@ -82,6 +82,9 @@ describe('FollowedGrantsScreen (round 11-21 #5)', () => {
     expect(strings(tree)).toContain(followedCountLine(3, false));
     expect(followedCountLine(3, false)).toBe('3 / 3 követett pályázat (ingyenes fiók)');
     expect(followedCountLine(5, true)).toBe('5 követett pályázat');
+    // not known whether the account is Pro: it is not called free, and no limit is said
+    (useBilling as jest.Mock).mockReturnValue({ isPro: false, unknown: true });
+    expect(strings(await render()).filter((s) => s.includes('követett pályázat'))).toEqual(['3 követett pályázat']);
   });
 
   it("today's grant row wins: a moved deadline and a closing at the source show", async () => {

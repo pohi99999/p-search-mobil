@@ -2,9 +2,10 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Platform, Alert } from 'react-native';
 import Purchases from 'react-native-purchases';
-import { BillingProvider, RETRY_AFTER_MS, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
+import { ANSWER_WITHIN_MS, BillingProvider, RETRY_AFTER_MS, useBilling, chooseSubscriptionOption, isTrialActive } from './BillingContext';
 import { logger } from '../utils/logger';
 import { isPurchasesError } from '../utils/error';
+import { supabase } from '../lib/supabase';
 
 let mockEnv = {
   API_KEY_ANDROID: 'test-android-key',
@@ -62,13 +63,16 @@ const mockRpc = jest.fn();
 let mockHeld: Record<string, (v: unknown) => void> = {};
 let mockHoldIds: Set<string> = new Set();
 let mockAuthCallback: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
+// Every listener there is now, as the real client calls them (mockAuthCallback is the last one alone).
+const mockAuthCallbacks = new Set<NonNullable<typeof mockAuthCallback>>();
 jest.mock('../lib/supabase', () => ({
   supabase: {
     auth: {
       getSession: jest.fn(() => Promise.resolve({ data: { session: mockSession } })),
       onAuthStateChange: jest.fn((cb) => {
         mockAuthCallback = cb;
-        return { data: { subscription: { unsubscribe: jest.fn() } } };
+        mockAuthCallbacks.add(cb);
+        return { data: { subscription: { unsubscribe: () => mockAuthCallbacks.delete(cb) } } };
       }),
     },
     from: jest.fn((table: string) => ({
@@ -110,6 +114,7 @@ describe('BillingContext', () => {
     mockTierError = null;
     mockTierQueries.length = 0;
     mockAuthCallback = null;
+    mockAuthCallbacks.clear();
     mockHeld = {};
     mockHoldIds = new Set();
     mockTrials = {};
@@ -280,12 +285,12 @@ describe('BillingContext', () => {
       expect(getContext().isPro).toBe(true);
     });
 
-    it('the phone does not take the purchase from the server tier: Android stays on RevenueCat even when the row says pro (it reads the row only for the trial)', async () => {
+    it('the phone takes the purchase from the server tier too: the row says pro, and RevenueCat knows of none (2027-01-01)', async () => {
       Platform.OS = 'android';
       mockSession = { user: { id: 'paid-user' } };
       mockTiers = { 'paid-user': 'pro' };
       const { getContext } = await renderProvider();
-      expect(getContext().isPro).toBe(false);
+      expect([getContext().isPro, getContext().subscribed, getContext().trial.available]).toEqual([true, true, false]);
       expect(mockTierQueries).toEqual(['profiles.subscription_tier, trial_started_at, trial_ends_at id=paid-user']);
       expect(Purchases.configure).toHaveBeenCalled();
     });
@@ -621,11 +626,12 @@ describe('BillingContext', () => {
         expect(state((await renderProvider()).getContext())).toEqual([true, false, false, false, false]);
       });
 
-      it('while the first read is on its way it is loading, not unknown', async () => {
+      it('while the first read is on its way it is unknown too, with nothing to retry', async () => {
         mockTierError = null;
         mockHoldIds = new Set(['paid-user']);
         const { getContext } = await renderProvider();
-        expect(state(getContext())).toEqual([false, false, false, false, true]);
+        expect(state(getContext())).toEqual([true, false, false, false, true]);
+        expect(getContext().reading).toBe(true);
         await act(async () => { mockHeld['paid-user'](null); });
         expect(state(getContext())).toEqual([false, true, true, false, false]);
       });
@@ -699,9 +705,9 @@ describe('BillingContext', () => {
       expect(await read('web', 'trial-user')).toEqual([true, false, false]);
       expect(await read('web', 'paid-trial')).toEqual([true, true, true]);
       expect(await read('android', 'trial-user')).toEqual([true, false, false]);
-      // the phone, RevenueCat did not answer: `subscribed` misses the purchase, the server's mirror has it
+      // the phone, RevenueCat did not answer: the server's mirror has the purchase
       (Purchases.getCustomerInfo as jest.Mock).mockRejectedValueOnce(new Error('offline'));
-      expect(await read('android', 'paid-trial')).toEqual([true, false, true]);
+      expect(await read('android', 'paid-trial')).toEqual([true, true, true]);
       // the store has it, the server's mirror does not yet (the webhook is late)
       (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
       expect(await read('android', 'trial-user')).toEqual([true, true, true]);
@@ -717,8 +723,270 @@ describe('BillingContext', () => {
       };
       expect(await read('web')).toEqual([true, true, true]);
       (Purchases.getCustomerInfo as jest.Mock).mockRejectedValueOnce(new Error('offline'));
-      // isPro is false here (no trial, the store is silent), yet the purchase is on record: the delete card must warn
-      expect(await read('android')).toEqual([false, false, true]);
+      expect(await read('android')).toEqual([true, true, true]);
+    });
+
+    // 2027-01-01 (Ellenőr 15591): while RevenueCat did not answer, a paying user on Android was offered the trial and Pro,
+    // and was shown ads; and so was everybody signing in, until their row was read.
+    describe('the phone has two sources: either says Pro, and it is Pro; one is silent and the other says no, and it is not known', () => {
+      const PRO = { entitlements: { active: { pro: {} } } };
+      const state = (c: any) => [c.isPro, c.unknown, c.reading, c.trial.available];
+      const YES = [true, false, false, false];
+      const NO = [false, false, false, true];
+      const NOT_KNOWN = [false, true, false, false];
+      const READING = [false, true, true, false];
+      const storeFails = (times = 1) => { for (let i = 0; i < times; i++) (Purchases.getCustomerInfo as jest.Mock).mockRejectedValueOnce(new Error('offline')); };
+      const signIn = (id: string) => act(async () => { for (const cb of mockAuthCallbacks) cb('SIGNED_IN', { user: { id } }); });
+      const signOut = () => act(async () => { for (const cb of mockAuthCallbacks) cb('SIGNED_OUT', null); });
+      beforeEach(() => {
+        Platform.OS = 'android';
+        mockSession = { user: { id: 'u' } };
+        mockTiers = { u: 'free' };
+      });
+
+      it('every pair of answers', async () => {
+        const answers = { pro: () => (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce(PRO), free: () => undefined, fails: () => storeFails() };
+        const expected = {
+          pro: { pro: YES, free: YES, fails: YES },
+          free: { pro: YES, free: NO, fails: NOT_KNOWN },
+          fails: { pro: YES, free: NOT_KNOWN, fails: NOT_KNOWN },
+        };
+        for (const row of ['pro', 'free', 'fails'] as const)
+          for (const store of ['pro', 'free', 'fails'] as const) {
+            mockTiers = { u: row === 'pro' ? 'pro' : 'free' };
+            mockTierError = row === 'fails' ? { message: 'network down' } : null;
+            answers[store]();
+            const ctx = (await renderProvider()).getContext();
+            expect({ row, store, state: state(ctx) }).toEqual({ row, store, state: expected[row][store] });
+          }
+      });
+
+      it('the store answers later: asked again by itself, and by the button', async () => {
+        jest.useFakeTimers();
+        try {
+          storeFails(2);
+          const { getContext } = await renderProvider();
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+          await act(async () => { await jest.advanceTimersByTimeAsync(RETRY_AFTER_MS[0]); });
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+          await act(async () => { await jest.advanceTimersByTimeAsync(RETRY_AFTER_MS[1]); });
+          expect(state(getContext())).toEqual(NO);
+        } finally {
+          jest.useRealTimers();
+        }
+        storeFails();
+        const { getContext } = await renderProvider();
+        (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce(PRO);
+        await act(async () => { await getContext().reload(); });
+        expect(state(getContext())).toEqual(YES);
+      });
+
+      it('the store could not be started: the row is read all the same, and the button starts it again', async () => {
+        (Purchases.configure as jest.Mock).mockRejectedValueOnce(new Error('Setup failed'));
+        const { getContext } = await renderProvider();
+        expect(state(getContext())).toEqual(NOT_KNOWN);
+        await act(async () => { await getContext().reload(); });
+        expect(Purchases.configure).toHaveBeenCalledTimes(2);
+        expect(state(getContext())).toEqual(NO);
+      });
+
+      // Ellenőr 15617: a source that neither answers nor fails left the screen waiting, with no button and no retry.
+      describe('a source that says nothing', () => {
+        const silent = () => new Promise<never>(() => undefined);
+        const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+        beforeEach(() => { jest.useFakeTimers(); });
+        afterEach(() => { jest.useRealTimers(); });
+
+        it.each(['store', 'store sign-in', 'row'])('%s: waited for, then it counts as failed, and is asked again by itself', async (source) => {
+          if (source === 'store') (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(silent);
+          if (source === 'store sign-in') (Purchases.logIn as jest.Mock).mockImplementationOnce(silent);
+          if (source === 'row') mockHoldIds = new Set(['u']);
+          const { getContext } = await renderProvider();
+          expect(state(getContext())).toEqual(READING);
+          await pass(ANSWER_WITHIN_MS - 1);
+          expect(state(getContext())).toEqual(READING);
+          await pass(1);
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+          mockHoldIds = new Set();
+          await pass(RETRY_AFTER_MS[0]);
+          expect(state(getContext())).toEqual(NO);
+        });
+
+        it('the retries go on while it stays silent, and the button still asks after them', async () => {
+          mockHoldIds = new Set(['u']);
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          const reads = mockTierQueries.length;
+          for (const after of RETRY_AFTER_MS) await pass(after + ANSWER_WITHIN_MS);
+          expect(mockTierQueries).toHaveLength(reads + RETRY_AFTER_MS.length);
+          expect(state(getContext())).toEqual(NOT_KNOWN);
+          mockHoldIds = new Set();
+          await act(async () => { await getContext().reload(); });
+          expect(state(getContext())).toEqual(NO);
+        });
+
+        it('an answer that comes late still counts', async () => {
+          let answer: (v: unknown) => void = () => undefined;
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          await act(async () => { answer(PRO); });
+          expect(state(getContext())).toEqual(YES);
+          mockTiers = { u: 'pro' };
+          mockHoldIds = new Set(['u']);
+          const second = (await renderProvider()).getContext;
+          await pass(ANSWER_WITHIN_MS);
+          expect(state(second())).toEqual(NOT_KNOWN);
+          await act(async () => { mockHeld.u(null); });
+          expect(state(second())).toEqual(YES);
+        });
+
+        it('a paying user whose row goes silent on a later read stays Pro', async () => {
+          mockTiers = { u: 'pro' };
+          const { getContext } = await renderProvider();
+          mockHoldIds = new Set(['u']);
+          await signIn('u');
+          await pass(ANSWER_WITHIN_MS);
+          expect(state(getContext())).toEqual(YES);
+        });
+
+        it('the packages: the paywall does not say "loading" for ever', async () => {
+          (Purchases.getOfferings as jest.Mock).mockImplementationOnce(silent);
+          const { getContext } = await renderProvider();
+          expect(getContext().isLoading).toBe(true);
+          await pass(ANSWER_WITHIN_MS);
+          expect(getContext().isLoading).toBe(false);
+        });
+      });
+
+      // Ellenőr 15617: the seq check of the store's answers was in the code, but no test held it.
+      it('the store answers late about the user before: it is not the next one\'s purchase', async () => {
+        mockTiers = { u: 'free', other: 'free' };
+        let answer: (v: unknown) => void = () => undefined;
+        (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        const { getContext } = await renderProvider();
+        await signIn('other');
+        await act(async () => { answer(PRO); });
+        expect(state(getContext())).toEqual(NO);
+      });
+
+      it('the store starts only on the retry: the packages are read then, and not a second time', async () => {
+        const packages = [{ identifier: 'm' }];
+        (Purchases.configure as jest.Mock).mockRejectedValueOnce(new Error('Setup failed'));
+        (Purchases.getOfferings as jest.Mock).mockResolvedValue({ current: { availablePackages: packages } });
+        try {
+          const { getContext } = await renderProvider();
+          expect(getContext().packages).toEqual([]);
+          await act(async () => { await getContext().reload(); });
+          expect(getContext().packages).toEqual(packages);
+          await act(async () => { await getContext().reload(); });
+          expect(Purchases.getOfferings).toHaveBeenCalledTimes(1);
+        } finally {
+          (Purchases.getOfferings as jest.Mock).mockResolvedValue({ current: null });
+        }
+      });
+
+      it('a build without the store\'s key has one source, the row', async () => {
+        mockEnv.API_KEY_ANDROID = 'PLACEHOLDER_KEY';
+        expect(state((await renderProvider()).getContext())).toEqual(NO);
+        mockTiers = { u: 'pro' };
+        expect(state((await renderProvider()).getContext())).toEqual(YES);
+      });
+
+      it('signing in: not free until both have answered, and nothing of the account before', async () => {
+        mockSession = null;
+        mockTiers = { u: 'free', paid: 'pro' };
+        const { getContext } = await renderProvider();
+        expect([getContext().isPro, getContext().unknown]).toEqual([false, false]);
+        mockHoldIds = new Set(['u']);
+        await signIn('u');
+        expect(state(getContext())).toEqual(READING);
+        await act(async () => { mockHeld.u(null); });
+        expect(state(getContext())).toEqual(NO);
+        mockHoldIds = new Set();
+        let answer: (v: unknown) => void = () => undefined;
+        (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+        await signOut();
+        await signIn('u');
+        expect(state(getContext())).toEqual(READING);
+        await act(async () => { answer(PRO); });
+        expect(state(getContext())).toEqual(YES);
+        // the purchase of the one before is not the next user's, and not while they are asked about either
+        mockHoldIds = new Set(['other']);
+        await signIn('other');
+        expect(state(getContext())).toEqual(READING);
+        await act(async () => { mockHeld.other(null); });
+        expect(state(getContext())).toEqual(NO);
+      });
+
+      it('the store was not told who signed in: its answer is about somebody else', async () => {
+        mockSession = null;
+        const { getContext } = await renderProvider();
+        await signOut();
+        (Purchases.logIn as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+        (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce(PRO);
+        await signIn('u');
+        expect(state(getContext())).toEqual(NOT_KNOWN);
+      });
+
+      it('the store\'s own notice counts once it knows who signed in, not before', async () => {
+        mockSession = null;
+        let notice: (info: unknown) => void = () => undefined;
+        (Purchases.addCustomerInfoUpdateListener as jest.Mock).mockImplementation((cb) => { notice = cb; });
+        const { getContext } = await renderProvider();
+        await signOut();
+        let named: (v?: unknown) => void = () => undefined;
+        (Purchases.logIn as jest.Mock).mockImplementationOnce(() => new Promise((r) => { named = r; }));
+        await signIn('u');
+        for (const info of [PRO, { entitlements: { active: {} } }]) {
+          await act(async () => { notice(info); });
+          expect(state(getContext())).toEqual(READING);
+        }
+        await act(async () => { named(); });
+        expect(state(getContext())).toEqual(NO);
+        await act(async () => { notice(PRO); });
+        expect(state(getContext())).toEqual(YES);
+      });
+
+      it('before the session is read nothing is known on any platform; without a session nobody is asked about', async () => {
+        for (const os of ['web', 'android'] as const) {
+          Platform.OS = os;
+          let session: (v: unknown) => void = () => undefined;
+          (supabase.auth.getSession as jest.Mock).mockImplementationOnce(() => new Promise((r) => { session = r; }));
+          const { getContext } = await renderProvider();
+          expect(state(getContext())).toEqual(READING);
+          await act(async () => { session({ data: { session: null } }); });
+          expect(state(getContext())).toEqual([false, false, false, false]);
+        }
+        // the session cannot be read: as signed out, not waiting for ever
+        (supabase.auth.getSession as jest.Mock).mockRejectedValueOnce(new Error('storage'));
+        expect(state((await renderProvider()).getContext())).toEqual([false, false, false, false]);
+      });
+
+      it('started without a network: the purchase the store remembers counts, its "no purchase" does not', async () => {
+        (Purchases.logIn as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+        (Purchases.getCustomerInfo as jest.Mock).mockResolvedValueOnce(PRO);
+        expect(state((await renderProvider()).getContext())).toEqual(YES);
+        (Purchases.logIn as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+        expect(state((await renderProvider()).getContext())).toEqual(NOT_KNOWN);
+      });
+
+      it('the same user asked about again, and the store fails: what was known stays', async () => {
+        const { getContext } = await renderProvider();
+        expect(state(getContext())).toEqual(NO);
+        storeFails();
+        await signIn('u');
+        expect(state(getContext())).toEqual(NO);
+      });
+
+      it('restore tells of a purchase only the server knows', async () => {
+        mockTiers = { u: 'pro' };
+        const { getContext } = await renderProvider();
+        (Purchases.restorePurchases as jest.Mock).mockResolvedValueOnce({ entitlements: { active: {} } });
+        let result: unknown;
+        await act(async () => { result = await getContext().restorePurchases(); });
+        expect(result).toEqual({ isPro: true });
+      });
     });
 
     it('until the server row has answered, nothing is on record', async () => {
