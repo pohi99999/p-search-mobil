@@ -69,6 +69,21 @@ interface BillingContextType {
 /** The waits before the sources are asked again by themselves after a failed read. Then only the screens' own button does. */
 export const RETRY_AFTER_MS = [3_000, 15_000, 60_000];
 
+/**
+ * A source that says nothing for this long counts as one that failed, so the retry and its button come (Ellenőr 15617:
+ * neither the Supabase client nor Android's HTTP has a limit of its own, and the screens only waited). An answer that
+ * comes later still counts, unless a newer question was asked since.
+ */
+export const ANSWER_WITHIN_MS = 15_000;
+
+function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer in ${ANSWER_WITHIN_MS} ms`)), ANSWER_WITHIN_MS);
+  });
+  return Promise.race([answer, limit]).finally(() => clearTimeout(timer));
+}
+
 const NO_TRIAL: TrialState = { active: false, endsAt: null, available: false, introOfferEligible: true };
 
 const BillingContext = createContext<BillingContextType>({
@@ -238,13 +253,20 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setServerFailed(false);
     }
     setUser(id);
-    const read = await readServerEntitlement(id);
-    if (seq !== serverReadSeq.current) return false;
-    const next = read ?? serverRef.current;
-    serverRef.current = next;
-    setServer(next);
-    setServerFailed(next === null);
-    return proNow();
+    const take = (read: ServerEntitlement | null): boolean => {
+      if (seq !== serverReadSeq.current) return false;
+      const next = read ?? serverRef.current;
+      serverRef.current = next;
+      setServer(next);
+      setServerFailed(next === null);
+      return proNow();
+    };
+    try {
+      return await inTime(readServerEntitlement(id).then(take));
+    } catch (e) {
+      logger.warn('Reading the subscription tier failed:', getErrorMessage(e));
+      return take(null);
+    }
   };
 
   /**
@@ -264,7 +286,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setStorePro(false);
       setStoreRead('reading');
     }
-    try {
+    const ask = async (): Promise<void> => {
       if (userId !== null) {
         try {
           await Purchases.logIn(userId);
@@ -277,9 +299,27 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (seq !== storeReadSeq.current) return;
       if (!aboutThisUser(hasPro(customerInfo))) throw new Error('the store does not know who signed in');
       checkProStatus(customerInfo);
+    };
+    try {
+      await inTime(ask());
     } catch (e) {
       logger.warn('Reading the purchases from the store failed:', getErrorMessage(e));
       if (seq === storeReadSeq.current) setStoreRead((was) => (was === 'known' ? was : 'failed'));
+    }
+  };
+
+  /** The packages to buy, until they have been read once. */
+  const havePackages = useRef(false);
+  const readPackages = async (): Promise<void> => {
+    if (havePackages.current) return;
+    try {
+      await inTime(Purchases.getOfferings().then((offerings) => {
+        if (!offerings.current || offerings.current.availablePackages.length === 0) return;
+        havePackages.current = true;
+        setPackages(offerings.current.availablePackages);
+      }));
+    } catch (e) {
+      logger.warn('Reading the packages from the store failed:', getErrorMessage(e));
     }
   };
 
@@ -304,7 +344,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const failed = unknown && !reading;
   const reload = async () => {
     const userId = serverUser.current;
-    await Promise.all([loadServer(userId), openStore().then((on) => (on ? readStore(userId) : undefined))]);
+    await Promise.all([loadServer(userId), openStore().then((on) => (on ? Promise.all([readStore(userId), readPackages()]) : undefined))]);
   };
   const retries = useRef(0);
   useEffect(() => {
@@ -349,14 +389,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (store) {
         // Somebody may have signed in or out while the row was read: then the listener below has asked about them.
         if (storeUser.current === undefined) await readStore(serverUser.current);
-        try {
-          const offerings = await Purchases.getOfferings();
-          if (offerings.current && offerings.current.availablePackages.length !== 0) {
-            setPackages(offerings.current.availablePackages);
-          }
-        } catch (e) {
-          logger.warn('Reading the packages from the store failed:', getErrorMessage(e));
-        }
+        await readPackages();
       }
       setIsLoading(false);
     };
