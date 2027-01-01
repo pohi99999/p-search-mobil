@@ -8,8 +8,12 @@ describe('who a call is for, from the items of the source', () => {
     ['középvállalkozás, kisvállalkozás', 'Kis- és középvállalkozás'],
     ['Mikrovállalkozás, kisvállalkozás', 'Mikro- és kisvállalkozás'],
     ['vállalkozás', 'Vállalkozás'],
-    // only a private person's micro company is named here: that is not every micro company
-    ['középvállalkozás, egyéb vállalkozás, kisvállalkozás, mikrovállalkozás természetes személy, vállalkozás', 'Kis- és középvállalkozás, mikrovállalkozás (természetes személy), egyéb vállalkozás'],
+    // the source's second name for the smallest size; it is no private person, and with the first name it is said once
+    ['középvállalkozás, egyéb vállalkozás, kisvállalkozás, mikrovállalkozás természetes személy, vállalkozás', 'Mikro-, kis- és középvállalkozás, egyéb vállalkozás'],
+    ['középvállalkozás, egyéb vállalkozás, Mikrovállalkozás, kisvállalkozás, mikrovállalkozás természetes személy, vállalkozás', 'Mikro-, kis- és középvállalkozás, egyéb vállalkozás'],
+    ['középvállalkozás, kisvállalkozás, mikrovállalkozás természetes személy', 'Mikro-, kis- és középvállalkozás'],
+    // the source's item for private persons is another one, and stays
+    ['kisvállalkozás, mikrovállalkozás természetes személy, belföldi természetes személy', 'Mikro- és kisvállalkozás, belföldi természetes személy'],
     // the bare word means the companies the sizes do not name; it is not dropped
     ['középvállalkozás, Mikrovállalkozás, kisvállalkozás, vállalkozás', 'Mikro-, kis- és középvállalkozás, egyéb vállalkozás'],
     ['non-profit szervezet államháztartáson belül', 'Non-profit szervezet államháztartáson belül'],
