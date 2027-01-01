@@ -53,8 +53,18 @@ describe('grantShareText: a loan says that it is paid back', () => {
     expect(text({ grant_type: 'hitel', amount_min: null, amount_max: null })[2]).toBe(LOAN_LINE);
   });
 
-  it.each(['Vissza nem térítendő támogatás (VNT)', 'Vissza nem térítendő és hitel', 'Pénzügyi eszköz – kockázati tőke', '', null])('%s: no such line', (grant_type) => {
-    expect(text({ grant_type: grant_type as string }).join(' ')).not.toMatch(/vissza kell/i);
+  // Péter, 2027-01-01: the label of the page, for an offer that is paid back in part or under another name.
+  it.each([
+    ['Vissza nem térítendő és hitel', 'Vegyes: támogatás és hitel'],
+    ['hitel és kockázati tőke', 'Vegyes: hitel és kockázati tőke'],
+    ['Visszatérítendő támogatás', 'Visszatérítendő támogatás'],
+  ])('%s: the label of the page under the amount', (grant_type, line) => {
+    expect(text({ grant_type }).slice(2)).toEqual(['Összeg: 30 000 000 Ft - 100 000 000 Ft', line, `Hivatalos kiírás: ${URL}`, 'A hivatalos kiírás a mérvadó.']);
+    expect(text({ grant_type, amount_min: null, amount_max: null })[2]).toBe(line);
+  });
+
+  it.each(['Vissza nem térítendő támogatás (VNT)', 'támogatás', 'Nem visszatérítendő támogatás', 'Pénzügyi eszköz – kockázati tőke', 'Egyéb', '', null])('%s: the text is as it was', (grant_type) => {
+    expect(text({ grant_type: grant_type as string })).toEqual(text());
   });
 });
 
