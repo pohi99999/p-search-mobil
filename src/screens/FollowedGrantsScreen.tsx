@@ -18,6 +18,7 @@ import type { FollowedGrantsScreenProps } from '../types/navigation';
 import { BRAND_BLUE } from '../config/brand';
 import { TAB_PAGE_HEADINGS } from '../config/screenTitles';
 import { tokens } from '../config/tokens';
+import { TITLE_LINES } from '../components/MatchCard';
 import { MENU_PAGE_HEADER, PAGE_HEADER } from '../components/SideMenu';
 import { useLayoutMode } from '../lib/layoutMode';
 
@@ -123,7 +124,7 @@ export function FollowedGrantsScreen({ navigation }: FollowedGrantsScreenProps) 
             testID="followed-open"
           >
             <View>
-              <Text variant="titleMedium" numberOfLines={3} style={styles.title}>
+              <Text variant="titleMedium" numberOfLines={TITLE_LINES} style={styles.title}>
                 {title}
               </Text>
               <Text variant="labelLarge" style={[styles.deadline, deadlineStyles[closed ? 'expired' : deadline.tone]]} testID="followed-deadline">

@@ -985,7 +985,7 @@ describe('useHomeData', () => {
       const setProfile = context(null);
       const { result, rerender } = renderHook(() => useHomeData(mockNavigation));
       await waitFor(() => expect(listed(result)).toEqual(['other', 'k510']));
-      expect(result.current.matches[1].exclusion_reason).toMatch(/^Kizáró ok: a megvalósítás helye .+Zala\)$/);
+      expect(result.current.matches[1].exclusion_reason).toBe('Kizáró ok: a megvalósítás helye');
       expect(setProfile).toHaveBeenCalledWith(company('Zala'));
 
       const reads = (supabase.from as jest.Mock).mock.calls.length;

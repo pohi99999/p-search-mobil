@@ -147,9 +147,10 @@ describe('the timeline card', () => {
     expect(render({ rank: 1 }).t.root.findAll((n) => n.props.testID === 'feedback-useful-m1').length).toBeGreaterThan(0);
   });
 
-  it('the title may take three lines; the reasoning is on the details, not on the list', () => {
+  // Calls that differ only at the end of a long title looked the same at three lines (2027-01-01).
+  it('the title may take six lines; the reasoning is on the details, not on the list', () => {
     const { t } = render();
-    expect(host(t, 'match-title')[0].props.numberOfLines).toBe(3);
+    expect(host(t, 'match-title')[0].props.numberOfLines).toBe(6);
     expect(t.root.findAll((n) => typeof n.type === 'string' && textOf(n) === 'Indoklás')).toHaveLength(0);
   });
 });
@@ -334,7 +335,7 @@ it('round 12-10 (C1): a call that opens later shows the opening day on the card 
 });
 
 describe('round 12-10 (C3): a match without a percentage', () => {
-  const REASON = 'Kizáró ok: éves árbevétel (a kiírásban: legalább 3 000 000 Ft, a profilodban: 1 000 000 Ft)';
+  const REASON = 'Kizáró ok: éves árbevétel, saját tőke';
 
   it('a surely excluded grant says why, on the card and in its spoken name, and shows no percentage', () => {
     const { t } = render({ item: match({ exclusion_reason: REASON }) });

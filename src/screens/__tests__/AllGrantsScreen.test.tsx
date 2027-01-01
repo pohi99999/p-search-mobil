@@ -388,6 +388,9 @@ describe('the details of a call from the full list', () => {
     expect(button('grant-detail-source')).toBeDefined();
     expect(button('follow-button')).toBeDefined();
     expect(ways()).toEqual([]);
+    // the page says the call is not among the results: the way on is a new search
+    await press('grant-detail-new-search');
+    expect(navigation.popTo).toHaveBeenCalledWith('Home', { search: 'idle' });
     expect(texts()).not.toContain('%');
     expect(texts()).not.toContain('Hasznos volt?');
     expect(texts()).not.toContain('Készülj fel a beadásra');
