@@ -73,6 +73,8 @@ const CODE = /(?<![\p{L}\d])\p{Lu}{3,}[\p{L}_]*(?:[\s-]+Plusz)?[\s-]*\d[\d./A-Z-
 const DATE = new RegExp(String.raw`(?:(\d{4})\s*[.-]\s*)?(?:(\d{1,2})\s*[.-]\s*(\d{1,2})(?=\.|-[aáeéi]|\s*$|\s+\d{1,2}:)|(${MONTH})\p{L}*(?:\s+(\d{1,2})(?!\d))?)`, 'giu');
 /** The plan's own parts and names with a number in them: "Az 5. lépésben", "Ipar 4.0", "24/7", "3D nyomtató". */
 const NO_FIGURE = /(?<!\d)\d{1,2}\.\s*(?=(?:lépés|szakasz|fázis|ütem|feladat))|(?:ipar|industry)\s+4\.0|24\/7|(?<![\p{L}\d])[23]D(?!\p{L})/giu;
+/** How often, and no length, unless a word of time follows: "negyedéves beszámoló", but "féléves futamidő". */
+const HOW_OFTEN = /(?<!\p{L})(?:negyed|fél)éves(?!\p{L})(?!\s+(?:\p{L}+\s+)?(?:futam|idő|időszak|időtartam|határid|projekt|megvalósítás|fenntartás|türelmi|program|ütem|szakasz|haladék|moratórium))/giu;
 const TIME = /(?<!\d)\d{1,2}:\d{2}(?!\d)/g;
 /** 7 500 000 | 7.500.000 | 2,5 | 75 */
 const NUMBER = /(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f.]\d{3})+(?!\d)|\d+(?:[.,]\d+)?/g;
@@ -85,8 +87,10 @@ const SPELT_ENDED = new RegExp(String.raw`(?<!\p{L})(?:${Object.keys(ENDED).join
 const SPELT_RANGE = new RegExp(String.raw`^\s*(?:[-–]|vagy)\s*(?:${NUMBER_WORD})(?!\p{L})`, 'iu');
 /** "a hét első napján": a week, not seven. */
 const THE_WEEK = /(?<!\p{L})(?:az?|e|jövő|múlt|minden|egész|egy)\s+$/iu;
-/** In a sentence about offers a number with none of these after it counts the offers, or who gives them. */
-const OWN_PARTS = new RegExp(String.raw`^\s+(?:${BETWEEN}\s+)?(?:rész|lépés|szempont|szakasz|fázis|ütem|oszlop|pont|dolog|dolgo)`, 'iu');
+/** "két részből áll", "két oldalról": the ending of FROM, but nobody is asked. */
+const NOBODY = /^\s+(?:rész|oldal)/iu;
+/** "küldd el két helyre", "két beszállítónak": who the offers are asked from, in another case than FROM reads. */
+const PLACES = new RegExp(String.raw`^\s+(?:${BETWEEN}\s+){0,2}?hely(?:re|en|et|ről)?(?!\p{L})`, 'iu');
 /** "a támogatás egyharmada", "a költségek fele" */
 const SHARE = /(?<!\p{L})(?:(fel)(?:e|ét|ére|éig|ével)|(?:(egy|két|három|négy)(harmad|negyed|ötöd|tized)\p{L}{0,3}|(harmad|negyed|ötöd|tized)(?:a|e|át|ét|ára|ére|áig|éig)))(?!\p{L})/giu;
 const SHARE_OF: Record<string, number> = { harmad: 3, negyed: 4, ötöd: 5, tized: 10 };
@@ -116,7 +120,7 @@ const blank = (text: string, re: RegExp, seen?: (m: RegExpMatchArray) => void): 
 /** Every figure of a line. `keys`: all of them have to be given. */
 function figuresOf(line: string): Figure[] {
   const out: Figure[] = [];
-  let text = blank(blank(line, CODE), NO_FIGURE);
+  let text = blank(blank(blank(line, CODE), NO_FIGURE), HOW_OFTEN);
   text = blank(text, QUARTER, (m) => {
     const which = m[1]?.toLocaleLowerCase('hu').replace('.', '');
     out.push({ keys: [which ? `quarter:${QUARTER_NO[which] ?? Number(which)}` : 'hónap3'], at: m.index!, end: m.index! + m[0].length });
@@ -141,15 +145,16 @@ function figuresOf(line: string): Figure[] {
     add(Number(grouped ? m[0].replace(/\D/g, '') : m[0].replace(',', '.')), m.index, m.index + m[0].length);
   }
   // Spelt out, a number is a figure only with its unit: "két részből áll" says nothing about the call. Where the sentence is
-  // about offers, a number on its own counts too: "két helyről kérj ajánlatot", "az ajánlatok száma legalább kettő legyen".
+  // about offers, one that counts them or who is asked counts too: "két helyről kérj ajánlatot", "az ajánlatok száma legalább
+  // kettő legyen". Any other ("a két fél írja alá") is no claim: taking those out cost whole ordinary sentences (Ellenőr 15845).
   for (const m of text.matchAll(SPELT)) {
     const end = m.index + m[0].length, after = text.slice(end), word = m[0].toLocaleLowerCase('hu');
     if (word === 'hét' && THE_WEEK.test(text.slice(0, m.index))) continue;
     const unit = unitOf(after) || unitOf(after.replace(SPELT_RANGE, '')) || (MULTIPLIER.some(([re]) => re.test(after)) ? '?' : '');
     if (unit) add(wordValue(word), m.index, end);
-    else if (!['hat', 'hét', 'egy', 'fél'].includes(word) && !OWN_PARTS.test(after) && /ajánlat/iu.test(around(text, m.index))) {
-      const of = offerUnit(text, m.index, end) || (word === 'kettő' ? 'ajánlat' : '');
-      out.push({ keys: [`${of}${wordValue(word)}`], at: m.index, end });
+    else if (!['egy', 'fél'].includes(word) && !NOBODY.test(after) && /ajánlat/iu.test(around(text, m.index))) {
+      const of = offerUnit(text, m.index, end) || (word === 'kettő' ? 'ajánlat' : '') || (PLACES.test(after) ? 'szállító' : '');
+      if (of) out.push({ keys: [`${of}${wordValue(word)}`], at: m.index, end });
     }
   }
   for (const m of text.matchAll(SPELT_ENDED)) {
