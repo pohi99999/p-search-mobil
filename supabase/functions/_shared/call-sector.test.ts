@@ -20,6 +20,13 @@ Deno.test('the sector comes from the programme, or from the words of the call; o
   ]) assertEquals(sectorOf(g), null, JSON.stringify(g));
 });
 
+Deno.test('a sector the call only excludes is not its sector', () => {
+  for (const description of ['A halászat és az akvakultúra nem támogatható.', 'Kizárt tevékenységek:\n- mezőgazdaság\n- halászat\nA cél a fejlesztés.', 'Minden ágazat, kivéve a halászat.', 'Nem nyújtható támogatás halászati tevékenységre.']) {
+    assertEquals(sectorOf({ source_url: null, title: 'Gépbeszerzés', description }), null, description);
+  }
+  assertEquals(sectorOf({ source_url: null, title: 'Halászat fejlesztése', description: 'A halászat támogatása. Az élelmiszer-kiskereskedelem nem támogatható.' }), FISH);
+});
+
 Deno.test('the notice leaves the check to the user, claims nothing and says "te"', () => {
   for (const s of [FISH, null]) {
     const t = sectorNotice(s);

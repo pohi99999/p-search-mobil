@@ -26,6 +26,9 @@ const WORDS: readonly [RegExp, string][] = [
   [/(?<!\p{L})IKT[\s-]+szektor/iu, 'információs és kommunikációs technológia (IKT)'],
 ];
 
+/** "A halászat nem támogatható", "Kizárt ágazatok: ...": such a sentence (with its list) names whom the call is NOT for. */
+const EXCLUDES = /(?<!\p{L})nem\s+(?:\p{L}+\s+)?(?:támogat|pályáz|igényel|nyújthat|jogosult|finanszíroz|vehet|részesül|számolhat)|kizár|kivéve|kivétel/iu;
+
 export interface SectorFields {
   source_url?: string | null;
   title?: string | null;
@@ -39,7 +42,8 @@ export function sectorOf(g: SectorFields): string | null {
   const programme = code?.match(/^([A-Z]+)_PLUSZ-/)?.[1];
   if (programme && Object.hasOwn(PROGRAMME, programme)) return PROGRAMME[programme];
   const text = `${g.title ?? ''}\n${g.description ?? ''}`;
-  return WORDS.find(([re]) => re.test(text))?.[1] ?? null;
+  const sentences = text.split(/(?<=[.!?;])\s+(?=\p{Lu})|\n(?!\s*[-*•–])/u).filter((s) => !EXCLUDES.test(s));
+  return WORDS.find(([re]) => sentences.some((s) => re.test(s)))?.[1] ?? null;
 }
 
 /**
