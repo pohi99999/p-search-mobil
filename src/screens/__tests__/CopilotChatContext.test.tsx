@@ -18,6 +18,7 @@ import { logger } from '../../utils/logger';
 import { contrastRatio } from '../../test-utils/contrast';
 import { tokens } from '../../config/tokens';
 
+jest.mock('react-native-safe-area-context', () => ({ ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 0, bottom: 48, left: 0, right: 0 }) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn().mockResolvedValue(undefined) }));
 const mockBilling = { isPro: false, isLoading: false };
 jest.mock('../../context/BillingContext', () => ({ useBilling: () => mockBilling }));
@@ -47,6 +48,12 @@ async function open() {
   const question = (q: string) => tree.root.findAll((n) => n.props.accessibilityLabel === `Kérdés küldése: ${q}` && typeof n.props.onPress === 'function')[0];
   return { tree, texts, byId, question, navigate: props.navigation.navigate as jest.Mock };
 }
+
+// The app draws under the phone's navigation buttons (edge to edge): the input must not stand behind them.
+it('the input stands above the navigation buttons', async () => {
+  const { byId } = await open();
+  expect(StyleSheet.flatten(byId('copilot-input-bar')[0].props.style).paddingBottom).toBe(8 + 48);
+});
 
 describe('the Copilot says what it is about (A5)', () => {
   // Ellenőr's walkthrough, 12-24: "Holnap újra kérdezhetsz" had no way to the Pro, which has no daily limit.

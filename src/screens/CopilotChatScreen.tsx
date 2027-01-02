@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text, IconButton } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBilling } from '../context/BillingContext';
 import { useProfile } from '../context/ProfileContext';
 import { useMatchGrant } from '../hooks/useMatchGrant';
@@ -15,6 +16,7 @@ import { tokens } from '../config/tokens';
 type Props = NativeStackScreenProps<RootStackParamList, 'CopilotChat'>;
 
 export function CopilotChatScreen({ route, navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const { profile } = useProfile();
   const { isPro, isLoading, unknown } = useBilling();
   const matchId = storedMatchId(route?.params?.matchId) ?? null;
@@ -48,7 +50,7 @@ export function CopilotChatScreen({ route, navigation }: Props) {
         </View>
       </View>
 
-      <CopilotPanel matchId={matchId} profileId={profile?.id} onAboutPro={isPro || isLoading || unknown ? undefined : () => navigation.navigate('Paywall')} />
+      <CopilotPanel matchId={matchId} profileId={profile?.id} bottomInset={insets.bottom} onAboutPro={isPro || isLoading || unknown ? undefined : () => navigation.navigate('Paywall')} />
     </KeyboardAvoidingView>
   );
 }

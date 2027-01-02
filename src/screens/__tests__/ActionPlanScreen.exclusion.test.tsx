@@ -2,6 +2,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import React, { useState as mockUseState } from 'react';
+import { StyleSheet } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActionPlanScreen } from '../ActionPlanScreen';
@@ -45,12 +46,12 @@ const company = (p: Partial<BusinessProfile>) => ({ id: 'b1', company_name: 'Min
 const ZALA = company({ project_county: 'Zala' });
 
 let tree: renderer.ReactTestRenderer;
-async function open(profile: BusinessProfile, matchId?: string) {
+async function open(profile: BusinessProfile, matchId?: string, bottom = 0) {
   mockStart = profile;
   const navigation = { navigate: jest.fn(), setParams: jest.fn() };
   await act(async () => {
     tree = renderer.create(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom } }}>
         <ActionPlanScreen navigation={navigation as unknown as ActionPlanScreenProps['navigation']} route={{ key: 'plan', name: 'ActionPlan', params: { matchId } }} />
       </SafeAreaProvider>,
     );
@@ -78,6 +79,12 @@ describe('a saved plan of a call that rules the company out', () => {
     expect(host('plan-exclusion', host('action-plan-p1')[0])).toHaveLength(1);
     const ids = tree.root.findAll((n) => typeof n.type === 'string' && ['action-plan-hero', 'plan-exclusion', 'action-plan-steps'].includes(n.props.testID)).map((n) => n.props.testID);
     expect(ids.slice(0, 3)).toEqual(['action-plan-hero', 'plan-exclusion', 'action-plan-steps']);
+  });
+
+  it('the last step stays above the phone\'s navigation buttons', async () => {
+    await open(ZALA, 'm1', 48);
+    const scroll = tree.root.findAll((n) => n.props.testID === 'action-plan-scroll' && n.props.contentContainerStyle)[0];
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBe(24 + 48);
   });
 
   it('a corrected value takes it away at once, and the save is confirmed', async () => {

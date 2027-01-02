@@ -260,7 +260,12 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         {grant?.title?.trim() ? <ShareGrantButton grant={grant} sourceUrl={sourceUrl} /> : null}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" testID="grant-detail-scroll">
+      {/* Without the bottom bar nothing else keeps the last line above the phone's navigation buttons. */}
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, onlyListed && !embedded && { paddingBottom: 16 + insets.bottom }]}
+        keyboardShouldPersistTaps="handled"
+        testID="grant-detail-scroll"
+      >
         <GrantHero
           title={grant?.title || 'Ismeretlen pályázat'}
           grantType={grant?.grant_type}

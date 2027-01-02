@@ -3,6 +3,7 @@ import renderer from 'react-test-renderer';
 import { CopilotChatScreen } from '../CopilotChatScreen';
 import { ProfileProvider } from '../../context/ProfileContext';
 
+jest.mock('react-native-safe-area-context', () => ({ ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
   setItem: jest.fn().mockResolvedValue(undefined),
