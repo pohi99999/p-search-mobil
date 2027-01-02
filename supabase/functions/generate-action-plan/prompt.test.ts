@@ -5,6 +5,6 @@ import { assert } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 // title + description lines that left the deadline and the amount out.
 Deno.test("the action-plan prompt takes the grant from planGrantSection, not from title and description alone", async () => {
   const src = await Deno.readTextFile(new URL("./index.ts", import.meta.url));
-  assert(/\$\{planGrantSection\(grantData\)\}/.test(src), "planGrantSection(grantData) is not in the prompt");
+  assert(/const grantSection = grantData \? planGrantSection\(grantData\) : '';/.test(src) && /\$\{grantSection\}/.test(src), "planGrantSection(grantData) is not in the prompt");
   assert(!/- Cím: \$\{grantData\.title\}/.test(src), "the old title-only grant line is back");
 });
