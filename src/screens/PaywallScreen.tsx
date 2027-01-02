@@ -201,6 +201,9 @@ export const PaywallScreen = () => {
 
         {billing.unknown && !billing.reading ? null : billing.reading || (isLoading && !purchasing) ? (
           <ActivityIndicator size="large" color={tokens.heading} style={styles.loader} />
+        ) : billing.packagesFailed ? (
+          // The store did not answer: not "a Pro csomag megvásárlása egyelőre nincs bekapcsolva".
+          <View style={styles.retry}><RetryButton onRetry={billing.reload} testID="paywall-packages-retry" /></View>
         ) : (
           <PaywallPackages
             packages={packages}
