@@ -10,6 +10,7 @@ import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSec
 import { addressesFormally, PLAN_TEGEZES_RULE, TEGEZES_REMINDER } from '../_shared/address.ts';
 import { actionPlanHint, callsItSupport, FUNDING_REMINDER, grantKind } from '../_shared/grant-kind.ts';
 import { answerPrompt, answerTask, grantAnswer, loadCallTexts, PLAN_ANSWER_RULE } from '../_shared/eligibility-answer.ts';
+import { sectorNotice, sectorRule, withNotice } from '../_shared/call-sector.ts';
 import { CLAIM_REMINDER, claimsEligibility, withoutClaims } from '../_shared/eligibility-claims.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 
@@ -168,6 +169,10 @@ export async function handler(req: Request): Promise<Response> {
         const eligibility = grantData ? grantAnswer(grantData, calls, businessData) : null;
         const kind = grantKind(grantData?.grant_type);
         const kindHint = grantData ? actionPlanHint(kind) : '';
+        const company = companyContext(businessData ?? {});
+        const grantSection = grantData ? planGrantSection(grantData) : '';
+        const check = eligibility ? answerPrompt(eligibility) : '';
+        const history = chat_history ? JSON.stringify(chat_history) : '';
 
         const systemPrompt = `Te egy Professzionális Pályázati és Digitalizációs Szakértő Copilot vagy.
 A feladatod egy strukturált, Markdown formátumú "Pályázati Akcióterv" generálása az alábbi adatok alapján.
@@ -177,12 +182,12 @@ Az akciótervnek tartalmaznia kell:
 3. Következő Lépések (Next Steps) - konkrét, cselekvésre ösztönző feladatok
 
 Cég adatai:
-${companyContext(businessData ?? {})}
+${company}
 
-${grantData ? `${planGrantSection(grantData)}\n` : ''}${eligibility ? `\n${answerPrompt(eligibility)}\n${PLAN_ANSWER_RULE}\n` : ''}${kindHint ? `\n${kindHint}\n` : ''}
+${grantSection ? `${grantSection}\n` : ''}${eligibility ? `\n${check}\n${PLAN_ANSWER_RULE}\n${sectorRule(eligibility.sector)}\n` : ''}${kindHint ? `\n${kindHint}\n` : ''}
 
 Eddigi beszélgetés előzményei (ha van):
-${chat_history ? JSON.stringify(chat_history) : 'Nincs előzmény'}
+${history || 'Nincs előzmény'}
 
 ${NO_MISSING_DATA_RULE}
 
@@ -212,12 +217,13 @@ Kérlek, generáld le az akciótervet magyar nyelven, Markdown formátumban. Ne 
         }
         // the ```markdown fence a model wraps the answer in is not part of the plan (card a815756f)
         const markdown = stripMarkdownFence(generatedMarkdown);
+        const text = withoutClaims(markdown, eligibility).text;
 
         return {
           match_id: matchItem?.id || null,
           title: grantTitle,
           grant_deadline: grantDeadlineDay(grantData?.deadline),
-          markdown: withoutClaims(markdown, eligibility).text,
+          markdown: eligibility ? withNotice(text, sectorNotice(eligibility.sector)) : text,
           // Only the "Következő lépések" section: title = the step, description = its sub-points (card a815756f). Read from
           // the whole text, so the sub-points of a step that is left out do not end up under another one.
           ...joinCheckSteps(
