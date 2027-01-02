@@ -2,6 +2,7 @@
 // (callTexts.json); the profiles are made up.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { CallText, EligibilityProfile } from './eligibility.ts';
+import { SECTOR_CONDITION, sectorNotice } from './call-sector.ts';
 import { answerLead, answerPrompt, answerTask, answerText, budapestDay, grantAnswer, loadCallTexts } from './eligibility-answer.ts';
 
 const CALLS = JSON.parse(await Deno.readTextFile(new URL('../../../src/lib/__tests__/fixtures/callTexts.json', import.meta.url))) as CallText[];
@@ -18,7 +19,7 @@ Deno.test('the live case: the revenue rules 2.1.3 out, and the model gets the th
   assertStringIncludes(p, '- éves árbevétel: a kiírásban legalább 42 857 143 Ft; a cégnél 5 000 000 Ft; KIZÁRÓ OK (Számított küszöb:');
   assertStringIncludes(p, '- létszám: a kiírásban legalább 3 fő; a cégnél 4 fő; ebben nem találtunk kizáró okot\n');
   assertStringIncludes(p, '- cégméret: a kiírásban mikro- vagy kisvállalkozás; nem tudjuk, hiányzik: a cégméret');
-  assertStringIncludes(p, '- Ezeket a feltételeket nem ellenőriztük: üzemi eredmény, saját tőke');
+  assertStringIncludes(p, `- Ezeket a feltételeket nem ellenőriztük: ${SECTOR_CONDITION}, üzemi eredmény, saját tőke`);
   assertStringIncludes(p, 'Ezt még nézd meg (a táblán kívüli feltételek):\n- A kért támogatás');
 });
 
@@ -37,9 +38,9 @@ Deno.test('the text for the user: the reason, its explanation, the open points a
 Deno.test('a call we have not read, and rules that could not be read: not checked, never "there is no condition"', () => {
   for (const a of [answer(SMALL, 'GINOP_PLUSZ-9.9.9-26'), grantAnswer({ source_url: null }, CALLS, SMALL, NOW), grantAnswer(grant('GINOP_PLUSZ-2.1.3-24'), null, SMALL, NOW)]) {
     assertEquals(a.verdict, null);
-    assertEquals(a.unchecked.length, 8);
-    assertStringIncludes(answerText(a), 'nem ellenőriztük, ezért nem tudjuk, van-e kizáró ok. Nézd meg a felhívásban: létszám, ');
-    assertStringIncludes(answerPrompt(a), 'Eredmény: ennek a kiírásnak a feltételeit nem ellenőriztük\n- Ezeket a feltételeket nem ellenőriztük: létszám, ');
+    assertEquals(a.unchecked.length, 9);
+    assertStringIncludes(answerText(a), 'nem ellenőriztük, ezért nem tudjuk, van-e kizáró ok. Nézd meg a felhívásban: tevékenységi kör (ágazat), létszám, ');
+    assertStringIncludes(answerPrompt(a), 'Eredmény: ennek a kiírásnak a feltételeit nem ellenőriztük\n- Ezeket a feltételeket nem ellenőriztük: tevékenységi kör (ágazat), létszám, ');
     assert(!answerPrompt(a).includes('szövege alapján'));
   }
 });
@@ -56,14 +57,28 @@ Deno.test('a condition the text does not have is told so, one whose rule is off 
   call.rules.find((r) => r.condition === 'operating_result')!.active = true;
   const p = answerPrompt(grantAnswer(grant(call.call_code), [call], SMALL, NOW));
   assertStringIncludes(p, '- üzemi eredmény: a felhívás nem szab ilyen feltételt\n');
-  assertStringIncludes(p, '- Ezeket a feltételeket nem ellenőriztük: saját tőke\n');
+  assertStringIncludes(p, `- Ezeket a feltételeket nem ellenőriztük: ${SECTOR_CONDITION}, saját tőke\n`);
   call.rules.forEach((r) => (r.active = false));
   assertEquals(grantAnswer(grant(call.call_code), [call], SMALL, NOW).verdict, null, 'no active rule: nothing was checked');
 });
 
 Deno.test('the task of the plan names the reason first only when there is one', () => {
-  assertEquals(answerTask(answer(SMALL)), { title: 'Kizáró ok: ezt nézd meg először', description: answerText(answer(SMALL)) });
-  for (const p of [FINE, null]) assertEquals(answerTask(answer(p)).title, 'Nézd át a jogosultsági feltételeket');
+  assertEquals(answerTask(answer(SMALL)), { title: 'Kizáró ok: ezt nézd meg először', description: `${answerText(answer(SMALL))}\n${sectorNotice(null)}` });
+  for (const p of [FINE, null]) assertEquals(answerTask(answer(p)), { title: 'Nézd át a jogosultsági feltételeket', description: `${sectorNotice(null)}\n${answerText(answer(p))}` });
+  const unread = answer(FINE, 'GINOP_PLUSZ-9.9.9-26');
+  assertEquals(answerTask(unread), { title: 'Nézd át a jogosultsági feltételeket', description: answerText(unread) }, 'the sector is on its list already');
+});
+
+// Ellenőr 15692: a metal-working company was sent to an aquaculture call, and the sector was nowhere.
+Deno.test('a call for one sector says so first, in the task and in the prompt, and nobody is ruled out for it', () => {
+  const a = answer(FINE, 'MAHOP_PLUSZ-2.4.1-26');
+  assertEquals([a.verdict, a.sector], [null, 'halászat, akvakultúra és halfeldolgozás']);
+  const task = answerTask(a);
+  assertEquals(task.title, 'Nézd meg először, hogy a te ágazatodnak szól-e');
+  assert(task.description.startsWith('Ez a kiírás ennek az ágazatnak szól: halászat, akvakultúra és halfeldolgozás. '), task.description);
+  assert(task.description.endsWith(answerText(a)));
+  assertStringIncludes(answerPrompt(a), '- A kiírás ennek az ágazatnak szól: halászat, akvakultúra és halfeldolgozás. Azt, hogy a cég ide tartozik-e, nem ellenőriztük.');
+  assert(!/kizáró ok:/i.test(task.description), 'not a reason against the company');
 });
 
 Deno.test('the day is the one in Budapest', () => {
