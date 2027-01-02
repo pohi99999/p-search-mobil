@@ -243,6 +243,13 @@ describe('GrantDetailScreen (card [B])', () => {
     expect(byTestId('grant-detail-source')).toBeUndefined();
   });
 
+  it('the smallest size is named as a size only on a call whose text was read', async () => {
+    const eligibility_criteria = 'középvállalkozás, kisvállalkozás, mikrovállalkozás természetes személy';
+    const at = (code: string) => `https://www.palyazat.gov.hu/palyazatok/redirect?program=x&op=y&code=${code}`;
+    expect((await renderScreen(makeMatch({ eligibility_criteria, source_url: at('DIMOP_PLUSZ-1.2.3%2FA-24') }))).text).toContain('Mikro-, kis- és középvállalkozás');
+    expect((await renderScreen(makeMatch({ eligibility_criteria, source_url: at('2025-3.1.1-ED') }))).text).toContain('Kis- és középvállalkozás, mikrovállalkozás (természetes személy)');
+  });
+
   // Card [G2]: the usage events of the detail view and its feedback buttons.
   it('opening the view records match_open with the rank and the score band', async () => {
     await renderScreen(makeMatch(), createNavigation(), 3);
