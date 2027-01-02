@@ -298,20 +298,30 @@ describe('SettingsScreen navigation rows are named buttons', () => {
       expect(description).not.toMatch(/korlátlan keresés|Copilot/i);
       const shown = node.findAll((n) => typeof n.type === 'string' && n.props.children === description)[0];
       expect(shown.props.numberOfLines).toBe(ROW_LINES.descriptionNumberOfLines);
-      expect(ROW_LINES.descriptionNumberOfLines).toBeGreaterThanOrEqual(6);
     } finally {
       mockBilling.isPro = was;
     }
   });
 
   // Owner's phone, 2027-01-01: the privacy row lost the end of its title and of its description.
-  it('no row cuts its title at one line or its description at two', async () => {
+  it('no row cuts its title or its description', async () => {
     const component = await render();
     for (const id of ['settings-pro-entry', 'settings-profile-edit', 'frequency-daily', 'frequency-weekly', 'settings-privacy-entry', 'logout-open']) {
       const limits = host(component, id)
         .findAll((n) => typeof n.type === 'string' && typeof n.props.children === 'string' && n.props.numberOfLines !== undefined)
         .map((n) => n.props.numberOfLines);
-      expect([id, limits]).toEqual([id, [3, 6]]);
+      expect([id, limits]).toEqual([id, [0, 0]]);
+    }
+  });
+
+  // At 1.5 times the letter size the warning lost "...adatai törlődnek" (Ellenőr 15858).
+  it('no card cuts its title or the sentence under it', async () => {
+    const component = await render();
+    for (const text of ['Fiók törlése', 'Végleges: a cégprofil, a találatok, a tervek és a feltöltött dokumentumok adatai törlődnek.', 'Automatikus AI keresés', 'Állítsd be, milyen gyakran keressünk új pályázatokat.']) {
+      const limits = component.root
+        .findAll((n) => typeof n.type === 'string' && n.props.children === text && n.props.numberOfLines !== undefined)
+        .map((n) => n.props.numberOfLines);
+      expect([text, limits[0]]).toEqual([text, 0]); // (the button "Fiók törlése" comes after the title)
     }
   });
 

@@ -113,10 +113,12 @@ const computeNextScanAt = (frequency: SearchFrequency) => {
 };
 
 /**
- * Lines a row's two texts may take before they are cut. Paper's own limits are 1 and 2, and on a phone the privacy
- * row lost the end of both (owner's phone, 2027-01-01).
+ * 0: no limit, so nothing is cut at any letter size. Paper's own limits are 1 and 2 lines, and on a phone the privacy
+ * row lost the end of both (owner's phone, 2027-01-01). Any other limit only moves the letter size where it is cut: with
+ * three lines the warning of the account's deletion lost its end at 1.5 (Ellenőr 15858).
  */
-export const ROW_LINES = { titleNumberOfLines: 3, descriptionNumberOfLines: 6 } as const;
+export const ROW_LINES = { titleNumberOfLines: 0, descriptionNumberOfLines: 0 } as const;
+const CARD_LINES = { titleNumberOfLines: 0, subtitleNumberOfLines: 0 } as const;
 
 export function SettingsScreen({ navigation }: SettingsScreenProps) {
   // Android gesture/navigation bar: without the bottom inset the last rows
@@ -360,7 +362,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           <Card.Title
             title="Automatikus AI keresés"
             subtitle="Állítsd be, milyen gyakran keressünk új pályázatokat."
-            subtitleNumberOfLines={2}
+            {...CARD_LINES}
             // Card [J]: a 2-line subtitle no longer fits Card.Title's fixed 72 px row without padding.
             style={styles.cardTitle}
           />
@@ -488,7 +490,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           <Card.Title
             title="Fiók törlése"
             subtitle="Végleges: a cégprofil, a találatok, a tervek és a feltöltött dokumentumok adatai törlődnek."
-            subtitleNumberOfLines={3}
+            {...CARD_LINES}
             style={styles.dangerTitle}
           />
           <Card.Content>
