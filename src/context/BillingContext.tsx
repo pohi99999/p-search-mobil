@@ -420,7 +420,11 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Listen for customer info updates
     const customerInfoUpdateListener = (customerInfo: CustomerInfo) => {
-      if (aboutThisUser(hasPro(customerInfo))) checkProStatus(customerInfo);
+      if (!aboutThisUser(hasPro(customerInfo))) return;
+      // An older, slow question does not take this back. The one asked last still counts: the listener may speak from the
+      // phone's memory, and that one comes from the store.
+      storeAnswered.current = Math.max(storeAnswered.current, storeReadSeq.current - 1);
+      checkProStatus(customerInfo);
     };
     
     Purchases.addCustomerInfoUpdateListener(customerInfoUpdateListener);
@@ -470,6 +474,17 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured]);
 
+  /**
+   * The store's answer to a purchase or a restore that `asker` started. It is not the next user's, if somebody else has
+   * signed in meanwhile (Ellenőr 15904: the next one stayed Pro). What the store was asked before it may still say "none".
+   */
+  const takeOwn = (customerInfo: CustomerInfo, asker: string | null | undefined): boolean => {
+    // (undefined: started before the app knew who is signed in, so nobody has changed)
+    if (asker !== undefined && storeUser.current !== asker) return proNow();
+    storeAnswered.current = storeReadSeq.current;
+    return checkProStatus(customerInfo);
+  };
+
   // The paywall shows the message for each outcome; this context only reports it (no Alert of its own, so a
   // failure is never announced twice).
   const purchasePackage = async (pack: PurchasesPackage): Promise<PurchaseResult> => {
@@ -477,6 +492,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       logger.warn('Cannot purchase package: RevenueCat is not configured.');
       return 'unavailable';
     }
+    const asker = storeUser.current;
     try {
       setIsLoading(true);
       // After a trial the base plan itself, not the intro offer (one offer per new customer).
@@ -484,9 +500,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const { customerInfo } = option
         ? await Purchases.purchaseSubscriptionOption(option)
         : await Purchases.purchasePackage(pack);
-      // what the store was asked before the purchase may still say "none"
-      storeAnswered.current = storeReadSeq.current;
-      checkProStatus(customerInfo);
+      takeOwn(customerInfo, asker);
       return 'purchased';
     } catch (e: unknown) {
       const isCancelled = isPurchasesError(e) && (e.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR || e.userCancelled);
@@ -513,11 +527,10 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       logger.warn('Cannot restore purchases: RevenueCat is not configured.');
       throw new Error('RevenueCat is not configured.');
     }
+    const asker = storeUser.current;
     try {
       setIsLoading(true);
-      const customerInfo = await Purchases.restorePurchases();
-      storeAnswered.current = storeReadSeq.current;
-      return { isPro: checkProStatus(customerInfo) };
+      return { isPro: takeOwn(await Purchases.restorePurchases(), asker) };
     } catch (e) {
       logger.error('Error restoring purchases:', getErrorMessage(e));
       throw e;
@@ -539,7 +552,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         logger.warn('Starting the trial failed:', msg);
         return 'failed';
       }
-      await loadServer(userId);
+      // (the row of whoever is signed in by now stays)
+      if (serverUser.current === userId) await loadServer(userId);
       return 'started';
     } catch (e) {
       logger.warn('Starting the trial failed:', getErrorMessage(e));

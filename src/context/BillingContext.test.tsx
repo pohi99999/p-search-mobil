@@ -794,6 +794,107 @@ describe('BillingContext', () => {
       describe('a source that says nothing', () => {
         const silent = () => new Promise<never>(() => undefined);
         const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+        const NONE = { entitlements: { active: {} } };
+        const later = (mock: unknown) => {
+          let answer: (v: unknown) => void = () => undefined;
+          (mock as jest.Mock).mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+          return (v: unknown) => answer(v);
+        };
+        const tell = (v: unknown) => (Purchases.addCustomerInfoUpdateListener as jest.Mock).mock.calls.at(-1)[0](v);
+
+        // Ellenőr 15904: the restore (or purchase) of the user before made the next one Pro, and silenced their own "none".
+        for (const [what, mock, run] of [
+          ['restore', Purchases.restorePurchases, (c: ReturnType<typeof useBilling>) => c.restorePurchases()],
+          ['purchase', Purchases.purchasePackage, (c: ReturnType<typeof useBilling>) => c.purchasePackage({ identifier: 'monthly' } as never)],
+        ] as const) {
+          for (const first of ['before', 'after'] as const) {
+            it(`the ${what} of the user before, answering ${first} the next one's own answer, is not the next one's`, async () => {
+              mockTiers = { u: 'free', other: 'free' };
+              const { getContext } = await renderProvider();
+              const done = later(mock);
+              let result: Promise<unknown> = Promise.resolve();
+              await act(async () => { result = run(getContext()); });
+              const theirs = later(Purchases.getCustomerInfo);
+              await signOut();
+              await signIn('other');
+              const old = () => act(async () => { done(what === 'restore' ? PRO : { customerInfo: PRO }); await result; });
+              const own = () => act(async () => { theirs(NONE); });
+              if (first === 'before') { await old(); expect(getContext().isPro).toBe(false); await own(); } else { await own(); await old(); }
+              expect([getContext().isPro, getContext().unknown]).toEqual([false, false]);
+              expect(await result).toEqual(what === 'restore' ? { isPro: false } : 'purchased');
+            });
+          }
+        }
+
+        it('a restore counts that was started before the session was read', async () => {
+          mockTiers = { u: 'free' };
+          const session = later(supabase.auth.getSession);
+          const { getContext } = await renderProvider();
+          const done = later(Purchases.restorePurchases);
+          let result: Promise<unknown> = Promise.resolve();
+          await act(async () => { result = getContext().restorePurchases(); });
+          (Purchases.getCustomerInfo as jest.Mock).mockImplementationOnce(silent);
+          await act(async () => { session({ data: { session: mockSession } }); });
+          await act(async () => { done(PRO); await result; });
+          expect([await result, getContext().isPro]).toEqual([{ isPro: true }, true]);
+        });
+
+        it('a restore counts when the same user is told of again meanwhile', async () => {
+          mockTiers = { u: 'free' };
+          const { getContext } = await renderProvider();
+          const done = later(Purchases.restorePurchases);
+          let result: Promise<unknown> = Promise.resolve();
+          await act(async () => { result = getContext().restorePurchases(); });
+          const slow = later(Purchases.getCustomerInfo);
+          await signIn('u');
+          await act(async () => { done(PRO); await result; });
+          await act(async () => { slow(NONE); });
+          expect(getContext().isPro).toBe(true);
+        });
+
+        it("what the store's listener tells is not taken back by an older, slow question, and the latest one still counts", async () => {
+          const slow = later(Purchases.getCustomerInfo), latest = later(Purchases.getCustomerInfo);
+          const { getContext } = await renderProvider();
+          await pass(ANSWER_WITHIN_MS);
+          await pass(RETRY_AFTER_MS[0]);
+          await act(async () => { tell(PRO); });
+          await act(async () => { slow(NONE); });
+          expect(getContext().isPro).toBe(true);
+          // the listener may speak from the phone's memory: the question asked last knows better, in both directions
+          await act(async () => { latest(NONE); });
+          expect(getContext().isPro).toBe(false);
+        });
+
+        it("after a restore the listener speaks too, and what was asked before the restore still does not count", async () => {
+          const slow = later(Purchases.getCustomerInfo);
+          const { getContext } = await renderProvider();
+          (Purchases.restorePurchases as jest.Mock).mockResolvedValueOnce(PRO);
+          await act(async () => { await getContext().restorePurchases(); });
+          await act(async () => { tell(PRO); });
+          await act(async () => { slow(NONE); });
+          expect(getContext().isPro).toBe(true);
+        });
+
+        it("a stale \"none\" of the store's listener does not silence the answer of the question that is out", async () => {
+          const answer = later(Purchases.getCustomerInfo);
+          const { getContext } = await renderProvider();
+          await act(async () => { tell(NONE); });
+          await act(async () => { answer(PRO); });
+          expect(getContext().isPro).toBe(true);
+        });
+
+        it('a trial started by the user before does not put their row in the place of the next one\'s', async () => {
+          mockTiers = { u: 'free', other: 'pro' };
+          const { getContext } = await renderProvider();
+          const started = later(mockRpc);
+          let result: Promise<unknown> = Promise.resolve();
+          await act(async () => { result = getContext().startTrial(); });
+          await signOut();
+          await signIn('other');
+          expect(getContext().isPro).toBe(true);
+          await act(async () => { started({ error: null }); await result; });
+          expect(getContext().isPro).toBe(true);
+        });
         beforeEach(() => { jest.useFakeTimers(); });
         afterEach(() => { jest.useRealTimers(); });
 
