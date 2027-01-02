@@ -2,7 +2,7 @@
 // is stored with its reason and 0 points. Run on the real entry (runMatchingForProfile), over a fake PostgREST that
 // returns only the columns a select asks for; the rules are the rows the migration inserts (callTexts.json).
 import { assert, assertEquals, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { REASON_WITHOUT_CONDITIONS, runMatchingForProfile } from "./matching.ts";
+import { runMatchingForProfile } from "./matching.ts";
 import { isVisibleMatch } from "./digest.ts";
 import { loadEligibilityCheck } from "./exclusion-check.ts";
 
@@ -266,18 +266,16 @@ Deno.test("the model gets the closing of the window that counts now, unless the 
   assertEquals(await line({ ...far, deadline_changed_at: "2026-12-11T08:00:00Z" }), "Határidő: 2099. 05. 04.");
 });
 
-// Card addebf0b: the quick check had the sixteen closed years, the reason beside it said they were not proved.
-Deno.test("the reason says nothing about the conditions of a call the quick check answers; of any other call it stays whole", async () => {
-  const fit = "A digitalizációs cél illik a kiíráshoz.";
-  const doubt = "A lezárt üzleti évek száma nincs igazolva.";
-  const reasons = async (w: Partial<World>) => {
-    const r = await search({ profile: { closed_years: 16, closed_years_on: "2026-12-10" }, grants: [G213, ...others(1)], reason: `${fit} ${doubt}`, ...w });
+// Card addebf0b: the quick check had the sixteen closed years, the reason beside it said they were not proved. The prompt
+// forbids it (next test); the text itself is not cut, also where a figure of the company is the goal.
+Deno.test("the reason of the model is stored as it came", async () => {
+  const fit = "A beruházás az árbevétel növelését szolgálja, ami a cég célja.";
+  const reasons = async (reason: string) => {
+    const r = await search({ profile: { closed_years: 16, closed_years_on: "2026-12-10" }, grants: [G213, ...others(1)], reason });
     return ["g213", "g0"].map((id) => row(r.stored, id)!.match_reasoning);
   };
-  assertEquals(await reasons({}), [fit, `${fit} ${doubt}`]);
-  assertEquals(await reasons({ reason: doubt }), [REASON_WITHOUT_CONDITIONS, doubt]);
-  assertEquals(await reasons({ reason: " " }), [REASON_WITHOUT_CONDITIONS, "Nincs részletes indoklás."]);
-  assertEquals(await reasons({ old: "calls" }), [`${fit} ${doubt}`, `${fit} ${doubt}`], "no conditions read: as before");
+  assertEquals(await reasons(` ${fit} `), [fit, fit]);
+  assertEquals(await reasons(" "), ["Nincs részletes indoklás.", "Nincs részletes indoklás."]);
 });
 
 Deno.test("only a call the quick check answers is marked for the model, and the amount goes by the name of the money", async () => {

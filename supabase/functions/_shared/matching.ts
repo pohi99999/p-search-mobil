@@ -26,7 +26,6 @@ import { isSmeCandidate } from './candidate-filter.ts';
 import { companyRevenue } from './company-context.ts';
 import { companySearchWords, searchGrantIds } from './grant-search.ts';
 import { type ExclusionCheck, loadEligibilityCheck, type ReadCheck } from './exclusion-check.ts';
-import { withoutConditions } from './eligibility-claims.ts';
 import { FUNDING_WORD_RULE, fundingLabel, grantKind } from './grant-kind.ts';
 import { type GrantWindow, loadGrantWindows, withGrantWindow } from './grant-windows.ts';
 
@@ -268,15 +267,13 @@ async function withoutApplied(supabase: SupabaseClient, businessProfileId: strin
 
 /** The mark of a call whose conditions the quick check answers; the rules of the prompt name it. */
 const CHECKED_MARK = 'Ennél a feltételeket külön ellenőrizzük.';
-/** When the model wrote about nothing but the conditions of such a call. */
-export const REASON_WITHOUT_CONDITIONS = 'A kereső a céljaid és a tevékenységed alapján sorolta ide ezt a kiírást. A feltételeket a Gyors ellenőrzés mutatja.';
 
 /**
  * Scores the shortlisted grants against the profile in one model call.
  *
  * `read`: the app's quick check answers the conditions of that call, from more of the company's data than the model gets
- * here (closed years, average headcount...). Its reason is then about the goals only, and code takes out what the model
- * still says about a condition (card addebf0b).
+ * here (closed years, average headcount...). The prompt asks for a reason about the goals only (card addebf0b). No code checks
+ * the answer: a word list took good reasons away and caught no contradiction (Ellenőr 15834).
  */
 export async function scoreCandidates(
   profileText: string,
@@ -343,23 +340,20 @@ Válaszolj KIZÁRÓLAG egy JSON tömbbel, más szöveg nélkül, ebben a formáb
     throw new Error('A modell nem tömböt adott vissza a pontozásnál.');
   }
 
-  const byId = new Map(candidates.map((c) => [c.id, c]));
+  const validIds = new Set(candidates.map((c) => c.id));
 
   // The model occasionally echoes an index or a hallucinated id; anything that
   // is not one of the ids we sent is dropped rather than written to the DB.
   return parsed
-    .filter((m) => m && byId.has(m.grant_id))
+    .filter((m) => m && validIds.has(m.grant_id))
     .map((m) => ({
       grant_id: m.grant_id,
       match_score: Math.max(0, Math.min(100, Math.round(Number(m.match_score) || 0))),
-      match_reasoning: reasonOf(m.match_reasoning, read(byId.get(m.grant_id)!)),
+      match_reasoning:
+        typeof m.match_reasoning === 'string' && m.match_reasoning.trim().length > 0
+          ? m.match_reasoning.trim()
+          : 'Nincs részletes indoklás.',
     }));
-}
-
-function reasonOf(given: unknown, read: boolean): string {
-  const text = typeof given === 'string' ? given.trim() : '';
-  if (read) return withoutConditions(text) || REASON_WITHOUT_CONDITIONS;
-  return text || 'Nincs részletes indoklás.';
 }
 
 /**

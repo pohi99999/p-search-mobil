@@ -129,27 +129,6 @@ export const claimsEligibility = (text: string, a: GrantAnswer | null = null): b
 export const CLAIM_REMINDER =
   'Az előző változatod azt állította, hogy a cég jogosult, megfelel egy feltételnek, vagy hogy egy feltétel nincs a kiírásban. Ilyet ne írj, és a jogosultsági ellenőrzés eredményének ne mondj ellent.';
 
-/** In the reason of a match these are about a condition wherever they stand; a place or the size can be the goal itself. */
-const ALWAYS_CONDITION: readonly EligibilityCondition[] = ['headcount', 'closed_years', 'revenue', 'operating_result', 'equity', 'legal_form'];
-const CONDITION_WORD = /jogosult|kizár(?!ólag)|küszöb|feltétel|(?<!\p{L})tőkehelyzet|működési\s+(?:idő|múlt)|év(?:es|e|nyi)?\s+(?:óta\s+)?működ|cég\p{L}*\s+méret/iu;
-/** "nincs igazolva", "ellenőrizni kell", "hiányzik", "bizonytalan": a verdict on the company's data. */
-const UNSURE = /igazol(?:t(?!\p{L}|s)|va|ni|ás|atlan|ható)|(?<![\p{L}-])ellenőr(?:iz|zés)|tisztáz|hiányz(?:ik|anak)|hiányoz|(?:nincs|nem\s+(?:lett|volt))\s+megadva|ismeretlen|nem\s+(?:ismert|derül\s+ki|tudni|tudjuk)|bizonytalan|kérdéses/iu;
-const JUDGES = /megfelel|elegendő|teljesül|teljesít|kockázat|előny|hátrány|alapján|miatt/iu;
-
-/**
- * The reason of a match without its sentences about the conditions of the call, for a call whose conditions the quick
- * check answers from the same profile: two texts on one page must not say two things (card addebf0b: "nincs igazolva"
- * beside sixteen closed years). A sentence that leans on one of these goes with it. '' when nothing is left.
- */
-export function withoutConditions(text: string): string {
-  let cut = false;
-  return text.split(/\n+/).flatMap((line) => line.split(SENTENCE_END)).filter((s) => {
-    const topics = topicsOf(s);
-    cut = CONDITION_WORD.test(s) || UNSURE.test(s) || topics.some((c) => ALWAYS_CONDITION.includes(c)) || (topics.length > 0 && JUDGES.test(s)) || (cut && LEANS.test(s));
-    return !cut;
-  }).join(' ').trim();
-}
-
 const LINE = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s*)?)(.*)$/;
 /** A sentence that leans on the one before it. */
 const LEANS = /^["„(*_]*(?:ezért|így|tehát|emiatt|de|viszont|azonban|ugyanakkor|emellett|ráadásul|továbbá|szintén|ez|ezzel|ennek)(?!\p{L})/iu;
