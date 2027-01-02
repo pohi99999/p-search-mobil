@@ -1,7 +1,7 @@
 // deno test --allow-read supabase/functions/_shared/   (CI runs this folder)
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import type { ExistingGrant, Tender } from './mapTender.ts';
-import { type ApplyPlan, type IngestDeps, type IngestRun, runIngest, secureCompare } from './runIngest.ts';
+import { type ApplyPlan, backfillChunks, type IngestDeps, type IngestRun, runIngest, secureCompare } from './runIngest.ts';
 
 const NOW = new Date('2026-11-13T04:23:00Z');
 const tender = (code: string, endTime: string | null = '2026-12-31T22:00:00.000Z', status = 'Aktív'): Tender => ({
@@ -19,6 +19,7 @@ function deps(over: Partial<IngestDeps> = {}) {
     readExisting: async () => { calls.push('read'); return [] as ExistingGrant[]; },
     fetchTenders: async () => { calls.push('fetch'); return many(25); },
     apply: async (p) => { calls.push('apply'); plans.push(p); return { inserted: p.insert.length, updated: p.update.length, closed: p.close.length }; },
+    refresh: async () => { calls.push('refresh'); return []; },
     backfill: async () => { calls.push('backfill'); return 'HTTP 200'; },
     recordRun: async (r) => { calls.push('record'); runs.push(r); },
     now: () => NOW,
@@ -28,10 +29,10 @@ function deps(over: Partial<IngestDeps> = {}) {
   return { d, calls, runs, plans };
 }
 
-Deno.test('a write run: read, fetch, ONE apply with the plan, backfill, then the run is recorded as ok', async () => {
+Deno.test('a write run: read, fetch, ONE apply with the plan, refresh, backfill, then the run is recorded as ok', async () => {
   const { d, calls, runs, plans } = deps();
   const run = await runIngest(d, { dryRun: false });
-  assertEquals(calls, ['read', 'fetch', 'apply', 'backfill', 'record']);
+  assertEquals(calls, ['read', 'fetch', 'apply', 'refresh', 'backfill', 'record']);
   assertEquals(run.status, 'ok');
   assertEquals([run.fetched, run.to_insert, run.inserted], [25, 25, 25]);
   assertEquals(plans[0].closedAt, NOW.toISOString());
@@ -79,6 +80,38 @@ Deno.test('rows already in the DB are not inserted again; a dropped call is clos
   await runIngest(d, { dryRun: false });
   assert(!plans[0].insert.some((g) => g.source_url === urlOf('2026-T-0')));
   assertEquals(plans[0].close, [urlOf('GONE')]);
+});
+
+Deno.test('the rows the refresh changed are counted, and their chunks are asked for again', async () => {
+  const asked: string[][] = [];
+  const sent: number[] = [];
+  const { d, runs } = deps({
+    refresh: async (source) => { sent.push(source.length); return ['id-1', 'id-2']; },
+    backfill: async (changed) => { asked.push(changed); return 'HTTP 200'; },
+  });
+  const run = await runIngest(d, { dryRun: false });
+  assertEquals([run.status, run.refreshed, runs[0].refreshed, sent, asked], ['ok', 2, 2, [25], [['id-1', 'id-2']]]);
+});
+
+Deno.test('a failed refresh is an error of the run, and the new rows still get their chunks', async () => {
+  const both = deps({ refresh: async () => { throw new Error('no such function'); }, backfill: async () => { throw new Error('HTTP 401'); } });
+  const only = deps({ refresh: async () => { throw new Error('no such function'); } });
+  const r1 = await runIngest(only.d, { dryRun: false });
+  assertEquals([r1.status, r1.inserted, r1.refreshed, r1.backfill, r1.error, only.calls.includes('backfill')], ['error', 25, 0, 'HTTP 200', 'refresh: no such function', true]);
+  const r2 = await runIngest(both.d, { dryRun: false });
+  assertEquals(r2.error, 'refresh: no such function; backfill: HTTP 401');
+});
+
+Deno.test('backfillChunks: one request without a changed row, a second one that rebuilds the changed rows', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const post = (status = 200, answer = '{}') => async (body: Record<string, unknown>) => { bodies.push(body); return new Response(answer, { status }); };
+  const fails = async (p: Parameters<typeof backfillChunks>[0]) => { try { await backfillChunks(p, ['id-1', 'id-2']); } catch (e) { return (e as Error).message; } return 'no error'; };
+  assertEquals(await backfillChunks(post(), []), 'HTTP 200: {}');
+  assertEquals(bodies, [{ dry_run: false }]);
+  assertEquals(await backfillChunks(post(), ['id-1']), 'HTTP 200: {}; rebuilt: 1');
+  assertEquals(bodies.slice(1), [{ dry_run: false }, { mode: 'regenerate', grant_ids: ['id-1'], dry_run: false }]);
+  assertEquals(await fails(post(502, 'down')), 'HTTP 502: down');
+  assertEquals(await fails(post(200, '{"failed":[{"grant_id":"id-1"}],"remaining_grant_ids":["id-1","id-2"]}')), 'chunks not rebuilt: id-1, id-2');
 });
 
 Deno.test('a run whose record cannot be written still returns its result', async () => {
