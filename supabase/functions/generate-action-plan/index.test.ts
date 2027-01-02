@@ -2,6 +2,7 @@
 // model, both at fetch, so the order of the tasks, the second call and the stored text are measured, not the source.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import CALLS from '../../../src/lib/__tests__/fixtures/callTexts.json' with { type: 'json' };
+import { FIGURES_RULE } from '../_shared/plan-figures.ts';
 import { handler } from './index.ts';
 
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -196,4 +197,16 @@ Deno.test('a step that repeats our first task is joined to it, with its sub-poin
   assertEquals(named.titles.slice(1), ['Készíts befektetői bemutatót']);
   // Without our first task nothing is joined, and nothing is lost.
   assertEquals((await plan([again], { match: false })).titles[0], 'Ellenőrizd a jogosultsági feltételeket');
+});
+
+// Ellenőr 15692, live on 2027-01-01: the plan asked for "legalább két árajánlatot" where the call wants three. The prompt only:
+// the model is told, and its answer is stored as it came.
+Deno.test('the model is told to write no figure that it was not given; the rule stands after the data, and nothing is taken out', async () => {
+  const offers = md('Kérj legalább két árajánlatot a főbb tételekre', 'Készítsd el a költségvetést');
+  const r = await plan([offers]);
+  const at = (part: string) => r.prompts[0].indexOf(part);
+  assertStringIncludes(r.prompts[0], FIGURES_RULE);
+  assert(at('Cég adatai:') >= 0 && at('Cég adatai:') < at(FIGURES_RULE) && at('Eredmény: Kizáró ok') < at(FIGURES_RULE) && at('Eddigi beszélgetés') < at(FIGURES_RULE), 'the rule says "fent": it stands after what the model is given');
+  assertEquals([r.prompts.length, r.markdown, r.titles.slice(1)], [1, offers, ['Kérj legalább két árajánlatot a főbb tételekre', 'Készítsd el a költségvetést']]);
+  assertStringIncludes((await plan([CLEAN], { match: false })).prompts[0], FIGURES_RULE);
 });

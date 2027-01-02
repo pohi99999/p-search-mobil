@@ -10,6 +10,7 @@ import { companyContext, mentionsMissingData, NO_MISSING_DATA_RULE, planGrantSec
 import { addressesFormally, PLAN_TEGEZES_RULE, TEGEZES_REMINDER } from '../_shared/address.ts';
 import { actionPlanHint, callsItSupport, FUNDING_REMINDER, grantKind } from '../_shared/grant-kind.ts';
 import { answerPrompt, answerTask, grantAnswer, loadCallTexts, PLAN_ANSWER_RULE } from '../_shared/eligibility-answer.ts';
+import { FIGURES_RULE } from '../_shared/plan-figures.ts';
 import { CLAIM_REMINDER, claimsEligibility, withoutClaims } from '../_shared/eligibility-claims.ts';
 import { loadGrantWindows, withGrantWindow } from '../_shared/grant-windows.ts';
 
@@ -185,6 +186,8 @@ Eddigi beszélgetés előzményei (ha van):
 ${chat_history ? JSON.stringify(chat_history) : 'Nincs előzmény'}
 
 ${NO_MISSING_DATA_RULE}
+
+${FIGURES_RULE}
 
 ${PLAN_TEGEZES_RULE}
 
