@@ -836,6 +836,7 @@ describe('GrantDetailScreen quick check (round 12-10, C3)', () => {
       expect(text).toContain('Kizáró ok: a megvalósítás helye (a kiírásban: csak Baranya');
       expect(text).toContain('A felhívás 2026. 10. 27-i szövege alapján');
       expect(text).toContain('Pontosítsd a cégprofilt');
+      expect(has(tree, 'grant-hero-excluded')).toBe(true);
       expect(text).not.toContain(AI_TEXT);
       expect(text).not.toContain('Miért ajánljuk');
       for (const id of ['grant-hero-score', 'grant-detail-upgrade', 'grant-detail-offer', 'grant-detail-plan']) expect([id, has(tree, id)]).toEqual([id, false]);

@@ -9,7 +9,6 @@ import { STALE_MATCH_STATUS } from '../lib/matchStatus';
 import type { DeadlineInfo } from '../lib/deadline';
 import { grantDeadline } from '../lib/grantSchedule';
 import { shortAmount } from '../lib/timeline';
-import { unbreakableAmount } from './detail/GrantHero';
 import { GrantKindBadge } from './GrantKindBadge';
 import { scorePillColors } from './MatchPills';
 import { MatchFeedback } from './MatchFeedback';
@@ -44,6 +43,12 @@ const PIECES_UP_TO_FONT = 1.5;
 /** Beside the thumbs the amount may take two lines: it breaks after the dash, or after "max.", "min." and "keret". */
 export const amountInPieces = (text: string, fontScale = 1): string =>
   fontScale > PIECES_UP_TO_FONT ? text : text.replace(/ /g, '\u00a0').replace(/(–|^max\.|^min\.|^keret)\u00a0/, '$1 ');
+
+/**
+ * Lines a title may take on a list. At three the calls that differ only at the end looked the same ("... KKV Technológia
+ * Budapest Plusz" and "... KKV Technológia Plusz", 2027-01-01).
+ */
+export const TITLE_LINES = 6;
 
 /** Round 12-24 (D2): in the percentage's place, where the AI gave none. */
 export const NO_SCORE = 'Nincs AI-pontszám';
@@ -160,7 +165,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
                 </Text>
               </View>
             ) : null}
-            <Text variant="titleMedium" numberOfLines={3} style={styles.title} testID="match-title">
+            <Text variant="titleMedium" numberOfLines={TITLE_LINES} style={styles.title} testID="match-title">
               {title}
             </Text>
             <View style={styles.meta}>
@@ -185,7 +190,7 @@ export function MatchCard({ item, onPress, rank, isNew = false, selected = false
               <View style={styles.excluded} testID="match-excluded">
                 <Icon source="alert-circle-outline" size={18} color={tokens.warn} />
                 <Text variant="bodyMedium" style={styles.excludedText}>
-                  {unbreakableAmount(excluded)}
+                  {excluded}
                 </Text>
               </View>
             ) : null}

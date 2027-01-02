@@ -34,6 +34,8 @@ import type { MatchWithGrant } from '../hooks/useHomeData';
 import { notify } from '../lib/notify';
 import { FONT } from '../config/fonts';
 import { tokens } from '../config/tokens';
+import { excludedBy } from '../lib/matchExclusion';
+import { SEARCH_LABEL, SEARCH_NAME } from '../components/home/HomeTopBar';
 
 // Card [B] (review 2026-10-25): "Részletek" opened the action plan, so the grant itself (deadline, official
 // link, eligibility) was never on screen. Free view. Texts: Stratéga.
@@ -114,7 +116,7 @@ function GrantDetailByAddress({ id, navigation }: { id: string; navigation: Gran
 export interface GrantDetailViewProps {
   match: MatchWithGrant;
   rank?: number;
-  navigation: Pick<RootStackNavigationProp, 'navigate' | 'canGoBack' | 'goBack'>;
+  navigation: Pick<RootStackNavigationProp, 'navigate' | 'canGoBack' | 'goBack' | 'popTo'>;
   /**
    * Feature 6 (12-05): the right pane of the home screen on a wide web window. No back button (the list is beside
    * it), the heading is a level-2 heading under the home screen's, and no bottom inset (no phone edge there).
@@ -277,6 +279,7 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
           score={match.match_score}
           stale={stale}
           unscored={unscored}
+          excludedBy={showCheck && eligibility && excluded ? excludedBy(eligibility.conditions) : null}
           titleLevel={embedded ? 3 : 2}
         />
 
@@ -365,6 +368,19 @@ export function GrantDetailView({ match, rank, navigation, embedded = false, tra
         {onlyListed ? (
           <View style={styles.panel} testID="grant-detail-listed">
             <Text variant="bodyLarge" style={styles.body}>{NOT_A_MATCH}</Text>
+            {expired ? null : (
+              <Button
+                mode="outlined"
+                icon="magnify"
+                onPress={() => navigation.popTo('Home', { search: 'idle' })}
+                style={styles.newSearch}
+                contentStyle={styles.target44}
+                accessibilityLabel={SEARCH_NAME}
+                testID="grant-detail-new-search"
+              >
+                {SEARCH_LABEL}
+              </Button>
+            )}
           </View>
         ) : (
         <View style={styles.panel} testID="grant-detail-why">
@@ -576,6 +592,10 @@ const styles = StyleSheet.create({
   },
   ask: {
     marginTop: 16,
+  },
+  newSearch: {
+    alignSelf: 'flex-start',
+    marginTop: 12,
   },
   feedbackRow: {
     flexDirection: 'row',

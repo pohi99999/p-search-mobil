@@ -36,7 +36,8 @@ describe('the list', () => {
     const rows = list(SMALL);
     expect(ids(rows)).toEqual(['a', 'b', 'g213', 'k510']);
     expect(rows.map((r) => r.exclusion_reason)).toEqual([
-      null, null, expect.stringMatching(/^Kizáró ok: éves árbevétel/), expect.stringMatching(/^Kizáró ok: a megvalósítás helye .*Vas\)$/),
+      // by name only: the numbers stand in the check on the details
+      null, null, expect.stringMatching(/^Kizáró ok: éves árbevétel(, [^()\d]+)?$/), 'Kizáró ok: a megvalósítás helye',
     ]);
   });
 
@@ -75,7 +76,7 @@ describe('the list', () => {
   it('today is the day on the device: a New Year may have closed one more year', () => {
     const p = profile({ closed_years: 2, closed_years_on: '2026-12-10' });
     const reason = (now: Date) => withExclusions([match('g145', 70, 'GINOP_PLUSZ-1.4.5-25')], CALLS, p, now)[0].exclusion_reason;
-    expect(reason(new Date(2026, 11, 31, 23, 59))).toMatch(/legalább 3 teljes év/);
+    expect(reason(new Date(2026, 11, 31, 23, 59))).toMatch(/^Kizáró ok: [^()]+$/);
     expect(reason(new Date(2027, 0, 1, 0, 1))).toBeNull();
   });
 });

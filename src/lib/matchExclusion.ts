@@ -7,7 +7,6 @@ import {
   eligibilityText,
   eligibilityVerdict,
   evaluateEligibility,
-  exclusionReason,
   type CallText,
   type ConditionResult,
   type EligibilityVerdict,
@@ -26,7 +25,15 @@ export function conditionsUnread(grant: Linked | null | undefined, calls: readon
 }
 
 /**
- * The matches with `exclusion_reason` set: the reason in words, or null. Worked out from the profile as it is now, so
+ * The reasons by name only, for a place where the numbers would be too much: the list, and the head of the details. Not
+ * in eligibility.ts: that file is the server's too, which stores the whole sentence with the match.
+ */
+export function excludedBy(conditions: readonly ConditionResult[]): string {
+  return `Kizáró ok: ${conditions.filter((c) => c.answer === 'fails').map((c) => c.label).join(', ')}`;
+}
+
+/**
+ * The matches with `exclusion_reason` set: the reason by name, or null. Worked out from the profile as it is now, so
  * filling in the profile moves a grant at once, without a new search, and a corrected value takes the mark off.
  */
 export function withExclusions<T extends { grants?: Linked | null }>(
@@ -35,10 +42,13 @@ export function withExclusions<T extends { grants?: Linked | null }>(
   profile: BusinessProfile,
   now: Date = new Date(),
 ): (T & { exclusion_reason: string | null; conditions_unread?: true })[] {
-  const today = dayOf(now);
+  const reason = (grant: Linked) => {
+    const e = grantEligibility(grant, calls, profile, now);
+    return e?.verdict === 'excluded' ? excludedBy(e.conditions) : null;
+  };
   return rows.map((m) => ({
     ...m,
-    exclusion_reason: m.grants ? exclusionReason(m.grants, calls, profile, today) : null,
+    exclusion_reason: m.grants ? reason(m.grants) : null,
     ...(conditionsUnread(m.grants, calls) ? { conditions_unread: true as const } : {}),
   }));
 }

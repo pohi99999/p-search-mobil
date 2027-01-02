@@ -1,6 +1,6 @@
 import React from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View, type TextStyle } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Icon, Text } from 'react-native-paper';
 import { heroDays, type DeadlineInfo } from '../../lib/deadline';
 import { GrantKindBadge } from '../GrantKindBadge';
 import { FONT } from '../../config/fonts';
@@ -28,6 +28,8 @@ interface GrantHeroProps {
   stale: boolean;
   /** Round 12-10 (C3): surely excluded, or not scored yet after it was; no percentage then. */
   unscored?: boolean;
+  /** "Kizáró ok: éves árbevétel": what rules the company out, right under the title; the numbers stand in the check. */
+  excludedBy?: string | null;
   /** The grant title's heading level: 2 under the screen's own heading. */
   titleLevel?: number;
 }
@@ -80,7 +82,7 @@ export const SCORE_MEANING = 'Azt mutatja, mennyire illik a kiírás a megadott 
  * onHero2 and accent at least 4.5:1 on it). The row wraps, so a large font stacks it instead of pushing it off screen
  * (the old deadline label ran 12 px out at 360 px ×1.3).
  */
-export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, amountIsBudget = false, score, stale, unscored = false, titleLevel = 2 }: GrantHeroProps) {
+export function GrantHero({ title, grantType, provider, deadline, reopens = null, amount, amountIsBudget = false, score, stale, unscored = false, excludedBy = null, titleLevel = 2 }: GrantHeroProps) {
   const days = heroDays(deadline);
   const { width, fontScale } = useWindowDimensions();
   const hyphensFrom = hyphenateFrom(title, width, fontScale);
@@ -98,6 +100,12 @@ export function GrantHero({ title, grantType, provider, deadline, reopens = null
       >
         {title}
       </Text>
+      {excludedBy ? (
+        <View style={styles.excluded} testID="grant-hero-excluded">
+          <Icon source="alert-circle-outline" size={20} color={tokens.accent} />
+          <Text variant="bodyLarge" style={styles.excludedText}>{excludedBy}</Text>
+        </View>
+      ) : null}
       {providerLabel(provider) ? (
         <Text variant="bodyMedium" style={styles.provider} testID="grant-hero-provider">
           {providerLabel(provider)}
@@ -195,6 +203,15 @@ const styles = StyleSheet.create({
     color: tokens.onHero2,
   },
   // Wraps: at a large font the facts go under the days instead of off the screen.
+  excluded: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  excludedText: {
+    flex: 1,
+    color: tokens.onHero,
+  },
   factsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
